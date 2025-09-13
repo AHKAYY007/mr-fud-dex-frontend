@@ -17,7 +17,6 @@ import { useApproveOcicat } from "@/web3/hooks/pancakeSwap/useApproveOcicat";
 import { toWei } from "@/lib/utils";
 import { useExpectedAmountOut } from "@/web3/hooks/pancakeSwap/useExpectedAmountOut";
 import { formatNumber } from "@/lib/utils";
-import { oasisTestnet } from "viem/chains";
 
 
 
@@ -522,11 +521,16 @@ return (expectedAmountOut * slippageFactor) / BigInt(100);
                 </div>
                 <input
                   type="text"
-                  value={selectedSlippage}
-                  readOnly
+                  value={selectedSlippage} // Show only the number in the input
+                  onChange={(e) => {
+                    const rawValue = e.target.value;
+                    const numericValue = rawValue.replace(/[^\d.]/g, ""); // Strip non-numeric characters
+                    setSelectedSlippage(numericValue ? `${numericValue}%` : "");
+                  }}
                   placeholder="Enter custom slippage"
                   className="w-full h-14 bg-[#2F6786] text-white text-sm px-3 py-4 mb-3 outline-none"
                 />
+
                 <div className="grid grid-cols-4 gap-2 px-2">
                   {["1%", "2.5%", "5%", "Max"].map((label) => (
                     <button
