@@ -85,7 +85,7 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.3, duration: 0.5 }}
-            className="bg-gradient-to-br from-[#4800bc] via-[#24005f] to-[#24005f] rounded-xl px-4 py-6 sm:px-6 mt-4 w-full min-h-72 text-white shadow-xl relative overflow-hidden"
+            className="bg-gradient-to-br from-[#4800bc] via-[#24005f] to-[#24005f] rounded-xl px-4 py-6 sm:px-6 mt-4 w-full min-h-80 text-white shadow-xl relative overflow-hidden"
           >
             <div className="text-sm flex justify-between items-start">
               <div>

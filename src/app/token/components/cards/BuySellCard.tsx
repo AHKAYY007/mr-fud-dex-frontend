@@ -69,7 +69,27 @@ const { expectedAmountOut, fetchExpectedAmountOut, loading:loadingAmount } =useE
   const OCICAT_ADDRESS = CONSTANTS.OCICAT_TOKEN_ADDRESS as `0x${string}`;
 
 
+ const [isFocused, setIsFocused] = useState(false);
 
+ const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+   const rawValue = e.target.value;
+   const numericValue = rawValue.replace(/[^\d.]/g, ""); // Strip non-numeric characters
+   setSelectedSlippage(numericValue ? numericValue : "");
+ };
+
+ const handleBlur = () => {
+   setIsFocused(false);
+   if (selectedSlippage && !selectedSlippage.includes("%")) {
+     setSelectedSlippage(`${selectedSlippage}%`);
+   }
+ };
+
+ const handleFocus = () => {
+   setIsFocused(true);
+   if (selectedSlippage.includes("%")) {
+     setSelectedSlippage(selectedSlippage.replace("%", ""));
+   }
+ };
 
 
 useEffect(() => {
@@ -125,7 +145,7 @@ return BigInt(0);
     let numericValue = parseInt(slippage?.replace("%", "") || "");
 
     if (isNaN(numericValue) || numericValue < 0 || numericValue > 100) {
-      numericValue = 10; // Default to 10% if invalid or not provided
+      numericValue = 7; // Default to 7% if invalid or not provided
     }
 
     const slippageFactor = BigInt(100 - numericValue);
@@ -521,12 +541,10 @@ return (expectedAmountOut * slippageFactor) / BigInt(100);
                 </div>
                 <input
                   type="text"
-                  value={selectedSlippage} // Show only the number in the input
-                  onChange={(e) => {
-                    const rawValue = e.target.value;
-                    const numericValue = rawValue.replace(/[^\d.]/g, ""); // Strip non-numeric characters
-                    setSelectedSlippage(numericValue ? `${numericValue}%` : "");
-                  }}
+                  value={selectedSlippage}
+                  onChange={handleChange}
+                  onFocus={handleFocus}
+                  onBlur={handleBlur}
                   placeholder="Enter custom slippage"
                   className="w-full h-14 bg-[#2F6786] text-white text-sm px-3 py-4 mb-3 outline-none"
                 />
