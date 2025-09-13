@@ -380,15 +380,12 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
             </>
           )}
 
-          {/* Hardcap */}
-          <p className="text-sm font-bold text-[#00C3FE] mb-2">
-           
-              
-            Choose Hardcap
-          </p>
-
-          { !isCampaign &&
+          {!isCampaign && (
             <>
+              {/* Hardcap */}
+              <p className="text-sm font-bold text-[#00C3FE] mb-2">
+                Choose Hardcap
+              </p>
               <div className="flex gap-2 mb-4">
                 {currencies
                   .find((value) => value.name === selectedCurrency)
@@ -418,10 +415,10 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
 
               <p>You receive: 342810.12 ${payload.ticker}</p>
             </>
-          }
+          )}
           {Number(advertFee) && isCampaign && (
-            <p className="text-xs text-[#00C3FE] font-semibold">
-             { ` Advert fee: ${fromWei(Number(advertFee), 18)} BNB`}
+            <p className="text-lg text-[#00C3FE] font-semibold">
+              {` Advert fee: ${fromWei(Number(advertFee), 18)} BNB`}
             </p>
           )}
           {/* Buttons */}
@@ -440,7 +437,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
                   <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
                 </div>
               ) : (
-                "Create Coin"
+                "Create"
               )}
             </button>
           </div>
