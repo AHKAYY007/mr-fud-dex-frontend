@@ -6,6 +6,7 @@ import BlackBar from "../blackBar";
 import { formatMarketCap } from "@/lib/utils";
 import ReferButton from "../refer-button";
 import RatingStars from "../rating-stars";
+import { usePathname } from "next/navigation";
 
 interface TokenStatsProps {
   mCap: number | string;
@@ -25,6 +26,7 @@ interface TokenStatsProps {
 
 export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreatedDate, tokenImage, tokenId, volumePerDay, rating, referalCode, creatorReward, referalReward, gainPercent, liquidity }: TokenStatsProps) {
   const [showModal, setShowModal] = useState(false);
+  const pathName = usePathname();
 
   return (
     <div className="card px-3 sm:px-4 md:px-6 flex w-full justify-center items-center md:justify-between rounded-[18px] gap-3 py-3 box-bg text-white border border-[#38B9FF] flex-nowrap">
@@ -59,7 +61,9 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
       </div>
 
       {/* Refer Button */}
-      <span className="flex items-center justify-center gap-14">
+      <span
+        className={`${pathName === "/token" ? "flex": " hidden"} sm:flex items-center justify-center gap-14`}
+      >
         {rating && <RatingStars rating={rating} size={30} />}
         {referalCode && <ReferButton setShowModal={setShowModal} />}
       </span>

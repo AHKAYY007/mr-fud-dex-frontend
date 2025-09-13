@@ -379,6 +379,12 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
               </div>
             </>
           )}
+          {isCampaign && (
+            <p className="text-base text-white font-normal mb-2">
+              Please ensure that all the information supplied is correct. This
+              deployment is not editable
+            </p>
+          )}
 
           {!isCampaign && (
             <>
@@ -418,7 +424,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
           )}
           {Number(advertFee) && isCampaign && (
             <p className="text-lg text-[#00C3FE] font-semibold">
-              {` Advert fee: ${fromWei(Number(advertFee), 18)} BNB`}
+              {` Countdown fee: ${fromWei(Number(advertFee), 18)} BNB`}
             </p>
           )}
           {/* Buttons */}
