@@ -24,7 +24,7 @@ function Page() {
       case "initial":
         return "h-80";
       case "notEligible":
-        return "h-72";
+        return "h-80";
       case "criteria":
         return "min-h-[32rem]"; // taller for eligibility rules
     }
@@ -86,7 +86,7 @@ function Page() {
             animate="animate"
             exit="exit"
             transition={{ duration: 0.4 }}
-            className="w-[70%] flex flex-col items-start"
+            className="lg:w-[70%] sm:w-[80%] w-full flex flex-col items-start"
           >
             <h1 className="text-left GasoekOne-Regular text-lg sm:text-xl font-normal mb-2 z-10">
               Sorry, You are not eligible this time!

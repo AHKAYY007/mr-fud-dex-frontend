@@ -88,7 +88,7 @@ export default function TokenPage() {
         rating={2}
       />
       <TokenStatsCard
-        mCap={tokenData.marketCap}
+        mCap={randomMarketCap}
         tokenName={token?.name || ""}
         tokenTicker={token?.ticker || ""}
         tokenImage={token?.image || ""}
