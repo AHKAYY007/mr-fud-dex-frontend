@@ -180,7 +180,10 @@ export default function TokenPage() {
               tokenImage={token?.image}
               tokenTicker={token.ticker}
             />
-            <GraduatedCard rating={rating} notPassedBondingCurve={false} />
+            <GraduatedCard
+              notPassedBondingCurve={false}
+              rating={displayRating}
+            />
             <AntiFudCard antiFudEnabled={token.isAntiGeet} />
           </div>
 
