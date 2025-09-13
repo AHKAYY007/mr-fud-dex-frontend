@@ -382,9 +382,9 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
 
           {/* Hardcap */}
           <p className="text-sm font-bold text-[#00C3FE] mb-2">
-            {isCampaign
-              ? ` Advert fee: ${fromWei(Number(advertFee), 18)} BNB`
-              : `Choose Hardcap`}
+           
+              
+            Choose Hardcap
           </p>
 
           { !isCampaign &&
@@ -419,16 +419,16 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
               <p>You receive: 342810.12 ${payload.ticker}</p>
             </>
           }
-          {/* {Number(advertFee) && isCampaign && (
+          {Number(advertFee) && isCampaign && (
             <p className="text-xs text-[#00C3FE] font-semibold">
-             
+             { ` Advert fee: ${fromWei(Number(advertFee), 18)} BNB`}
             </p>
-          )} */}
+          )}
           {/* Buttons */}
           <div className="flex w-full justify-end gap-2">
             <button
               disabled={!captchaVerified || isLoading}
-              onClick={handleSubmit}
+              // onClick={handleSubmit}
               className={`px-4 py-3 rounded-md font-medium flex w-full items-center justify-center gap-2 ${
                 captchaVerified
                   ? "bg-[#00C3FE] text-white hover:opacity-90 cursor-pointer"
