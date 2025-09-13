@@ -3,12 +3,15 @@ import { useWriteContract, useAccount } from "wagmi";
 import { toast } from "react-hot-toast";
 import routerAbi from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { CONSTANTS } from "@/web3/config/constants";
+import { useQueryClient } from "@tanstack/react-query";
+
 
 export const useSwapOcicatForBNB = () => {
   const routerAddress =
     CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
   const { writeContract } = useWriteContract();
   const { address, isConnected } = useAccount();
+    const queryClient = useQueryClient();
 
   const swap = async ({
     amountIn,
@@ -42,6 +45,7 @@ export const useSwapOcicatForBNB = () => {
               id: toastId,
               duration: 4000,
             });
+             queryClient.invalidateQueries();
             resolve(txHash);
           },
           onError: (error) => {

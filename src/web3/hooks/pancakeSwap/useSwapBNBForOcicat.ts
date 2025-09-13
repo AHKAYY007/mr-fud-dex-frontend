@@ -3,8 +3,10 @@ import { useWriteContract, useAccount } from "wagmi";
 import { toast } from "react-hot-toast";
 import routerAbi from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { CONSTANTS } from "@/web3/config/constants";
+import { useQueryClient } from "@tanstack/react-query";
 
 export const useSwapBNBForOcicat = () => {
+    const queryClient = useQueryClient();
   const routerAddress =
     CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
   const { writeContract } = useWriteContract();
@@ -43,6 +45,7 @@ export const useSwapBNBForOcicat = () => {
               id: toastId,
               duration: 4000,
             });
+             queryClient.invalidateQueries();
             resolve(txHash);
           },
           onError: (error) => {
