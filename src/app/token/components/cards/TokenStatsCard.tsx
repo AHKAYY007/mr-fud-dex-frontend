@@ -59,7 +59,7 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
       </div>
 
       {/* Refer Button */}
-      <span className="hidden sm:flex items-center justify-center gap-14">
+      <span className="flex items-center justify-center gap-14">
         {rating && <RatingStars rating={rating} size={30} />}
         {referalCode && <ReferButton setShowModal={setShowModal} />}
       </span>
