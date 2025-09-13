@@ -8,7 +8,7 @@ function Page() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="relative flex w-full items-center mt-44 mb-4 md:my-16 justify-center"
+      className="relative flex w-fit items-center mt-44 mb-4 md:my-16 justify-center"
     >
       {/*  Cat Image */}
       <div className="absolute md:static md:mr-[-60px] md:z-20 w-64 md:w-80 lg:w-96 -top-60 md:top-auto md:-left-10">

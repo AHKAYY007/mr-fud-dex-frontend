@@ -60,19 +60,19 @@ export default function CampaignDetailPage() {
 
         <div className="w-full cardbg pb-8 rounded-[28px] relative overflow-hidden">
           {/* Banner */}
-          <div className="absolute bg-[#00000094] top-0 left-0 w-full lg:h-80 h-64  overflow-hidden shadow-lg">
+          <div className="absolute bg-[#00000094] top-0 left-0 w-full aspect-[39/23] overflow-hidden shadow-lg">
             <Image
               src={`${campaign.campaignBanner}${cacheBuster}`}
               alt={`${campaign.coinName} banner`}
               layout="fill"
               objectFit="cover"
-              objectPosition="top-left"
+              objectPosition="top"
               priority
               onError={handleError}
             />
           </div>
 
-          <div className="w-full px-4 md:px-8 lg:px-10 relative mt-42 lg:mt-60">
+          <div className="w-full px-4 md:px-8 lg:px-10 relative mt-[50%]">
             <ProjectStatsCard
               tokenImage={campaign.image}
               tokenName={campaign.coinName}
@@ -116,7 +116,6 @@ export default function CampaignDetailPage() {
             </div>
           </div>
         </div>
-       
       </motion.div>
     );
 }

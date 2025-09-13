@@ -56,7 +56,7 @@ export default function Banner() {
           </div>
 
           {/* layout for md+ screens */}
-          <div className="z-20 hidden md:flex gap-4 items-center justify-center w-full px-6 lg:gap-8 sm:px-10">
+          <div className="z-20 hidden md:flex gap-4 items-center justify-center w-full px-6 lg:gap-8 xl:gap-16 sm:px-10">
             {/* Left card - index 1, position 2 */}
             <Link
               href={`/token/${lastThree[1]?._id}`}
