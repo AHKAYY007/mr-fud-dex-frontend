@@ -35,7 +35,7 @@ function Page() {
       case "notEligible":
         return "/sad cat 1.png";
       case "criteria":
-        return "/cat 11.png";
+        return "/Cat 11.png";
       default:
         return "/Cat 1.png";
     }
