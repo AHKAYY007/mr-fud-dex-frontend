@@ -24,7 +24,7 @@ const CreatorRow = ({ creator,  index,  }: CreatorRowProps) => {
   return (
     <div
       key={index}
-      className="grid grid-cols-3 py-4 border-t border-[#38B9FF] items-center cursor-pointer hover:bg-[#1d1d1d33] transition-class"
+      className="grid w-full min-w-fit grid-cols-3 py-4 border-t border-[#38B9FF] items-center cursor-pointer hover:bg-[#1d1d1d33] transition-class"
     >
       <ProfileAvatar
         index={index}
@@ -32,9 +32,9 @@ const CreatorRow = ({ creator,  index,  }: CreatorRowProps) => {
         username={creator.username}
         subtitle={formatDaysAgo(creator.joinedAt)}
       />
-      <span className=" w-fit" > {creator.referralCount}</span>
+      <span className=" w-20" > {creator.referralCount}</span>
 
-      <span className=" w-fit">{creator.earnedPercent}</span>
+      <span className=" w-20">{creator.earnedPercent}</span>
     </div>
   );
 };

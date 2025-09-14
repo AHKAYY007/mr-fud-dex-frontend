@@ -74,7 +74,7 @@ const CreatorsCard = ({
             background: `radial-gradient(circle, ${gradientColor} 0%, transparent 70%)`,
           }}
         ></div>
-        <div className="flex items-center justify-between gap-3 pb-3 px-4">
+        <div className="flex items-start justify-between gap-3 pb-3 px-4">
           {/* left section */}
           <div className="flex w-full flex-col items-start justify-start gap-4">
             <div className="text-4xl font-light text-[#ffffff] geometric">
@@ -92,7 +92,7 @@ const CreatorsCard = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-4">
+            <div className="hidden sm:flex items-center justify-between gap-4 w-full">
               <span className="text-sm flex flex-col items-start justify-start text-[#777777]">
                 <span>Referral Count</span>
                 <span className="font-semibold text-white text-sm">
@@ -119,6 +119,20 @@ const CreatorsCard = ({
               onError={handleError}
             />
           </div>
+        </div>
+        <div className="flex pl-4 sm:hidden items-center justify-between gap-4 w-[80%]">
+          <span className="text-sm flex flex-col items-start justify-start text-[#777777]">
+            <span>Referral Count</span>
+            <span className="font-semibold text-white text-sm">
+              {referralCount}
+            </span>
+          </span>
+          <span className="text-xs flex flex-col items-start justify-start font-medium text-[#777777]">
+            <span> Amount earned</span>
+            <span className="font-semibold text-white text-sm">
+              {earnedPercent}
+            </span>
+          </span>
         </div>
       </div>
     );

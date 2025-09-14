@@ -41,13 +41,12 @@ export const creators = [
 const CreatorsTable = () => {
   return (
     <div className="w-full overflow-x-auto max-h-[calc(100vh-6rem)] box-bg rounded-xl p-4">
-      <div className=" w-full">
+      <div className=" w-full min-w-[700px]">
         {/* Header */}
         <div className="grid w-full grid-cols-3 text-[#87DDFF] text-base font-medium pb-3 border-b border-[#38B9FF]">
           <div>Profile</div>
           <div>Referral Count</div>
           <div>Amounts Earned</div>
-  
         </div>
 
         {/* Rows */}

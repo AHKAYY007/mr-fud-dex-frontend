@@ -11,7 +11,7 @@ export default function ProfileAvatar({ imageUrl, username, subtitle, index }: P
       const formattedIndex = String(index + 1).padStart(3, "0");
     
     return (
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center space-x-3  w-60">
         <div className="text-xl font-normal text-[#87DDFF] w-10 text-center geometric">
           {formattedIndex}
         </div>
