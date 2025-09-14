@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { fetchOcicatHolders } from "@/lib/api/holders"; 
+import { fetchOcicatHolders } from "@/lib/api/holders";
 import { CONSTANTS } from "@/web3/config/constants";
 import { locked } from "@/web3/config/Locked";
 import { useHoldersStore } from "@/store/holdersStore";
@@ -14,8 +14,8 @@ type Props = {
 
 function TopHoldersCard({ tokenCa }: Props) {
   const isOcicat = tokenCa.toLowerCase() === OCICAT_CA;
+  const [showMap, setShowMap] = useState(false);
 
-  // Store state for Ocicat
   const {
     holders: storeHolders,
     loading: storeLoading,
@@ -23,7 +23,6 @@ function TopHoldersCard({ tokenCa }: Props) {
     setLoading,
   } = useHoldersStore();
 
-  // Local state for other tokens
   const [localHolders, setLocalHolders] = useState([]);
   const [localLoading, setLocalLoading] = useState(false);
 
@@ -55,19 +54,6 @@ function TopHoldersCard({ tokenCa }: Props) {
       } else {
         setLocalLoading(true);
         try {
-          // const raw = await fetchTokenHolders(tokenCa);
-          // const filtered = raw.filter((holder) => {
-          //   const wallet = holder.wallet?.toLowerCase();
-          //   return wallet && !locked.has(wallet);
-          // });
-
-          // const formatted = filtered.map((h) => ({
-          //   address: h.wallet.slice(0, 6) + "..." + h.wallet.slice(-4),
-          //   percent: parseFloat(h.percentage) || 0,
-          //   value: h.quantity ?? "—",
-          // }));
-
-          // setLocalHolders(formatted);
           setLocalHolders([]);
         } catch (err) {
           console.error("Failed to load holders for token:", tokenCa, err);
@@ -86,12 +72,29 @@ function TopHoldersCard({ tokenCa }: Props) {
   return (
     <div className="box-bg max-h-[calc(100vh-10rem)] overflow-y-auto rounded-[18px] p-6 w-full text-white">
       <div className="flex items-center justify-between mb-6 gap-3">
-        <h3 className="text-base sm:text-lg font-semibold">Top Holders</h3>
-        <span className="text-[#00C3FE] font-medium text-xs bg-[#013253] rounded-[6px] text-[10px] p-1.5 sm:p-2.5">
-          generate bubble map
+        <h3 className="text-base sm:text-lg font-semibold">
+          {showMap ? "Bubble Map View" : "Top Holders"}
+        </h3>
+        <span
+          className="text-[#00C3FE] font-medium text-xs bg-[#013253] rounded-[6px] text-[10px] p-1.5 sm:p-2.5 cursor-pointer"
+          onClick={() => isOcicat && setShowMap(!showMap)}
+        >
+          {showMap ? "Show Holders" : "Generate Bubble Map"}
         </span>
       </div>
-      {loading ? (
+
+      {showMap ? (
+        <div className="w-full h-[600px] rounded-xl overflow-hidden border border-[#38B9FF] shadow-lg">
+          <iframe
+            src="https://app.bubblemaps.io/bsc/token/0xE53D384Cf33294C1882227ae4f90D64cF2a5dB70"
+            width="100%"
+            height="100%"
+            frameBorder="0"
+            allowFullScreen
+            title="Ocicat Bubble Map"
+          />
+        </div>
+      ) : loading ? (
         <div className="flex justify-center items-center h-20">
           <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-gray-400" />
         </div>
