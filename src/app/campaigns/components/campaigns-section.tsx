@@ -7,6 +7,7 @@ import Image from "next/image";
 
 
 const tabOptions = [
+  { text: "All", image: "/Group.png", active: "/local_fire_department.png" },
   { text: "Live", image: "/Group.png", active: "/local_fire_department.png" },
   {
     text: "Upcoming",
@@ -43,6 +44,8 @@ const sortedCampaigns = filteredCampaigns.filter((campaign) => {
   const endDate = new Date(campaign.endDate);
 
   switch (activeTab) {
+    case "All":
+      return true
     case "Live":
       return endDate < today; // Campaigns that have ended
     case "Upcoming":
