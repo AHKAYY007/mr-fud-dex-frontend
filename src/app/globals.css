@@ -156,6 +156,15 @@ nav a:hover{
   min-height: calc(100vh - 5rem);
 
 }
+@keyframes blinkBackground {
+  0%, 100% {
+    background: linear-gradient(to right, #F7E436, #05E02B);
+  }
+  50% {
+    background: transparent;
+  }
+}
+
 @media (width < 400px){
 
   .hero-text{

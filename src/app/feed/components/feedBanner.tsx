@@ -9,7 +9,7 @@ export default function Banner() {
   const { tokens, loading } = useTokens();
   const ripple = useRipple();
 
-  const lastThree = tokens.slice(-3);
+  const lastThree = tokens.slice(0,3);
 
 
   return (

@@ -49,7 +49,7 @@ export default function TokenCard({
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
-  const lastThreeIds = tokens.slice(-3).map((token) => token._id);
+  const lastThreeIds = tokens.slice(0,3).map((token) => token._id);
   const isTopThree = lastThreeIds.includes(id);
   const displayRating = isTopThree ? 100 : rating;
 

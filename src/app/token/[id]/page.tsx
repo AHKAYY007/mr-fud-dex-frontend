@@ -26,7 +26,7 @@ export default function TokenPage() {
   const { tokens, loading } = useTokens();
   const { id } = useParams();
 
-  const lastThreeIds = tokens.slice(-3).map((token) => token._id);
+  const lastThreeIds = tokens.slice(0,3).map((token) => token._id);
   const isTopThree = typeof id === "string" && lastThreeIds.includes(id);
   const displayRating = isTopThree ? 100 : rating;
   //market cap between $1k and $60k
