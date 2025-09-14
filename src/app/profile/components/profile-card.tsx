@@ -39,7 +39,7 @@ export default function ProfileCard() {
           <span className="relative flex items-center justify-center w-full h-full max-w-60 aspect-square rounded-[9px] bg-[#1a1a23]">
             <Image
               alt="Profile Picture"
-              // user?.userProfile?.profilePicture || 
+              // user?.userProfile?.profilePicture ||
               src={"/Image holder.png"}
               layout="fill"
               objectFit="contain"
@@ -72,12 +72,17 @@ export default function ProfileCard() {
               <p className="text-xs font-bold overflow-x-auto whitespace-nowrap max-sm:max-w-60">
                 {address || " "}
               </p>
-              <button
-                className="bg-[#1e1e1e94] p-2 rounded-[10px] font-medium text-xs cursor-pointer my-2"
-                onClick={() => address && copyToClipboard(address)}
-              >
-                copy wallet address
-              </button>
+              <div className="flex items-center justify-between w-full">
+                <button
+                  className="bg-[#1e1e1e94] p-2 rounded-[10px] font-medium text-xs cursor-pointer my-2"
+                  onClick={() => address && copyToClipboard(address)}
+                >
+                  copy wallet address
+                </button>
+                <div className="text-[#b6b6b6] font-medium md:text-sm text-xs bg-[#1e1e1e94] px-4 py-2 rounded-lg cursor-pointer">
+                  Claim
+                </div>
+              </div>
             </div>
 
             {/* Volume & Rewards */}
@@ -98,7 +103,6 @@ export default function ProfileCard() {
                   ${user?.totalRewards?.toLocaleString() || "0"}
                 </p>
               </div>
-              <div className="text-[#b6b6b6] font-medium md:text-sm text-xs">Claim</div>
             </div>
           </div>
         </div>

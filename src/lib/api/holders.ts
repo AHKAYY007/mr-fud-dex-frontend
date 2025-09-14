@@ -1,5 +1,6 @@
 "use server";
 import axios from "axios";
+import { holders } from "@/web3/config/holders";
 
 const API_URL =
   "https://api.covalenthq.com/v1/56/tokens/0xE53D384Cf33294C1882227ae4f90D64cF2a5dB70/token_holders_v2/?page-size=100&key=cqt_rQb7ckFhr84qtgTkYJXdxg9gc6X3";
@@ -41,7 +42,7 @@ const holders = (items as CovalentHolder[])
   } else {
     console.error("Unexpected error:", String(error));
   }
-  return [];
+  return holders;
 }
 
 }
