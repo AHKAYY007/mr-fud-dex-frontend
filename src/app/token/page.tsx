@@ -180,7 +180,7 @@ useEffect(() => {
             ca={tokenCa || ""}
             createdDate={tokenData?.createdAt || ""}
             description={tokenData?.description || ""}
-            twitter={tokenData.twitter}
+            twitter={"https://x.com/ocicattoken"}
             telegram={tokenData.telegram}
             website={tokenData.website}
           />
