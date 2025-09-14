@@ -23,7 +23,7 @@ const LeaderboardTable = () => {
 
         {/* Rows */}
         {tokens.map((token, i) => (
-          <TokenRow token={token} index={i} key={i} />
+          <TokenRow token={token} index={i} key={i} marketCap={randomMarketCap} />
         ))}
       </div>
     </div>

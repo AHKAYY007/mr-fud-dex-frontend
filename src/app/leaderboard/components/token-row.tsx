@@ -9,13 +9,12 @@ import { Token } from "@/context/TokensContext";
 
 interface TokenRowProps{
     token: Token,
-    index: number,
+  index: number,
+  marketCap:number,
     
 }
-const TokenRow = ({ token, index }: TokenRowProps) => {
-  // Generate random market cap between $10M and $500M
-  const randomMarketCap =
-    Math.floor(Math.random() * (500_000 - 440_000 + 1)) + 1_000;
+const TokenRow = ({ token, index, marketCap }: TokenRowProps) => {
+
   return (
     <Link
       href={`/token/${token._id}`}
@@ -32,7 +31,7 @@ const TokenRow = ({ token, index }: TokenRowProps) => {
         username={formatWalletAddress(token.creatorWallet) || ""}
         subtitle={formatDaysAgo(token.createdAt)}
       />
-      <MarketCap marketCap={randomMarketCap} />
+      <MarketCap marketCap={marketCap} />
     </Link>
   );
 };

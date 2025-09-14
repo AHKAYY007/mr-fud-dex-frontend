@@ -4,7 +4,9 @@ import LeaderboardCard from "./cards/leaderboard-card";
 import LeaderboardTable from "./leaderboard-table";
 // import { Tokens } from "@/lib/data/mock-tokens";
 import { useTokens } from "@/context/TokensContext";
-
+import CreatorsTable from "./creators-tables";
+import CreatorsCard from "./cards/creators";
+import { creators } from "./creators-tables";
 
 
 
@@ -45,7 +47,7 @@ const Leaderboard = () => {
         </div>
       </div>
       {/* Top 3 Leaderboard Cards */}
-      { (
+      {activeTab === "Marketcap" ? (
         <div className="flex items-center justify-center lg:flex-nowrap flex-wrap py-4 gap-4 w-full">
           {tokens.slice(0, 3).map((token, index) => (
             <LeaderboardCard
@@ -61,6 +63,23 @@ const Leaderboard = () => {
             />
           ))}
         </div>
+      ) : (
+        <div className="flex items-center justify-center lg:flex-nowrap flex-wrap py-4 gap-4 w-full">
+          {creators.slice(0, 3).map((token, index) => (
+            <CreatorsCard
+              referralCount={token.referralCount}
+              key={index}
+              index={index}
+             earnedPercent={token.earnedPercent}
+              username={token.username}
+             
+              walletAddress={token.walletAddress}
+              imageUrl={token.image}
+              joinedAt={token.joinedAt}
+             
+            />
+          ))}
+        </div>
       )}
       {/* Leaderboard Table or Tab-specific content */}
       {/* bg-[#141414] */}
@@ -70,11 +89,11 @@ const Leaderboard = () => {
           // <div className="text-white text-center py-4">
           //   Referral rankings coming soon
           // </div>
-          <LeaderboardTable />
+          <CreatorsTable/>
         )}
         {activeTab === "Creators" && (
           // <div className="text-white text-center py-4">coming soon</div>
-          <LeaderboardTable />
+          <CreatorsTable/>
         )}
       </section>
     </>
