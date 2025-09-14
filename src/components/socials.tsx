@@ -10,12 +10,12 @@ export default function Socials({ theme = "dark-blue" }: Props) {
   const socials = [
     {
       title: "Telegram",
-      url: "https://t.me/ocicatcoin",
+      url: "https://t.me/mrfudfun",
       icon: "/Telegram.png",
       whiteIcon: "/telegram-blue.png",
     },
     { title: "Github", url: "/", icon: "/githab.png", whiteIcon: "/githab-blue.png" },
-    { title: "X", url: "https://twitter.com/ocicatcoin", icon: "/Logo.png", whiteIcon: "/x-blue.png" },
+    { title: "X", url: "https://x.com/mrfudfun", icon: "/Logo.png", whiteIcon: "/x-blue.png" },
   ];
 
   const bgColor =
