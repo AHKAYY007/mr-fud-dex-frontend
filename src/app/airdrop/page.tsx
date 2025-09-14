@@ -127,12 +127,7 @@ function Page() {
                     Rank among the top 20 traders by monthly trading volume on
                     our bonding curve.
                   </li>
-                  <li>
-                    Wallet must have interacted with our protocol before March
-                    2025
-                  </li>
-                  <li>Minimum of 3 transactions</li>
-                  <li>Holding at least 100 $JUICE tokens</li>
+                 
                 </ul>
               </li>
               <li>
