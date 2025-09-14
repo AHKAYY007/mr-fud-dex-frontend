@@ -72,7 +72,7 @@ export default function ProfileCard() {
               <p className="text-xs font-bold overflow-x-auto whitespace-nowrap max-sm:max-w-60">
                 {address || " "}
               </p>
-              <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-4 justify-between w-full">
                 <button
                   className="bg-[#1e1e1e94] p-2 rounded-[10px] font-medium text-xs cursor-pointer my-2"
                   onClick={() => address && copyToClipboard(address)}
