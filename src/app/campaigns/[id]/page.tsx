@@ -111,7 +111,7 @@ export default function CampaignDetailPage() {
               <h1 className="font-semibold text-lg">Campaign title</h1>
               <div className="text-white">
                 <span className="font-semibold">{campaign.coinName}</span>{" "}
-                {campaign.description}
+                
               </div>
             </div>
           </div>
