@@ -431,7 +431,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
           <div className="flex w-full justify-end gap-2">
             <button
               disabled={!captchaVerified || isLoading}
-              // onClick={handleSubmit}
+              onClick={handleSubmit}
               className={`px-4 py-3 rounded-md font-medium flex w-full items-center justify-center gap-2 ${
                 captchaVerified
                   ? "bg-[#00C3FE] text-white hover:opacity-90 cursor-pointer"
