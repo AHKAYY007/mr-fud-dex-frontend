@@ -3,10 +3,13 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 
+
 function Page() {
   const [step, setStep] = useState<"initial" | "notEligible" | "criteria">(
     "initial"
   );
+  const [walletAddress, setWalletAddress] = useState("");
+
 
   const handleCheck = () => {
     const isEligible = false; // Replace with actual logic
@@ -58,18 +61,25 @@ function Page() {
               Check your airdrop eligibility
             </h1>
             <p className="text-center mx-auto sm:w-[70%] text-sm font-extralight mb-6 z-10">
-              {`Enter your wallet address to see if you're one of the chosen
-              degens to receive our juicy airdrop.`}
+              {`Enter your wallet address to see if you're one of the chosen degens to receive our juicy airdrop.`}
             </p>
+
             <div className="flex flex-col items-center w-full gap-4 z-10">
               <input
                 type="text"
+                value={walletAddress}
+                onChange={(e) => setWalletAddress(e.target.value)}
                 placeholder="Enter your wallet address (0x...)"
                 className="w-full max-w-lg px-4 py-2 rounded-md bg-[#1F1F1F] text-white border border-[#38B9FF] placeholder:text-[#888] focus:outline-none"
               />
               <button
                 onClick={handleCheck}
-                className="px-6 py-3 bg-[#00C3FE] hover:bg-[#00c3febc] text-xs font-medium transition-class text-white rounded-full"
+                disabled={!/^0x[a-fA-F0-9]{40}$/.test(walletAddress)}
+                className={`px-6 py-3 text-xs font-medium rounded-full transition-class bg-[#00C3FE] ${
+                  /^0x[a-fA-F0-9]{40}$/.test(walletAddress)
+                    ? " hover:bg-[#00c3febc] text-white"
+                    : " text-gray-300 cursor-not-allowed"
+                }`}
               >
                 Check Availability
               </button>

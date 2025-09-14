@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const API_URL =
-  "https://api.covalenthq.com/v1/56/tokens/0xE53D384Cf33294C1882227ae4f90D64cF2a5dB70/token_holders_v2/?page-size=100&key=cqt_rQyKMYc4jPP966Kd4r8vGGDt9xMb";
+  "https://api.covalenthq.com/v1/56/tokens/0xE53D384Cf33294C1882227ae4f90D64cF2a5dB70/token_holders_v2/?page-size=100&key=cqt_rQb7ckFhr84qtgTkYJXdxg9gc6X3";
 
   interface CovalentHolder {
     address: string;
@@ -33,7 +33,7 @@ const holders = (items as CovalentHolder[])
     };
   });
 
-    //   console.log("the Fetched holders data are ", holders);
+      console.log("the Fetched holders data are ", holders);
     return holders;
   }  catch (error: unknown) {
   if (axios.isAxiosError(error)) {
