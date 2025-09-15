@@ -9,14 +9,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import Socials from "./socials";
 import CreateButton from "./buttons/create";
 import CustomConnectButton from "./buttons/customConnectButton";
-import { useAccount } from "wagmi";
+// import { useAccount } from "wagmi";
 import UserProfileAvatar from "./avaters/user-profile-avatar";
 import TradeNotification from "./tradeNotification";
 
 function Header() {
   const [isOpen, setOpen] = useState(false);
   const pathName = usePathname();
-  const { address, isConnected } = useAccount();
+  // const { address, isConnected } = useAccount();
   const show = pathName !== "/";
   const prePage = pathName === "/";
   const connectPage = pathName === "/connect";
@@ -97,7 +97,7 @@ function Header() {
             >
               {navLinks.map(({ label, path }) => (
                 <Link
-                  key={path}
+                  key={label}
                   href={path}
                   className={`${
                     pathName === path
@@ -167,7 +167,7 @@ function Header() {
               <div className="rounded-[15px] bg-[#00416D] px-6 py-8 flex flex-col gap-6 text-[#E3E3E3] font-medium">
                 {navLinks.map(({ label, path }) => (
                   <Link
-                    key={path}
+                    key={label}
                     href={path}
                     onClick={() => setOpen(false)}
                     className={`${

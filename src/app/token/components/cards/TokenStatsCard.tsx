@@ -43,7 +43,7 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
           <span className="hidden md:flex items-center justify-around">
             <BlackBar />
             <LabelValuePair
-              label="Liquidity"
+              label="Liquidity 🔒"
               value={formatMarketCap(liquidity || 0)}
             />
           </span>
@@ -62,7 +62,9 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
 
       {/* Refer Button */}
       <span
-        className={`${pathName === "/token" ? "flex": " hidden"} sm:flex items-center justify-center gap-14`}
+        className={`${
+          pathName === "/token" ? "flex" : " hidden"
+        } sm:flex items-center justify-center gap-14`}
       >
         {rating && <RatingStars rating={rating} size={30} />}
         {referalCode && <ReferButton setShowModal={setShowModal} />}
