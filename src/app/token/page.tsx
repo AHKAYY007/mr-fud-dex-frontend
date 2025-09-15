@@ -43,7 +43,7 @@ const trades = useTradeStore((state) => state.trades);
    image: "/cat_bg.jpg",
    description:
      "Ocicat is a unique deflationary token that powers the DREAMERS CLUB through the instrumentality of the DAO governance. Ocicat has created the platform that empowers systems through the DAO, NFT and MrFUD bonding curve token launches",
-   twitter: "https://twitter.com/ocicatcoin",
+   twitter: "https://x.com/ocicattoken",
    telegram: "https://t.me/ocicatcoin",
    website:"https://www.ocicat.club",
    currentPrice: 0,
@@ -180,7 +180,7 @@ useEffect(() => {
             ca={tokenCa || ""}
             createdDate={tokenData?.createdAt || ""}
             description={tokenData?.description || ""}
-            twitter={tokenData.twitter}
+            twitter={"https://x.com/ocicattoken"}
             telegram={tokenData.telegram}
             website={tokenData.website}
           />

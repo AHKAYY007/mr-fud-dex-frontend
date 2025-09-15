@@ -24,8 +24,8 @@ function Header() {
 
   const navLinks = [
     { label: "FOMO Feed", path: "/feed" },
-    { label: "Pools", path: "/staking" },
-    { label: "Countdown", path: "/campaigns" },
+    { label: "Pools", path: "#" },
+    { label: "Countdown", path: "#" },
     { label: "Leaderboard", path: "/leaderboard" },
     { label: "Ocicat", path: "/token" },
   ];

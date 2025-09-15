@@ -71,6 +71,8 @@ export default function TokensSection() {
       break;
 
     case "Graduated":
+sortedTokens = filteredTokens.slice(0,3); // Show first 3
+      break
     case "About to Graduate":
       sortedTokens = []; // Show none
       break;

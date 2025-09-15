@@ -47,7 +47,7 @@ export default function BuySellCard({
   const { address } = useAccount();
   const [loading, setLoading] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [selectedSlippage, setSelectedSlippage] = useState<string>("");
+  const [selectedSlippage, setSelectedSlippage] = useState<string>("7");
   const { price: bnbPriceUSD } = useBNBPrice();
   const { refreshUser } = useUser();
   const OcicatTokenCa = CONSTANTS.OCICAT_TOKEN_ADDRESS;
