@@ -18,7 +18,7 @@ export default function Footer() {
               width={1000}
               quality={100}
               priority
-              src={"/mrfud logo 1 1.svg"}
+              src={"/mrfud logo2.png"}
             />
           </span>
         </Link>
