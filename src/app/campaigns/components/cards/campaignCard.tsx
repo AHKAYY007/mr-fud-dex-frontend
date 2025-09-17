@@ -49,7 +49,7 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
   const now = new Date();
   const start = new Date(startDate);
   const end = new Date(endDate);
-  const isLive = now >= start && now < end;
+  const isLive = start > now && now < end;
   const isPast = now > end;
   const isUpcoming = now < start;
 
@@ -112,13 +112,31 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
           <span className="bg-[#ffffffb4] text-black px-2 py-1 rounded-br-md">
             {formattedRange}
           </span>
-          <span
-            className={`font-extralight rounded-bl-md px-2 py-1 ${
-              isLive && "bg-[#b20808ba] shadow-[0_0_8px_#E00505]"
-            } ${isUpcoming && "bg-[#d0740bb6] shadow-[0_0_8px_#FF8E16C4]"}`}
-          >
-          
-          </span>
+          {isLive && (
+            <span
+              className={`font-extralight rounded-bl-md px-2 py-1 bg-[#b20808ba] shadow-[0_0_8px_#E00505]
+            `}
+            >
+              Live
+            </span>
+          )}
+          {isPast && (
+            <span
+              className={`font-extralight rounded-bl-md px-2 py-1 bg-[#0bdb2ef0] shadow-[0_0_8px_#05E02B]
+            `}
+            >
+              Complete
+            </span>
+          )}
+          {isUpcoming && (
+            <span
+              className={`font-extralight rounded-bl-md px-2 py-1 bg-[#d0740bb6] shadow-[0_0_8px_#FF8E16C4]
+            `}
+            >
+              Upcoming
+            </span>
+          )}
+          {/* "" */}
         </div>
       </div>
       {/* Content */}

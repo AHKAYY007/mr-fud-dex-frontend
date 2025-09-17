@@ -48,17 +48,17 @@ export default function ProjectStatsCard({mCap, creatorReward, referalReward, to
 
         <div className="flex items-center justify-center gap-3 mt-4 mb-2">
           <span className="font-semibold text-lg">{tokenName}</span>
-          {isCompleted && !isLive && !isUpcoming && (
+          {isCompleted && (
             <span className="bg-[#0BDB2E] shadow-[0_0_8px_#05E02B] px-3 py-2 rounded-md">
               Complete
             </span>
           )}
-          {isUpcoming && !isLive && !isCompleted && (
+          {isUpcoming && (
             <span className="bg-[#D0740B] shadow-[0_0_8px_#FF8E16C4] px-3 py-2 rounded-md">
               Upcoming
             </span>
           )}
-          {isLive && !isUpcoming && !isCompleted && (
+          {isLive && (
             <span className="bg-[#b20808f4] shadow-[0_0_8px_#FF8E16C4] px-3 py-2 rounded-md">
               Live
             </span>
