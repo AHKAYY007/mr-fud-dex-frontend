@@ -42,7 +42,7 @@ export default function CampaignDetailPage() {
   }
 
   const now = new Date();
-  const start = new Date(campaign.createdAt);
+  const start = new Date(campaign.startDate);
   const end = new Date(campaign.endDate);
   const isLive = start < now && now < end;
   const isPast = now > end;
