@@ -8,7 +8,7 @@ export default function Trafficator() {
       <motion.div
         animate={{ x: ["0%", "-100%"] }}
         transition={{ repeat: Infinity, duration: .7, ease: "linear" }}
-        className="w-20 h-20"
+        className=" w-16 sm:w-20 h-20"
       >
         <Image
           layout="fill"

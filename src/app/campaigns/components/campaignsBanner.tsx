@@ -7,6 +7,7 @@ import BannerCampaignCard from "./cards/bannerCampaignCard";
 import SearchBar from "./search-bar";
 import { Campaign } from "@/types";
 import Trafficator from "./traficator";
+import Link from "next/link";
 
 interface CampaignBannerProps{
   searchTerm: string;
@@ -30,10 +31,10 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
     <section className="relative py-4 sm:py-8 w-full mt-4 sm:px-4 rounded-[20px] flex flex-col-reverse lg:flex-row items-center justify-between gap-8">
       {/* Text Section (Bottom on mobile, left on desktop) */}
       <div className="flex lg:w-[60%] flex-col items-start justify-center max-w-lg w-full space-y-6">
-        <div className="flex items-center justify-start gap-4 w-fit">
-          <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
+        <div className="flex items-center justify-start gap-2 sm:gap-4 w-fit">
+          <Link href={"/create/campaign"} className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
             Schedule Launch
-          </h1>
+          </Link>
           <Trafficator />
         </div>
 
