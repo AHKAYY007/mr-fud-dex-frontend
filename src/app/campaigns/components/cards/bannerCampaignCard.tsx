@@ -2,20 +2,27 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { getDominantColor } from "@/utils/getDominantColor";
+import { getContrastYIQ } from "@/lib/utils";
+import { useRouter } from "next/navigation";
 
 type BannerCampaignCardProps = {
   title: string;
   bannerUrl: string;
+  id: string;
 };
 
 const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
   title,
   bannerUrl,
+  id,
 }) => {
+  const ref = useRef(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [textColor, setTextColor] = useState("white");
   const [buttonColor, setButtonColor] = useState("#00C3FE");
+
+  const router = useRouter();
 
   const handleBannerError = () => {
     if (retryCount < 5) {
@@ -49,6 +56,14 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
     }
   }, [bannerSrc]);
 
+   useEffect(() => {
+     if (ref.current) {
+       const bgColor = window.getComputedStyle(ref.current).backgroundColor;
+       const contrastColor = getContrastYIQ(bgColor);
+       setTextColor(contrastColor);
+     }
+   }, []);
+
   return (
     <div className="relative w-full aspect-[39/23] overflow-hidden rounded-xl">
       {/* Image */}
@@ -66,18 +81,20 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
 
       {/* Overlay Content */}
       <div
-        className="absolute inset-0 flex flex-col justify-center items-end pr-6 text-right"
-        style={{ color: textColor }}
+        className="absolute inset-0 flex flex-col justify-center items-start ml-auto right-2  max-w-80 text-left bg-[#a8a8a84f] backdrop-blur-[2px] rounded-lg h-fit my-auto w-fit py-2 px-2"
+        ref={ref}
+        style={{ color: "black" }}
       >
-        <h2 className="text-base sm:text-xl md:text-3xl font-bold px-4 py-2 rounded-md">
+        <h2 className="text-base sm:text-xl md:text-3xl font-bold rounded-md">
           {title}
         </h2>
         <button
-          className="sm:mt-4 mt-2 px-3 sm:px-6 py-2 rounded-full transition text-xs sm:text-sm md:text-base"
+          className="sm:mt-4 mt-2 px-3 sm:py-3 sm:px-6 py-2 rounded-full transition text-xs sm:text-sm md:text-base"
           style={{
             backgroundColor: buttonColor,
             color: textColor,
           }}
+          onClick={()=> router.push(`/campaigns/${id}`)}
         >
           Join Now
         </button>

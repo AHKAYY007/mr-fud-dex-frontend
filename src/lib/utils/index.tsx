@@ -265,3 +265,18 @@ export function formatNumber(num :number, precision = 5) {
   return parseFloat(numString);
 }
 
+
+export function getContrastYIQ(color: string): string {
+  const rgb = color.match(/\d+/g);
+  if (!rgb || rgb.length < 3) {
+    // Fallback to black if parsing fails
+    return "#000";
+  }
+
+  const [r, g, b] = rgb.map(Number);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 128 ? "#000" : "#fff";
+}
+
+
+

@@ -69,6 +69,7 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
                 {topThree.map((campaign, index) => (
                   <SwiperSlide key={index}>
                     <BannerCampaignCard
+                      id={campaign._id}
                       title={campaign.campaignTitle}
                       bannerUrl={campaign.campaignBanner}
                     />

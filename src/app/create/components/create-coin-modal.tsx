@@ -31,7 +31,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedHardCap, setSelectedHardCap] = useState(
-    selectedCurrency === "BNB" ? 10 : 0.01
+    selectedCurrency === "BNB" ? 10 : 0.1
   );
   const pathName = usePathname();
   const router = useRouter();
@@ -423,7 +423,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
             </>
           )}
           {Number(advertFee) && isCampaign && (
-            <p className="text-lg text-[#00C3FE] font-semibold">
+            <p className="text-base text-[#00C3FE] font-semibold">
               {` Countdown fee: ${fromWei(Number(advertFee), 18)} BNB`}
             </p>
           )}
@@ -431,7 +431,7 @@ export default function CreateCoinModal({ onClose }: { onClose: () => void }) {
           <div className="flex w-full justify-end gap-2">
             <button
               disabled={!captchaVerified || isLoading}
-              //onClick={handleSubmit}
+              onClick={handleSubmit}
               className={`px-4 py-3 rounded-md font-medium flex w-full items-center justify-center gap-2 ${
                 captchaVerified
                   ? "bg-[#00C3FE] text-white hover:opacity-90 cursor-pointer"
