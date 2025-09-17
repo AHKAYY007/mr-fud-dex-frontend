@@ -49,7 +49,9 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
   const now = new Date();
   const start = new Date(startDate);
   const end = new Date(endDate);
-  const isLive = now >= end;
+  const isLive = now >= start && now < end;
+  const isPast = now > end;
+  const isUpcoming = now < start;
 
   const formattedStart = start.toLocaleDateString(undefined, {
     month: "short",
@@ -112,12 +114,10 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
           </span>
           <span
             className={`font-extralight rounded-bl-md px-2 py-1 ${
-              isLive
-                ? "bg-[#b20808ba] shadow-[0_0_8px_#E00505]"
-                : "bg-[#d0740bb6] shadow-[0_0_8px_#FF8E16C4]"
-            }`}
+              isLive && "bg-[#b20808ba] shadow-[0_0_8px_#E00505]"
+            } ${isUpcoming && "bg-[#d0740bb6] shadow-[0_0_8px_#FF8E16C4]"}`}
           >
-            {isLive ? "Live" : "Upcoming"}
+          
           </span>
         </div>
       </div>
