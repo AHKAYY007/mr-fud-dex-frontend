@@ -34,8 +34,10 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
     if (!img) return;
 
     const handleColor = async () => {
-      const { hex, textColor } = await getDominantColor(img);
-      setTextColor(textColor);
+      const { hex, isDark, isLight } = await getDominantColor(img);
+    const color = isDark ? "white" : isLight ? "black" : "gray";
+    setTextColor(color);
+
       setButtonColor(hex);
     };
 

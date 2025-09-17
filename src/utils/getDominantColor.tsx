@@ -10,7 +10,8 @@ export async function getDominantColor(img: HTMLImageElement) {
 
     return {
       hex: color.hex, // background color
-      isDark: !color.isLight, // true if background is dark
+      isDark: color.isDark,
+      isLight:color.isLight,
       textColor, // recommended text color
     };
   } catch (error) {
@@ -18,6 +19,7 @@ export async function getDominantColor(img: HTMLImageElement) {
     return {
       hex: "#000000",
       isDark: true,
+      isLight:false,
       textColor: "#FFFFFF",
     };
   }

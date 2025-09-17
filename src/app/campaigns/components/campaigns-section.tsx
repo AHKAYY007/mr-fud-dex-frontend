@@ -37,14 +37,15 @@ const today = new Date();
 
 const sortedCampaigns = campaigns.filter((campaign) => {
   const endDate = new Date(campaign.endDate);
+  const startDate = new Date(campaign.startDate);
 
   switch (activeTab) {
     case "All":
       return true
     case "Live":
-      return endDate < today; // Campaigns that have ended
+      return startDate < today && today < endDate; // Campaigns that have ended
     case "Upcoming":
-      return endDate >= today; // Campaigns still ongoing or in future
+      return today < startDate; // Campaigns still ongoing or in future
     case "Meme":
       return true; // Show all campaigns
     case "AI ":
