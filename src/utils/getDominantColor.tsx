@@ -6,7 +6,7 @@ export async function getDominantColor(img: HTMLImageElement) {
     const color = await fac.getColorAsync(img);
     return {
       hex: color.hex,
-      isDark: color.isDark,
+      isDark: color.isLight,
     };
   } catch (error) {
     console.error("Color extraction failed:", error);
