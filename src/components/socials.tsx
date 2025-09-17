@@ -38,6 +38,7 @@ export default function Socials({ theme = "dark-blue" }: Props) {
         <a
           key={index}
           href={social.url}
+          target="_blank"
           className={`flex items-center justify-center ${bgColor} hover:opacity-80 transition-all rounded-full border-[0.5px] ${borderColor} h-9 w-9 p-2`}
         >
           <Image

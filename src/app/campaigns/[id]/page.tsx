@@ -42,9 +42,11 @@ export default function CampaignDetailPage() {
   }
 
   const now = new Date();
-  // const start = new Date(campaign.createdAt);
+  const start = new Date(campaign.createdAt);
   const end = new Date(campaign.endDate);
-  const isLive = now >= end;
+  const isLive = now >= start && now <= end;
+  const isPast = now > end;
+  const isUpcoming = now < start;
 
 
     return (
@@ -81,7 +83,9 @@ export default function CampaignDetailPage() {
               endDate={campaign.endDate}
               creatorReward="2.5bnb"
               referalReward="2.5bnb"
-              isCompleted={isLive}
+              isCompleted={isPast}
+              isLive={isLive}
+              isUpcoming={isUpcoming}
               twitter={campaign.twitter}
               telegram={campaign.telegram}
               website={campaign.website}
@@ -110,7 +114,7 @@ export default function CampaignDetailPage() {
             <div className="space-y-2 py-4 font-normal text-sm">
               <h1 className="font-semibold text-lg">Campaign title</h1>
               <div className="text-white">
-                <span className="font-semibold">{campaign.coinName}</span>{" "}
+                <span className="font-semibold">{campaign.campaignTitle}</span>{" "}
                 
               </div>
             </div>

@@ -1,17 +1,24 @@
 "use client";
-import { useCampaigns } from "@/context/campaignsContext";
-// import BannerCampaignCard from "./cards/bannerCampaignCard";
-import CampaignCard from "./cards/campaignCard";
-import { useRouter } from "next/navigation";
+import { Swiper, SwiperSlide } from "swiper/react";
+import { Pagination, Autoplay } from "swiper/modules";
+import "swiper/css";
+import "swiper/css/pagination";
+import BannerCampaignCard from "./cards/bannerCampaignCard";
+import SearchBar from "./search-bar";
+import { Campaign } from "@/types";
+import Trafficator from "./traficator";
 
+interface CampaignBannerProps{
+  searchTerm: string;
+  setSearchTerm: (value:string) => void;
+  campaigns: Campaign[];
+  loading: boolean;
+}
 
-export default function Banner() {
-  const { campaigns, loading } = useCampaigns();
-
-  const router = useRouter();
-
+export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:CampaignBannerProps) {
   const topThree = campaigns.slice(0, 3);
-    if (!campaigns) {
+
+  if (!campaigns) {
     return (
       <p className="text-center text-[#87DDFF] py-20 col-span-full">
         No campaigns available.
@@ -20,83 +27,57 @@ export default function Banner() {
   }
 
   return (
-    <section className="relative py-12 w-full mt-4 px-4 rounded-[20px] flex flex-col items-center justify-center bg-pattern">
-      {loading ? (
-        <div className="flex justify-center items-center h-20">
-          <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-gray-400" />
+    <section className="relative py-4 sm:py-8 w-full mt-4 sm:px-4 rounded-[20px] flex flex-col-reverse lg:flex-row items-center justify-between gap-8">
+      {/* Text Section (Bottom on mobile, left on desktop) */}
+      <div className="flex lg:w-[60%] flex-col items-start justify-center max-w-lg w-full space-y-6">
+        <div className="flex items-center justify-start gap-4 w-fit">
+          <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
+            Schedule Launch
+          </h1>
+          <Trafficator />
         </div>
-      ) : (
-        // <>
-        //   <div className="z-20 gap-2 sm:gap-4 flex justify-center items-start w-full px-6 lg:gap-8 sm:px-10">
-        //     {/* Left card (index 0) */}
-        //     <div
-        //       onClick={() => router.push(`/campaigns/${topThree[1]._id}`)}
-        //       className="w-full max-w-[20rem] relative transition-transform -translate-y-6 md:-translate-y-10 lg:-translate-y-16"
-        //     >
-        //       <BannerCampaignCard
-        //         title={topThree[1].coinName}
-        //         bannerUrl={topThree[1].campaignBanner}
-        //         startDate={topThree[1].startDate}
-        //         endDate={topThree[1].endDate}
-        //         createdDate={topThree[1].createdAt}
-        //         creator={topThree[1].creatorWallet || ""}
-        //         position={2}
-        //         twitter={topThree[1].twitter}
-        //         telegram={topThree[1].telegram}
-        //         website={topThree[1].website}
-        //         description={topThree[1].description}
-        //       />
-        //     </div>
 
-        //     {/* Center card (index 1) */}
-        //     <div
-        //       onClick={() => router.push(`/campaigns/${topThree[0]._id}`)}
-        //       className="w-full max-w-[20rem] relative transition-transform -translate-y-12 md:-translate-y-18 lg:-translate-y-28 z-10"
-        //     >
-        //       <BannerCampaignCard
-        //         title={topThree[0].coinName}
-        //         bannerUrl={topThree[0].campaignBanner}
-        //         startDate={topThree[0].startDate}
-        //         endDate={topThree[0].endDate}
-        //         createdDate={topThree[0].createdAt}
-        //         creator={topThree[0].creatorWallet || ""}
-        //         position={1}
-        //         twitter={topThree[0].twitter}
-        //         telegram={topThree[0].telegram}
-        //         website={topThree[0].website}
-        //         description={topThree[0].description}
-        //       />
-        //     </div>
+        <p className="text-base sm:text-lg text-white">
+          History is about to be made! Join the movement, secure your spot, and
+          witness the meme coin revolution.
+        </p>
+        <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+      </div>
 
-        //     {/* Right card (index 2) */}
-        //     <div
-        //       onClick={() => router.push(`/campaigns/${topThree[2]._id}`)}
-        //       className="w-full max-w-[20rem] relative transition-transform -translate-y-6 md:-translate-y-10 lg:-translate-y-16"
-        //     >
-        //       <BannerCampaignCard
-        //         title={topThree[2].coinName}
-        //         bannerUrl={topThree[2].campaignBanner}
-        //         startDate={topThree[2].startDate}
-        //         endDate={topThree[2].endDate}
-        //         createdDate={topThree[2].createdAt}
-        //         creator={topThree[2].creatorWallet as string || ""}
-        //         position={3}
-        //         twitter={topThree[2].twitter}
-        //         telegram={topThree[2].telegram}
-        //         website={topThree[2].website}
-        //         description={topThree[2].description}
-        //       />
-        //     </div>
-        //   </div>
-          // </>
-          <div className="flex items-center flex-wrap lg:flex-nowrap lg-gap-8 2xl:gap-16 justify-center gap-4">
-            {topThree.map((campaign, index) => (
-              <CampaignCard key={index} title={campaign.campaignTitle} bannerUrl={campaign.campaignBanner} startDate={campaign.startDate} endDate={campaign.endDate} createdDate={campaign.createdAt} creator={campaign.creatorWallet} id={campaign._id} />
-           ))}
-
+      {/* Banner Section (Top on mobile, right on desktop) */}
+      <div className="w-full rounded-xl overflow-hidden relative">
+        {loading ? (
+          <div className="flex justify-center items-center h-full">
+            <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
           </div>
-
-      )}
+        ) : (
+          <div className="w-full rounded-xl p-[4px] bg-gradient-to-r from-[#F7E436] to-[#05E02B]">
+            <div className="rounded-[7px] overflow-hidden card-gradient">
+              <Swiper
+                modules={[Pagination, Autoplay]}
+                pagination={{ clickable: true }}
+                autoplay={{
+                  delay: 4000,
+                  disableOnInteraction: false,
+                  }}
+                  loop
+                spaceBetween={20}
+                slidesPerView={1}
+                className="w-full aspect-[39/23]"
+              >
+                {topThree.map((campaign, index) => (
+                  <SwiperSlide key={index}>
+                    <BannerCampaignCard
+                      title={campaign.campaignTitle}
+                      bannerUrl={campaign.campaignBanner}
+                    />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

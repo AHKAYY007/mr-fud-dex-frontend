@@ -14,14 +14,16 @@ interface TokenStatsProps {
   tokenId?: string;
   creatorReward?: string;
     referalReward?: string;
-    isCompleted: boolean;
+  isCompleted: boolean;
+  isUpcoming: boolean;
+  isLive: boolean;
     twitter?: string;
     website?: string;
     telegram?: string;
     
 }
 
-export default function ProjectStatsCard({mCap, creatorReward, referalReward, tokenImage, tokenName, isCompleted, twitter, website, telegram, startDate, endDate }: TokenStatsProps) {
+export default function ProjectStatsCard({mCap, creatorReward, referalReward, tokenImage, tokenName, isCompleted,isLive, isUpcoming, twitter, website, telegram, startDate, endDate }: TokenStatsProps) {
 
   return (
     <div className="sm:px-3 flex w-full justify-center lg:justify-start items-end gap-3 text-white flex-wrap lg:flex-nowrap">
@@ -46,13 +48,19 @@ export default function ProjectStatsCard({mCap, creatorReward, referalReward, to
 
         <div className="flex items-center justify-center gap-3 mt-4 mb-2">
           <span className="font-semibold text-lg">{tokenName}</span>
-          {isCompleted ? (
+          {isCompleted && !isLive && !isUpcoming && (
             <span className="bg-[#0BDB2E] shadow-[0_0_8px_#05E02B] px-3 py-2 rounded-md">
               Complete
             </span>
-          ) : (
+          )}
+          {isUpcoming && !isLive && !isCompleted && (
             <span className="bg-[#D0740B] shadow-[0_0_8px_#FF8E16C4] px-3 py-2 rounded-md">
               Upcoming
+            </span>
+          )}
+          {isLive && !isUpcoming && !isCompleted && (
+            <span className="bg-[#b20808f4] shadow-[0_0_8px_#FF8E16C4] px-3 py-2 rounded-md">
+              Live
             </span>
           )}
         </div>
@@ -60,8 +68,7 @@ export default function ProjectStatsCard({mCap, creatorReward, referalReward, to
 
       <div className="flex justify-self-end gap-4 justify-center lg:justify-start flex-wrap">
         <div className="bg-[#004A7C] font-normal  w-52 text-xs rounded-[7px] p-2.5 text-center">
-          {formatDateMMDDYYYY(startDate)} -{" "}
-          {formatDateMMDDYYYY(endDate)}
+          {formatDateMMDDYYYY(startDate)} - {formatDateMMDDYYYY(endDate)}
         </div>
         <SocialLinks twitter={twitter} website={website} telegram={telegram} />
       </div>

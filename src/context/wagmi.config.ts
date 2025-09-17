@@ -1,6 +1,6 @@
 import { cookieStorage, createStorage, http } from "@wagmi/core";
 import { WagmiAdapter } from "@reown/appkit-adapter-wagmi";
-import { bsc } from "@reown/appkit/networks";
+import { bsc, bscTestnet } from "@reown/appkit/networks";
 
 export const projectId = process.env.NEXT_PUBLIC_PROJECT_ID;
 
@@ -10,7 +10,7 @@ if (!projectId) {
 
 export const networks = [
   {
-    ...bsc,
+    ...bsc, bscTestnet,
     transport: http("https://bsc-dataseed1.binance.org"), 
   },
 ];

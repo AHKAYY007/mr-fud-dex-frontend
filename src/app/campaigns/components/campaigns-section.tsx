@@ -1,10 +1,12 @@
 "use client";
 import {  useState } from "react";
-import { useCampaigns } from "@/context/campaignsContext";
-import SearchBar from "@/components/searchBar";
 import CampaignCard from "./cards/campaignCard";
 import Image from "next/image";
-
+import { Campaign } from "@/types";
+interface CampaignsSectionProps{
+  campaigns: Campaign[];
+  loading: boolean;
+}
 
 const tabOptions = [
   { text: "All", image: "/Group.png", active: "/local_fire_department.png" },
@@ -18,10 +20,8 @@ const tabOptions = [
   { text: "AI ", image: "/magic-star.png", active: "/ai-black.png" },
 ];
 
-export default function CampaignsSection() {
+export default function CampaignsSection({campaigns, loading}:CampaignsSectionProps) {
   const [activeTab, setActiveTab] = useState("Upcoming");
-  const { campaigns, loading } = useCampaigns();
-  const [searchTerm, setSearchTerm] = useState("");
   const [localLoading, setLocalLoading] = useState(false);
 
   const handleTabClick = (tabText: string) => {
@@ -32,15 +32,10 @@ export default function CampaignsSection() {
     }, 500);
   };
 
-  const filteredCampaigns = campaigns.filter((campaign) =>
-    `${campaign.coinName} `
-      .toLowerCase()
-      .includes(searchTerm.toLowerCase())
-  );
 
 const today = new Date();
 
-const sortedCampaigns = filteredCampaigns.filter((campaign) => {
+const sortedCampaigns = campaigns.filter((campaign) => {
   const endDate = new Date(campaign.endDate);
 
   switch (activeTab) {
@@ -112,11 +107,7 @@ const sortedCampaigns = filteredCampaigns.filter((campaign) => {
             </button>
           ))}
         </div>
-        <SearchBar
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          className="max-sm:rounded-[12px] rounded-full mx-auto my-auto"
-        />
+    
       </div>
 
       {/* Campaign Cards Grid */}
@@ -129,7 +120,7 @@ const sortedCampaigns = filteredCampaigns.filter((campaign) => {
           No campaigns available.
         </p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-center place-items-center gap-6 w-full">
+        <div className="flex flex-wrap items-center place-items-center gap-6 w-full">
           {uniqueCampaigns.map((campaign) => (
             <CampaignCard
               id={campaign._id}

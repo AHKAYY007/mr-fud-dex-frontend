@@ -4,7 +4,6 @@ import { usePublicClient } from "wagmi";
 import { getContract } from "viem";
 import routerAbi from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { CONSTANTS } from "@/web3/config/constants";
-import toast from "react-hot-toast";
 
 export const useExpectedAmountOut = () => {
   const publicClient = usePublicClient();
