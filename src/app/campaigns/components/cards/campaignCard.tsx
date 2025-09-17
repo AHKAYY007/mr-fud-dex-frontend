@@ -49,7 +49,7 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
   const now = new Date();
   const start = new Date(startDate);
   const end = new Date(endDate);
-  const isLive = start > now && now < end;
+  const isLive = start < now && now < end;
   const isPast = now > end;
   const isUpcoming = now < start;
 
@@ -122,7 +122,7 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
           )}
           {isPast && (
             <span
-              className={`font-extralight rounded-bl-md px-2 py-1 bg-[#0bdb2ef0] shadow-[0_0_8px_#05E02B]
+              className={`font-extralight rounded-bl-md px-2 py-1 bg-[#0bdb2e] shadow-[0_0_8px_#05E02B]
             `}
             >
               Complete
