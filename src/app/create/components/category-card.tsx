@@ -4,7 +4,7 @@ const CategoryCard: React.FC = () => {
   const [selected, setSelected] = useState<"Meme" | "AI" | null>(null);
 
   return (
-    <div className="cardthreebg text-white p-4 rounded-lg w-full max-w-sm shadow-md">
+    <div className="cardthreebg text-white p-4 rounded-lg w-full shadow-md">
       <h4 className="text-sm font-semibold mb-4">Category</h4>
       <div className="flex gap-3">
         {["Meme", "AI"].map((option) => (
