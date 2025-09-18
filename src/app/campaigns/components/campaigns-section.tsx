@@ -21,7 +21,7 @@ const tabOptions = [
 ];
 
 export default function CampaignsSection({campaigns, loading}:CampaignsSectionProps) {
-  const [activeTab, setActiveTab] = useState("Upcoming");
+  const [activeTab, setActiveTab] = useState("All");
   const [localLoading, setLocalLoading] = useState(false);
 
   const handleTabClick = (tabText: string) => {
