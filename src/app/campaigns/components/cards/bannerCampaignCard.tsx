@@ -66,7 +66,10 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
    }, []);
 
   return (
-    <Link href={`/campaigns/${id}`} className="relative w-full block aspect-[762/348] overflow-hidden rounded-[10px]">
+    <Link
+      href={`/campaigns/${id}`}
+      className="relative w-full block aspect-[39/23] sm:aspect-[762/348] overflow-hidden rounded-[10px]"
+    >
       {/* Image */}
       <Image
         ref={imgRef}
