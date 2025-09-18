@@ -141,7 +141,7 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
       </div>
       {/* Content */}
       <div className="px-4 pt-3 space-y-2 text-[#F8F8F8] z-10">
-        <h3 className="text-lg md:text-xl font-bold text-[#000000] truncate whitespace-nowrap overflow-hidden">
+        <h3 className="text-lg font-bold text-[#000000] line-clamp-2">
           {title}
         </h3>
 
