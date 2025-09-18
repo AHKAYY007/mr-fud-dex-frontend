@@ -1,9 +1,11 @@
+"use client";
 import { useWriteContract } from "wagmi";
 import CurveFactoryABI from "@/web3/ABIs/curve-factory-contract-abi.json"
 import toast from "react-hot-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { CONSTANTS } from "@/web3/config/constants";
 
-const curveFactoryAddress = "0xB860899d67f45baC00A8c7966fC4273B6A8bC116";
+const curveFactoryAddress = CONSTANTS.CURVE_FACTORY_CONTRACT_ADRESS;
 
 export function useCreateCurve() {
   const { writeContract, isPending } = useWriteContract();

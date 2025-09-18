@@ -52,8 +52,8 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
             <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
           </div>
         ) : (
-          <div className="w-full rounded-xl p-[4px] bg-gradient-to-r from-[#F7E436] to-[#05E02B]">
-            <div className="rounded-[7px] overflow-hidden card-gradient">
+          <div className="w-full rounded-[12px] p-[4px] bg-gradient-to-r from-[#F7E436] to-[#05E02B]">
+            <div className="rounded-[5px] overflow-hidden card-gradient">
               <Swiper
                 modules={[Pagination, Autoplay]}
                 pagination={{ clickable: true }}
@@ -64,7 +64,7 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
                   loop
                 spaceBetween={20}
                 slidesPerView={1}
-                className="w-full aspect-[39/23]"
+                className="w-full"
               >
                 {topThree.map((campaign, index) => (
                   <SwiperSlide key={index}>

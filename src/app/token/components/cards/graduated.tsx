@@ -10,7 +10,7 @@ interface GraduatedCardProps {
 }
 export default function GraduatedCard({isGraduated, rating, notPassedBondingCurve}: GraduatedCardProps) {
   return (
-    <div className="relative w-full max-w-96 rounded-lg overflow-hidden shadow-lg text-white p-4 border-[2px] border-[#923A07] bg-[#291403] flex flex-col items-center justify-center">
+    <div className="relative w-full max-w-96 rounded-[18px] overflow-hidden shadow-lg text-white p-4 border-[2px] border-[#923A07] bg-[#291403] flex flex-col items-center justify-center">
       {/*  Background Image */}
       <Image
         src="/texture.png"

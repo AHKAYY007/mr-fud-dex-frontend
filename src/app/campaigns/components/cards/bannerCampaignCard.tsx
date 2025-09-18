@@ -65,7 +65,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
    }, []);
 
   return (
-    <div className="relative w-full aspect-[39/23] overflow-hidden rounded-xl">
+    <div className="relative w-full aspect-[762/348] overflow-hidden rounded-[10px]">
       {/* Image */}
       <Image
         ref={imgRef}
@@ -73,7 +73,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
         alt={`${title} banner`}
         layout="fill"
         objectFit="cover"
-        objectPosition="center"
+        objectPosition="top"
         className="w-full h-full object-cover"
         crossOrigin="anonymous"
         onError={handleBannerError}
