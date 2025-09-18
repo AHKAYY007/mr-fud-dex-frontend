@@ -91,7 +91,7 @@ export default function LaunchpadInfoButton() {
                       <li>Shedule launch</li>
                       <li>Launch the token</li>
                     </ul>
-                    <p className="font-semibold">Your token page is live!.</p>
+                    <p className="font-semibold mx-auto text-center">Your token page is live!.</p>
                     </div>
                   }
                 </motion.div>
