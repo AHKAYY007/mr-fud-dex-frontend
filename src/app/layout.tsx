@@ -10,6 +10,7 @@ import { UserProvider } from "@/context/userContext";
 import NetworkStatusToast from "@/components/NetworkStatusToast";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import OcicatTradesFetcher from "./token/components/ocicatTradesFetcher";
+import LaunchpadInfoButton from "@/components/LaunchpadInfoButton";
 
 export const metadata: Metadata = {
   title: "FUDClub",
@@ -44,8 +45,18 @@ export default async function RootLayout({
           sizes="16x16"
           href="/favicon-16x16.png"
         ></link>
-          <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"></link>
-            <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"></link>
+        <link
+          rel="icon"
+          type="image/png"
+          sizes="32x32"
+          href="/favicon-32x32.png"
+        ></link>
+        <link
+          rel="icon"
+          type="image/png"
+          sizes="16x16"
+          href="/favicon-16x16.png"
+        ></link>
       </head>
       <body
         className={`antialiased overflow-x-hidden screen-minus-5rem flex-col flex w-full h-full items-start justify-start bg-[#0077D3]`}
@@ -58,14 +69,14 @@ export default async function RootLayout({
               reverseOrder={false}
               toastOptions={{
                 style: {
-                  background: "#f0faff", 
-                  color: "#004e7c", 
-                  border: "1px solid #a0d8ef", 
+                  background: "#f0faff",
+                  color: "#004e7c",
+                  border: "1px solid #a0d8ef",
                 },
                 success: {
                   iconTheme: {
-                    primary: "#00bfff", 
-                    secondary: "#e6f7ff", 
+                    primary: "#00bfff",
+                    secondary: "#e6f7ff",
                   },
                 },
                 error: {
@@ -81,7 +92,10 @@ export default async function RootLayout({
             <OcicatTradesFetcher />
             <WalletAuthGuard />
             <UserProvider>
-              <TokensProvider>{children}</TokensProvider>
+              <TokensProvider>
+                {children}
+                <LaunchpadInfoButton />
+              </TokensProvider>
             </UserProvider>
           </ContextProvider>
         </ErrorBoundary>
