@@ -1,4 +1,7 @@
-module.exports = {
+import type { Config } from "tailwindcss";
+import lineClamp from "@tailwindcss/line-clamp";
+
+const config: Config = {
   theme: {
     extend: {
       animation: {
@@ -20,5 +23,7 @@ module.exports = {
       },
     },
   },
-  plugins: [require("@tailwindcss/line-clamp")],
+  plugins: [lineClamp],
 };
+
+export default config;

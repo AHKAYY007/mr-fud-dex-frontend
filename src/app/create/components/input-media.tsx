@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useImageContext } from "../context/ImageContext";
 import { usePathname } from "next/navigation";
 import { useImageCompressor } from "@/hooks/useImageCompressor"; 
+import CategoryCard from "./category-card";
 
 const MediaUpload: React.FC = () => {
   const pathName = usePathname();
@@ -48,7 +49,7 @@ const MediaUpload: React.FC = () => {
         <p className="text-left mb-2 font-medium text-sm">Project image</p>
       )}
 
-      <div className="p-2.5 cardthreebg rounded-[13px] flex flex-col w-full h-full items-center justify-center">
+      <div className="p-2.5 mb-2 cardthreebg rounded-[13px] flex flex-col w-full h-full items-center justify-center">
         <div
           onDrop={handleDrop}
           onDragOver={handleDragOver}
@@ -96,6 +97,8 @@ const MediaUpload: React.FC = () => {
           )}
         </div>
       </div>
+      <CategoryCard />
+      
     </div>
   );
 };
