@@ -29,13 +29,13 @@ const trades = useTradeStore((state) => state.trades);
 
 
  const [tokenData, setTokenData] = useState({
-   price: 0.00000005231,
+   price: 0,
    name: "Ocicat coin",
-   marketCap: 5114975,
-   volume24h: 45000,
-   liquidity: 140300.21,
-   creatorReward: 5,
-   referralReward: 2,
+   marketCap: 0,
+   volume24h: 0,
+   liquidity: 0,
+   creatorReward: 0,
+   referralReward: 0,
    contractAddress: "",
    symbol: "OCC",
    ticker: "Ocicat",

@@ -80,7 +80,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
       />
 
       {/* Overlay Content */}
-      <div
+      {/* <div
         className="absolute inset-0 flex flex-col justify-center items-start ml-auto right-2  max-w-80 text-left bg-[#a8a8a84f] backdrop-blur-[2px] rounded-lg h-fit my-auto w-fit py-2 px-2"
         ref={ref}
         style={{ color: "black" }}
@@ -98,7 +98,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
         >
           Join Now
         </button>
-      </div>
+      </div> */}
     </div>
   );
 };

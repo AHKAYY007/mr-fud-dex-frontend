@@ -108,7 +108,6 @@ const sortedCampaigns = campaigns.filter((campaign) => {
             </button>
           ))}
         </div>
-    
       </div>
 
       {/* Campaign Cards Grid */}
@@ -121,7 +120,7 @@ const sortedCampaigns = campaigns.filter((campaign) => {
           No campaigns available.
         </p>
       ) : (
-        <div className="flex flex-wrap items-center place-items-center gap-6 w-full">
+        <div className="grid w-full gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
           {uniqueCampaigns.map((campaign) => (
             <CampaignCard
               id={campaign._id}

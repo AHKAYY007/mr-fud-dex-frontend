@@ -32,13 +32,13 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
       {/* Text Section (Bottom on mobile, left on desktop) */}
       <div className="flex lg:w-[60%] flex-col items-start justify-center max-w-lg w-full space-y-6">
         <div className="flex items-center justify-start gap-2 sm:gap-4 w-fit">
-          <Link href={"/create/campaign"} className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
+          <Link href={"/create/campaign"} className="text-3xl sm:text-4xl 2xl:text-5xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
             Schedule Launch
           </Link>
           <Trafficator />
         </div>
 
-        <p className="text-base sm:text-lg text-white">
+        <p className="text-base sm:text-lg 2xl:text-xl text-white">
           History is about to be made! Join the movement, secure your spot, and
           witness the meme coin revolution.
         </p>
