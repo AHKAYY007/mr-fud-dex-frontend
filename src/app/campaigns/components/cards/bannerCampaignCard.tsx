@@ -4,6 +4,7 @@ import Image from "next/image";
 import { getDominantColor } from "@/utils/getDominantColor";
 import { getContrastYIQ } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 type BannerCampaignCardProps = {
   title: string;
@@ -65,7 +66,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
    }, []);
 
   return (
-    <div className="relative w-full aspect-[762/348] overflow-hidden rounded-[10px]">
+    <Link href={`/campaigns/${id}`} className="relative w-full block aspect-[762/348] overflow-hidden rounded-[10px]">
       {/* Image */}
       <Image
         ref={imgRef}
@@ -99,7 +100,7 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
           Join Now
         </button>
       </div> */}
-    </div>
+    </Link>
   );
 };
 
