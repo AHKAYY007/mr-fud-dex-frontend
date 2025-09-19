@@ -24,7 +24,8 @@ export default function RootLayout({
        <TokenFormProvider>
          <CampaignFormProvider>
            <BannerImageProvider>
-             <ImageProvider>{children}</ImageProvider>
+             <ImageProvider>{children}
+             </ImageProvider>
            </BannerImageProvider>
          </CampaignFormProvider>
        </TokenFormProvider>
