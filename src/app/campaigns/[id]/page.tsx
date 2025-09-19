@@ -84,6 +84,7 @@ export default function CampaignDetailPage() {
               endDate={campaign.endDate}
               creatorReward="2.5bnb"
               referalReward="2.5bnb"
+              chain={"BSC"}
               isCompleted={isPast}
               isLive={isLive}
               isUpcoming={isUpcoming}
@@ -91,7 +92,7 @@ export default function CampaignDetailPage() {
               telegram={campaign.telegram}
               website={campaign.website}
             />
-
+<div className="flex items-center justify-start gap-4">
             <div className="space-y-2 py-4">
               <div>Created by</div>
               <div className="bg-[#004A7C] gap-2 flex w-[140px] items-center justify-start rounded-full px-2.5 py-1.5">
@@ -104,11 +105,15 @@ export default function CampaignDetailPage() {
                   {formatWalletAddress(campaign.creatorWallet)}
                 </span>
               </div>
-            </div>
+              </div>
+
+              <span className="bg-[#0091CA] rounded-[7px] px-5 py-3 cursor-pointer">Launch now</span>
+              
+  </div>
 
             <div className="space-y-2 py-4">
               <h1 className="font-semibold text-lg">Project Description</h1>
-              <p className="text-[#FFFFFF] font-normal text-sm">
+              <p className="text-[#FFFFFF] font-normal text-sm whitespace-pre-line">
                 {campaign.description}
               </p>
             </div>

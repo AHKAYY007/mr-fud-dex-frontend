@@ -17,13 +17,14 @@ interface TokenStatsProps {
   isCompleted: boolean;
   isUpcoming: boolean;
   isLive: boolean;
+  chain: "BSC" | "ETH";
     twitter?: string;
     website?: string;
     telegram?: string;
     
 }
 
-export default function ProjectStatsCard({mCap, creatorReward, referalReward, tokenImage, tokenName, isCompleted,isLive, isUpcoming, twitter, website, telegram, startDate, endDate }: TokenStatsProps) {
+export default function ProjectStatsCard({mCap, creatorReward, referalReward, tokenImage, tokenName, isCompleted,isLive, isUpcoming, twitter, website, telegram, startDate, endDate, chain, }: TokenStatsProps) {
 
   return (
     <div className="sm:px-3 flex w-full justify-center lg:justify-start items-end gap-3 text-white flex-wrap lg:flex-nowrap">
@@ -42,6 +43,12 @@ export default function ProjectStatsCard({mCap, creatorReward, referalReward, to
               <LabelValuePair label="Creator reward" value="0 BNB" />
               <Bar />
               <LabelValuePair label="Referral" value="0 BNB" />
+            </>
+          )}
+          {chain && (
+            <>
+              <Bar />
+              <LabelValuePair label="chain" value={chain} />
             </>
           )}
         </div>
