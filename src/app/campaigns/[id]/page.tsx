@@ -107,7 +107,7 @@ export default function CampaignDetailPage() {
               </div>
               </div>
 
-              <span className="bg-[#0091CA] rounded-[7px] px-5 py-3 cursor-pointer">Launch now</span>
+              {isLive && <span className="bg-[#0091CA] rounded-[7px] px-5 py-3 cursor-pointer">Launch now</span>}
               
   </div>
 

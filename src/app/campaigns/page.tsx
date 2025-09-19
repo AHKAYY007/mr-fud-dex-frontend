@@ -11,7 +11,8 @@ function Page() {
   const { campaigns, loading } = useCampaigns();
      const filteredCampaigns = campaigns.filter((campaign) =>
        `${campaign.coinName} `.toLowerCase().includes(searchTerm.toLowerCase())
-     );
+  );
+  const sortedCampaigns = filteredCampaigns.slice(2)
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -19,8 +20,8 @@ function Page() {
       transition={{ duration: 0.5 }}
       className="flex w-full items-start flex-col justify-start"
     >
-      <Banner campaigns={campaigns} loading={loading} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
-      <CampaignsSection campaigns={filteredCampaigns} loading={loading} />
+      <Banner campaigns={campaigns.slice(2)} loading={loading} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+      <CampaignsSection campaigns={sortedCampaigns} loading={loading} />
     </motion.div>
   );
 }
