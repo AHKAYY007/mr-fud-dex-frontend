@@ -17,7 +17,7 @@ interface CampaignBannerProps{
 }
 
 export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:CampaignBannerProps) {
-  const topThree = campaigns.slice(0, 3);
+  const topThree = campaigns.slice(0, 2);
 
   if (!campaigns) {
     return (
