@@ -34,29 +34,55 @@ export default async function RootLayout({
     <html lang="en">
       <head>
         <link
+          rel="apple-touch-icon"
+          sizes="180x180"
+          href="/apple-touch-icon.png"
+        ></link>
+        <link rel="icon" type="image/x-icon" href="/favicon.ico"></link>
+        <link
           rel="icon"
           type="image/png"
           sizes="32x32"
-          href="/mrfud logo2.png"
+          href="/favicon-32x32.png"
         ></link>
         <link
           rel="icon"
           type="image/png"
           sizes="16x16"
-          href="/mrfud logo2.png"
+          href="/favicon-16x16.png"
         ></link>
         <link
           rel="icon"
           type="image/png"
-          sizes="32x32"
-          href="/mrfud logo2.png"
+          sizes="48x48"
+          href="/favicon-48x48.png"
         ></link>
         <link
           rel="icon"
           type="image/png"
-          sizes="16x16"
-          href="/mrfud logo2.png"
+          sizes="96x96"
+          href="/favicon-96x96.png"
         ></link>
+        <link
+          rel="icon"
+          type="image/png"
+          sizes="128x128"
+          href="/favicon-128x128.png"
+        ></link>
+
+        <link
+          rel="icon"
+          type="image/png"
+          sizes="192x192"
+          href="/android-chrome-192x192.png"
+        ></link>
+        <link
+          rel="icon"
+          type="image/png"
+          sizes="512x512"
+          href="/android-chrome-512x512.png"
+        ></link>
+        <link rel="manifest" href="/site.webmanifest"></link>
       </head>
       <body
         className={`antialiased overflow-x-hidden screen-minus-5rem flex-col flex w-full h-full items-start justify-start bg-[#0077D3]`}

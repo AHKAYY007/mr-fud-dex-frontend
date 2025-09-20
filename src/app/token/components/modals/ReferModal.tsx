@@ -26,7 +26,7 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
 
   // const referalCode = "2r4dw99f";
-  const tokenUrl = `https://mr-fud.vercel.app/token/${tokenId}?ref=${referalCode}`;
+  const tokenUrl = `https://mrfud.fun/token/${tokenId}?ref=${referalCode}`;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -89,14 +89,14 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
           >
             <div className="text-sm flex justify-between items-start">
               <div>
-                <div className="relative w-16 sm:w-20 sm:h-10 h-8 flex items-center justify-center">
+                <div className="relative w-16 sm:w-20 sm:h-10 h-8 flex items-center justify-center -rotate-[-13deg]">
                   <Image
                     alt="MrFUD"
                     height={1000}
                     width={1000}
                     quality={100}
                     priority
-                    src={"/logomrfud 2.png"}
+                    src={"/mrfud logo2.png"}
                   />
                 </div>
 
