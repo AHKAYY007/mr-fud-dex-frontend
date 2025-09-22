@@ -130,7 +130,7 @@ useEffect(() => {
                 {/* Token Description */}
                 <TokenDescription
                   description={tokenData.description || ""}
-                  twitter={tokenData.twitter || ""}
+                  twitter={"https://x.com/ocicattoken"}
                   telegram={tokenData.telegram || ""}
                   ca={tokenCa || ""}
                   website={tokenData.website}
