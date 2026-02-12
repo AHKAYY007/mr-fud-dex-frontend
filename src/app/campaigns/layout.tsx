@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "MrFud.fun | Campaigns",
   
   description:
-   "live token campaigns, track performance, and join early-stage crypto projects with real-time insights and creator rewards.",
+    "Discover, invest, and launch the future of crypto. Our cutting-edge launchpad empowers blockchain innovators and early adopters with seamless token offerings, community-building tools, and real-time analytics, all in one platform.",
 };
 
 export default function RootLayout({
