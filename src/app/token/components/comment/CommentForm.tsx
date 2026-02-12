@@ -50,7 +50,7 @@ export default function CommentForm({
           mode !== "add" ? "bg-[#013253] p-3 rounded-md" : ""
         }`}
       >
-        <Avatar border borderColor={mode === "reply" ? "#00C3FE" : "#FF0E32"} />
+        <Avatar src="/profile.png" border borderColor={mode === "reply" ? "#00C3FE" : "#FF0E32"} />
         <textarea
           value={commentText}
           onChange={(e) => setCommentText(e.target.value)}

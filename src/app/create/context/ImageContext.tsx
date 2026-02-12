@@ -2,15 +2,15 @@
 import { createContext, useContext, useState } from "react";
 
 const ImageContext = createContext<{
-  file: File | null;
-  setFile: (file: File | null) => void;
+  file: File | null | string;
+  setFile: (file: File | null | string) => void;
 }>({
   file: null,
   setFile: () => {},
 });
 
 export const ImageProvider = ({ children }: { children: React.ReactNode }) => {
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null | string>(null);
   return (
     <ImageContext.Provider value={{ file, setFile }}>
       {children}

@@ -7,6 +7,10 @@
   /* --cardbg:#6ABEFF; */
   --cardbg:#005995;
 }
+.col{
+  color: #0b0b0b00;
+  background-color: #d1d4dcdc;
+}
 .cardbg{
   background-color: var(--cardbg);
 }
@@ -317,6 +321,21 @@ button{
   background-position: center;
 }
 
+@keyframes loader {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  100% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
+.animate-loader {
+  animation: loader 1s ease-out forwards;
+  transform: scaleX(0);
+}
 
 
 
@@ -324,4 +343,17 @@ button{
 
 
 
+/* Custom gradient for NProgress bar */
+#nprogress .bar {
+  background: linear-gradient(to right, #F7E436, #05E02B) !important; /* Replace with your gradient */
+  height: 3px !important;
+}
 
+/* Optional: Customize the container */
+#nprogress .peg {
+  box-shadow: 0 0 10px #F7E436 , 0 0 5px #05E02B !important;
+}
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}

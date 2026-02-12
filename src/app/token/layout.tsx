@@ -1,4 +1,27 @@
-"use client";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Ocicat coin",
+  description: "Dreamers Club",
+  openGraph: {
+    title: "Ocicat coin",
+    description:
+      "Ocicat is a unique deflationary token that powers the DREAMERS CLUB through the instrumentality of the DAO governance. Ocicat has created the platform that empowers systems through the DAO, NFT and MrFUD bonding curve token launches",
+    url: "https://www.ocicat.club",
+    siteName: "Ocicat coin",
+    images: [
+      {
+        url: "https://mrfud.fun/cat_bg.jpg",
+        width: 800,
+        height: 600,
+        alt: "Ocicat image Alt",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{

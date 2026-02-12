@@ -12,7 +12,7 @@ export default function WalletAndDateFlex({ca, createdDate}: WalletAndDateFlexPr
       {ca && (
         <button
           onClick={() => copyToClipboard(ca)}
-          className="text-xs relative flex items-center justify-center gap-2 cursor-pointer bg-[#2A2A2A] rounded-[5px] px-3 py-2"
+          className="text-xs relative flex items-center justify-center gap-2 cursor-pointer bg-[#004A7C] rounded-[5px] px-3 py-2"
         >
           {formatWalletAddress(ca)}
           <span className="relative h-3.5 w-4">
@@ -28,7 +28,7 @@ export default function WalletAndDateFlex({ca, createdDate}: WalletAndDateFlexPr
       )}
 
       {createdDate && (
-        <button className="text-xs relative flex items-center justify-center gap-2 cursor-pointer bg-[#2A2A2A] rounded-[5px] px-3 py-2">
+        <button className="text-xs relative flex items-center justify-center gap-2 cursor-pointer bg-[#004A7C] rounded-[5px] px-3 py-2">
           <span className="relative h-3.5 w-4">
             <Image
               src={"/clock.png"}

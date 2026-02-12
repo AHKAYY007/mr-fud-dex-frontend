@@ -27,6 +27,7 @@ export default function TokenDescription({
           <div className="flex items-center justify-between sm:justify-end gap-3 font-semibold text-xs">
             {website && (
               <Link
+                target="_blank"
                 href={website}
                 className="text-xs relative flex items-center justify-center gap-2 bg-[#013253] sm:bg-[#489ECC] rounded-full sm:rounded-[5px] px-3 sm:py-2 py-3"
               >
@@ -44,6 +45,7 @@ export default function TokenDescription({
             )}
             {telegram && (
               <Link
+                target="_blank"
                 href={telegram}
                 className="text-xs relative flex items-center justify-center gap-2 bg-[#013253] sm:bg-[#489ECC] rounded-full sm:rounded-[5px] px-3 sm:py-2 py-3"
               >
@@ -61,6 +63,7 @@ export default function TokenDescription({
             )}
             {twitter && (
               <Link
+                target="_blank"
                 href={twitter}
                 className="text-xs relative flex items-center justify-center gap-2 bg-[#013253] sm:bg-[#489ECC] rounded-full sm:rounded-[5px] px-3 sm:py-2 py-3"
               >

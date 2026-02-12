@@ -1,20 +1,56 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { updateUsername } from "@/lib/api/updateUserProfile";
+import toast from "react-hot-toast";
 
 export default function EditProfileModal({
   isOpen,
   onClose,
   onSave,
   currentUsername,
+  userAddress,
 }: {
   isOpen: boolean;
   onClose: () => void;
   onSave: (newUsername: string) => void;
   currentUsername: string;
+  userAddress: string;
 }) {
-  const [username, setUsername] = useState(currentUsername);
+
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
+  const [username, setUsername] = useState("");
+
+  useEffect(() => {
+    setUsername(currentUsername);
+  }, [currentUsername]);
+
+
+  const isValidUsername = (name: string) => {
+    const regex = /^[a-zA-Z0-9]{1,15}$/;
+    return regex.test(name);
+  };
+
+  const handleSave = async () => {
+    if (!isValidUsername(username)) {
+      toast.error("Invalid username format.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await updateUsername(userAddress, username);
+      toast.success("Username updated!");
+      onSave(username);
+      onClose();
+    } catch (err) {
+      toast.error("Failed to update username.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -52,9 +88,8 @@ export default function EditProfileModal({
             exit={{ scale: 0.8, opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <div className="flex w-full items-center justify-between gap-4  mb-4">
+            <div className="flex w-full items-center justify-between gap-4 mb-4">
               <h2 className="text-lg md:text-xl font-bold">Edit Username</h2>
-              {/* Close Button */}
               <button
                 onClick={onClose}
                 className="text-white text-xs hover:opacity-80 transition-class bg-[#2121216b] cursor-pointer py-2 px-3 rounded-[4px]"
@@ -68,18 +103,38 @@ export default function EditProfileModal({
               title="name"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setUsername(value);
+                if (!isValidUsername(value)) {
+                  setError(
+                    "Username must be 1–15 characters, letters and numbers only."
+                  );
+                } else {
+                  setError(null);
+                }
+              }}
               className="w-full px-4 py-2 rounded-md input-bg border focus:border-[#38B9FF] text-white focus:outline-none"
             />
-            <div className="text-xs text-[#FACC15] font-medium mt-6">
-              Username should consist of alphabets, numbers
+
+            <div className="text-xs text-[#FACC15] font-medium mt-2">
+              {error || "Username should consist of alphabets, numbers"}
             </div>
 
             <button
-              onClick={() => onSave(username)}
-              className="w-full mt-4 py-4 bg-[#00C3FE] hover:opacity-80 transition-class rounded text-sm"
+              onClick={handleSave}
+              disabled={!isValidUsername(username) || loading}
+              className={`w-full mt-4 py-4 rounded text-sm flex items-center justify-center gap-2 ${
+                isValidUsername(username) && !loading
+                  ? "bg-[#00C3FE] hover:opacity-80 transition-class"
+                  : "opacity-80 bg-[#00C3FE] cursor-not-allowed"
+              }`}
             >
-              Save
+              {loading ? (
+                <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
+              ) : (
+                "Save"
+              )}
             </button>
           </motion.div>
         </motion.div>

@@ -54,7 +54,7 @@ export default function ProjectStatsCard({mCap, creatorReward, referalReward, to
         </div>
 
         <div className="flex items-center justify-center gap-3 mt-4 mb-2">
-          <span className="font-semibold text-lg">{tokenName}</span>
+          <span className="font-semibold capitalize text-lg">{tokenName}</span>
           {isCompleted && (
             <span className="bg-[#0BDB2E] shadow-[0_0_8px_#05E02B] px-3 py-2 rounded-md">
               Complete

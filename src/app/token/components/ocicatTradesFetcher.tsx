@@ -1,31 +1,50 @@
-'use client';
-import { useEffect } from 'react';
-import { useTradeStore } from '@/store/tradeStore';
-import { fetchOcicatTradesFromNodeReal } from '@/lib/api/nodeRealTrades';
-import { CONSTANTS } from '@/web3/config/constants';
+"use client";
+
+import { useEffect } from "react";
+import { useTradeStore } from "@/store/tradeStore";
+import { useTokenTradesStore } from "@/store/useTokenTradesStore";
+import { CONSTANTS } from "@/web3/config/constants";
+import { io } from "socket.io-client";
 
 const OCICAT_CA = CONSTANTS.OCICAT_TOKEN_ADDRESS.toLowerCase();
+const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
 
 export default function OcicatTradeFetcher() {
-  const loaded = useTradeStore((state) => state.loaded);
-  const setTrades = useTradeStore((state) => state.setTrades);
-  const setLoaded = useTradeStore((state) => state.setLoaded);
-
   useEffect(() => {
-    const loadTrades = async () => {
-      if (!loaded) {
-        try {
-          const trades = await fetchOcicatTradesFromNodeReal(20);
-          setTrades(trades ?? []);
-          setLoaded(true);
-        } catch (err) {
-          console.error('Failed to fetch Ocicat trades:', err);
+    const socket = io(`${socketUrl}`);
+
+    const ocicatStore = useTradeStore.getState();
+    const tokenStore = useTokenTradesStore.getState();
+
+    socket.on("transaction:history", (history) => {
+      if (Array.isArray(history)) {
+        const ocicatTrades = history.filter(
+          (trade) => trade.source === "ocicat"
+        );
+        const tokenTrades = history.filter(
+          (trade) => trade.source === "external"
+        );
+
+        ocicatStore.setTrades(ocicatTrades);
+        ocicatStore.setLoaded(true);
+        tokenStore.setTrades(tokenTrades);
+      }
+    });
+
+    socket.on("transaction:new", (trade) => {
+      if (trade && typeof trade === "object") {
+        if (trade.source === "ocicat") {
+          ocicatStore.addTrade(trade);
+        } else {
+          tokenStore.addTrade(trade);
         }
       }
+    });
+
+    return () => {
+      // socket.disconnect();
     };
+  }, []);
 
-    loadTrades();
-  }, [loaded, setTrades, setLoaded]);
-
-  return null; 
+  return null;
 }

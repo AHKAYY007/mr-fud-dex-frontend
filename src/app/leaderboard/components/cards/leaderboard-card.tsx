@@ -46,17 +46,10 @@ const LeaderboardCard = ({
 
     const formattedIndex = String(index + 1).padStart(3, "0");
 
-    const lastThreeIds = tokens.slice(0, 3).map((token) => token._id);
-    const isTopThree = lastThreeIds.includes(id);
 
     const gradientColor = getGradientColor(index);
 
-    //market cap between $1k and $60k
-    const notGraduated =
-      Math.floor(Math.random() * (500_000 - 440_000 + 1)) + 1_000;
-    const graduated =
-      Math.floor(Math.random() * (200_000 - 100_000 + 1)) + 60_000;
-    const randomMarketCap = isTopThree ? graduated : notGraduated;
+   
 
     const [retryCount, setRetryCount] = useState(0);
     const handleError = () => {
@@ -71,7 +64,7 @@ const LeaderboardCard = ({
 
 
 
-    const formattedCap = formatMarketCap(Number(randomMarketCap));
+    const formattedCap = formatMarketCap(Number(marketCap));
 
     return (
       <div className="relative py-6 rounded-[14px] bg-[#0A0A0A] shadow-lg  text-white w-full max-w-sm md:max-w-lg mx-auto z-10 overflow-hidden">

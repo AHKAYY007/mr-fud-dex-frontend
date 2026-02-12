@@ -10,16 +10,56 @@ import { UserProvider } from "@/context/userContext";
 import NetworkStatusToast from "@/components/NetworkStatusToast";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import OcicatTradesFetcher from "./token/components/ocicatTradesFetcher";
+import { CampaignProvider } from "@/context/campaignsContext";
 import LaunchpadInfoButton from "@/components/LaunchpadInfoButton";
+import SmartRouteLoader from '@/components/SmartRouteLoader';
+import { RouteLoaderProvider } from "@/components/RouteLoaderContext";
 
 export const metadata: Metadata = {
-  title: "FUDClub",
+  title: "MrFud.fun",
   description:
-    "Discover, invest, and launch the future of crypto. Our cutting-edge launchpad empowers blockchain innovators and early adopters with seamless token offerings, community-building tools, and real-time analytics—all in one platform.",
+    "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
   icons: {
-    icon: "/public/mrfud logo2.png",
+    icon: [
+      { url: "/favicon.ico", type: "image/x-icon" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+      { url: "/favicon-128x128.png", sizes: "128x128", type: "image/png" },
+      {
+        url: "/android-chrome-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        url: "/android-chrome-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  manifest: "/site.webmanifest",
+  openGraph: {
+    title: "Mrfud",
+    description:
+      "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
+    url: "https://mrfud.fun",
+    siteName: "Mrfud-dotfun",
+    images: [
+      {
+        url: "https://mrfud.fun/mrfud logo2.png",
+        width: 800,
+        height: 600,
+        alt: "mrfud",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
   },
 };
+
 
 export default async function RootLayout({
   children,
@@ -32,58 +72,6 @@ export default async function RootLayout({
 
   return (
     <html lang="en">
-      <head>
-        <link
-          rel="apple-touch-icon"
-          sizes="180x180"
-          href="/apple-touch-icon.png"
-        ></link>
-        <link rel="icon" type="image/x-icon" href="/favicon.ico"></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="32x32"
-          href="/favicon-32x32.png"
-        ></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="16x16"
-          href="/favicon-16x16.png"
-        ></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="48x48"
-          href="/favicon-48x48.png"
-        ></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="96x96"
-          href="/favicon-96x96.png"
-        ></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="128x128"
-          href="/favicon-128x128.png"
-        ></link>
-
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="192x192"
-          href="/android-chrome-192x192.png"
-        ></link>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="512x512"
-          href="/android-chrome-512x512.png"
-        ></link>
-        <link rel="manifest" href="/site.webmanifest"></link>
-      </head>
       <body
         className={`antialiased overflow-x-hidden screen-minus-5rem flex-col flex w-full h-full items-start justify-start bg-[#0077D3]`}
       >
@@ -113,13 +101,16 @@ export default async function RootLayout({
                 },
               }}
             />
+            <SmartRouteLoader />
 
             <Header />
             <OcicatTradesFetcher />
             <WalletAuthGuard />
             <UserProvider>
               <TokensProvider>
-                {children}
+                <CampaignProvider>
+                  <RouteLoaderProvider>{children}</RouteLoaderProvider>
+                </CampaignProvider>
                 <LaunchpadInfoButton />
               </TokensProvider>
             </UserProvider>

@@ -3,9 +3,9 @@ import Footer from "@/components/footer";
 
 
 export const metadata: Metadata = {
-  title: "FUDClub || Airdrop",
+  title: "Airdrop | MrFud.fun",
   description:
-    "Discover, invest, and launch the future of crypto. Our cutting-edge launchpad empowers blockchain innovators and early adopters with seamless token offerings, community-building tools, and real-time analytics—all in one platform.",
+    "View Exciting Incentives and Rewards for traders, creators and active participators",
 };
 
 export default function RootLayout({

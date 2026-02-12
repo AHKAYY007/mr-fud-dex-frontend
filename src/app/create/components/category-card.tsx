@@ -1,14 +1,22 @@
 import React, { useState } from "react";
+import { useCampaignForm } from "../context/campaignFormContext";
 
 const CategoryCard: React.FC = () => {
-  const [selected, setSelected] = useState<"Meme" | "AI" | null>(null);
+  const [selected, setSelected] = useState<"MEME" | "AI" | null>(null);
+  const {  setCampaignPayload } = useCampaignForm();
+
+  const handleSelection = (category: "MEME" | "AI") => {
+    setSelected(category);
+    setCampaignPayload({ category });
+  };
+
 
   return (
     
     <div className="cardthreebg text-white p-4 rounded-lg w-full shadow-md">
       <h4 className="text-sm font-semibold mb-4">Category</h4>
       <div className="flex gap-3">
-        {["Meme", "AI"].map((option) => (
+        {["MEME", "AI"].map((option) => (
           <label
             key={option}
             className="flex items-center gap-3 cursor-pointer"
@@ -18,7 +26,7 @@ const CategoryCard: React.FC = () => {
               name="category"
               value={option}
               checked={selected === option}
-              onChange={() => setSelected(option as "Meme" | "AI")}
+              onChange={() => handleSelection(option as "MEME" | "AI")}
               className="peer hidden"
             />
             <div

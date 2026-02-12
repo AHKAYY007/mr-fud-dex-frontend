@@ -7,13 +7,15 @@ import CoinsTabs from "./coins-tabs";
 import EditProfileModal from "./modals/EditProfileModal";
 import { useUser } from "@/context/userContext";
 import { modal } from "@/context/AppKitProvider";
+import { useClaimCreatorRewards } from "@/web3/hooks/mr-fud/useClaimCreatorRewards";
+import { useCreatorRewards } from "@/web3/hooks/mr-fud/useCreatorRewards";
 
 export default function ProfileCard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [username, setUsername] = useState("87mK0"); // fallback username
+  const [username, setUsername] = useState(""); // fallback username
 
   const { isConnected, address } = useAccount();
-  const { user} = useUser();
+  const { user, refreshUser} = useUser();
 
   useEffect(() => {
     if (!isConnected) {
@@ -23,10 +25,15 @@ export default function ProfileCard() {
   }, [isConnected]);
 
   useEffect(() => {
+    refreshUser();
     if (user) {
-      setUsername("");
+      if (user.displayName) {
+        setUsername(user.displayName);
+      } else {
+        setUsername("87mK0");
+      }
     }
-  }, [user]);
+  }, [isConnected, address, user, refreshUser]);
 
   return (
     <>
@@ -79,9 +86,9 @@ export default function ProfileCard() {
                 >
                   copy wallet address
                 </button>
-                <div className="text-[#b6b6b6] font-medium md:text-sm text-xs bg-[#1e1e1e94] px-4 py-2 rounded-lg cursor-pointer">
+                {/* <div className="text-[#b6b6b6] font-medium md:text-sm text-xs bg-[#1e1e1e94] px-4 py-2 rounded-lg cursor-pointer">
                   Claim
-                </div>
+                </div> */}
               </div>
             </div>
 
@@ -112,6 +119,7 @@ export default function ProfileCard() {
       </div>
 
       <EditProfileModal
+        userAddress={address as string}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSave={(newUsername) => {

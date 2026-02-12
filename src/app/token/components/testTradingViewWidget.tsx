@@ -1,171 +1,247 @@
 "use client";
-
 import { useEffect, useRef } from "react";
-import { fetchTokenChart } from "@/lib/api/chart";
 import {
   createChart,
-  IChartApi,
-  ISeriesApi,
-  Time,
+  CandlestickData,
   CandlestickSeries,
+  IPriceLine,
+  Time,
+  ISeriesApi,
+  IChartApi,
 } from "lightweight-charts";
+import { useChartStore } from "@/store/chartStore";
+import { useChartData } from "@/hooks/useChartData";
 
-type RawCandleData = {
-  time: string | number; // ISO string or timestamp
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-};
-
-type Candle = {
-  time: Time; // UTCTimestamp (seconds) is accepted
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-};
-
-export default function TestTradingViewWidget({
+export default function LightweightTradingChart({
   pairAddress,
+  currentPrice,
 }: {
   pairAddress: string;
+  currentPrice: number;
 }) {
-  const chartRef = useRef<HTMLDivElement>(null);
-  const chart = useRef<IChartApi | null>(null);
-  const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const resizeHandlerRef = useRef<() => void>(() => {});
+  useChartData(pairAddress, currentPrice);
 
+  const candles = useChartStore((state) => state.candles);
+  const chartContainerRef = useRef<HTMLDivElement>(null);
 
-  // Convert ISO or ms/s timestamps to UNIX seconds; return null if invalid
-  const toUnixSeconds = (value: string | number): number | null => {
-    if (typeof value === "number") {
-      if (value > 1e12) return Math.floor(value / 1000); // ms -> s
-      if (value > 1e9) return Math.floor(value); // seconds
-      return null;
-    }
-    const ms = Date.parse(value);
-    if (Number.isNaN(ms)) return null;
-    return Math.floor(ms / 1000);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const scaleFactorRef = useRef<number>(1);
+
+  // Coerce to number safely
+  const toNum = (v: unknown): number => {
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
   };
 
-  const formatChartData = (data: RawCandleData[]): Candle[] => {
-    const mapped = data
-      .map((d) => {
-        const t = toUnixSeconds(d.time);
-        if (t === null) return null;
-        return {
-          time: t as Time,
-          open: Number(d.open),
-          high: Number(d.high),
-          low: Number(d.low),
-          close: Number(d.close),
-        } as Candle;
-      })
-      .filter((x): x is Candle => x !== null)
-      .sort((a, b) => (a.time as number) - (b.time as number));
-
-    // Deduplicate same-second entries (keep the last one)
-    const out: Candle[] = [];
-    let last: number | undefined;
-    for (const c of mapped) {
-      const sec = c.time as number;
-      if (sec !== last) out.push(c);
-      else out[out.length - 1] = c;
-      last = sec;
-    }
-    return out;
+  // Detect scale factor
+  const computeScaleFactor = (rawMax: number): number => {
+    if (!Number.isFinite(rawMax) || rawMax <= 0) return 1;
+    const SAFE_MAX = 9e13;
+    if (rawMax <= SAFE_MAX) return 1;
+    const k = Math.ceil(Math.log10(rawMax / 1e9));
+    return Math.pow(10, Math.max(0, k));
   };
 
+  // Formatter
+  function formatPrice(value: number): string {
+    if (!Number.isFinite(value)) return "-";
+    if (value === 0) return "0";
+
+    const abs = Math.abs(value);
+
+    if (abs < 0.00001) {
+      const str = value.toFixed(16);
+      const m = str.match(/^0\.0+/);
+      if (m) {
+        const zerosCount = m[0].length - 2;
+        const rest = str.slice(m[0].length);
+        const nonZeroDigit = rest.replace(/^0+/, "").charAt(0);
+        if (nonZeroDigit) return `0.0{${zerosCount}}${nonZeroDigit}`;
+      }
+      return value.toExponential(2);
+    }
+
+    if (abs >= 1e9) return (value / 1e9).toFixed(2) + "B";
+    if (abs >= 1e6) return (value / 1e6).toFixed(2) + "M";
+    if (abs >= 1e3) return (value / 1e3).toFixed(2) + "K";
+
+    return value.toFixed(5);
+  }
+
+  // Init chart once
   useEffect(() => {
-    let cancelled = false;
+    if (!chartContainerRef.current || chartRef.current) return;
 
-    const init = async () => {
-      if (!chartRef.current) return;
+    const chart = createChart(chartContainerRef.current, {
+      layout: {
+        background: { color: "#0b0b0b00" },
+        textColor: "#ffffff",
+      },
+      grid: {
+        vertLines: { color: "#23233a" },
+        horzLines: { color: "#23233a" },
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: true,
+        barSpacing: 1,
+      },
+      rightPriceScale: {
+        borderColor: "#2B2B43",
+        scaleMargins: { top: 0.15, bottom: 0.05 },
+        entireTextOnly: true,
+        visible: true,
+      },
+      localization: {
+        priceFormatter: formatPrice,
+      },
+    });
 
-      // Create chart once
-      if (!chart.current) {
-        chart.current = createChart(chartRef.current, {
-          width: chartRef.current.clientWidth,
-          height: chartRef.current.clientHeight,
-          layout: { background: { color: "#000000" }, textColor: "#d1d4dc" },
-          grid: {
-            vertLines: { color: "#2B2B43" },
-            horzLines: { color: "#363C4E" },
-          },
-          rightPriceScale: { borderColor: "#485c7b" },
-          timeScale: {
-            borderColor: "#485c7b",
-            timeVisible: true,
-            secondsVisible: false,
-          },
-        });
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: "#00E396",
+      downColor: "#FF4560",
+      borderVisible: false,
+      wickUpColor: "#00E396",
+      wickDownColor: "#FF4560",
+      priceFormat: {
+        type: "custom",
+        formatter: formatPrice,
+      },
+    });
 
-        // IMPORTANT: your version uses addSeries(CandlestickSeries, options)
-        candleSeriesRef.current = chart.current.addSeries(CandlestickSeries, {
-          upColor: "#4CAF50",
-          downColor: "#F44336",
-          borderUpColor: "#4CAF50",
-          borderDownColor: "#F44336",
-          wickUpColor: "#4CAF50",
-          wickDownColor: "#F44336",
-        });
-
-        const onResize = () => {
-          if (!chartRef.current || !chart.current) return;
-          chart.current.applyOptions({
-            width: chartRef.current.clientWidth,
-            height: chartRef.current.clientHeight,
-          });
-        };
-        resizeHandlerRef.current = onResize;
-        window.addEventListener("resize", onResize);
-      }
-
-      try {
-        const raw = await fetchTokenChart(pairAddress);
-
-        // Support either direct array or { data: [...] }
-        const rawArray: RawCandleData[] = Array.isArray(raw)
-          ? raw
-          : Array.isArray(raw?.data)
-          ? raw.data
-          : [];
-
-        const formatted = formatChartData(rawArray);
-
-        if (cancelled) return;
-
-        if (formatted.length > 0) {
-          candleSeriesRef.current?.setData(formatted);
-          chart.current?.timeScale().fitContent();
-        } else {
-          // Provide a safe placeholder candle to avoid invalid date rendering
-          const now = Math.floor(Date.now() / 1000);
-          candleSeriesRef.current?.setData([
-            { time: now as Time, open: 0, high: 0, low: 0, close: 0 },
-          ]);
-        }
-      } catch (e) {
-        console.error("Failed to load chart data:", e);
-      }
-    };
-
-    init();
+    chartRef.current = chart;
+    seriesRef.current = series;
 
     return () => {
-      cancelled = true;
-      if (resizeHandlerRef.current) {
-        window.removeEventListener("resize", resizeHandlerRef.current);
+      priceLinesRef.current.forEach((pl) => series.removePriceLine(pl));
+      priceLinesRef.current = [];
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+    };
+  }, []);
+
+  // Update data + calibration
+  useEffect(() => {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series || candles.length === 0) return;
+
+    const rawHighs = candles.map((c) => toNum(c.high));
+    const rawOpens = candles.map((c) => toNum(c.open));
+    const rawLows = candles.map((c) => toNum(c.low));
+    const rawCloses = candles.map((c) => toNum(c.close));
+    const rawMax = Math.max(
+      ...rawHighs,
+      ...rawOpens,
+      ...rawLows,
+      ...rawCloses,
+      toNum(currentPrice)
+    );
+
+    const scaleFactor = computeScaleFactor(rawMax);
+    scaleFactorRef.current = scaleFactor;
+
+    const formatted: CandlestickData[] = candles.map((c) => ({
+      time: c.time as Time,
+      open: toNum(c.open) / scaleFactor,
+      high: toNum(c.high) / scaleFactor,
+      low: toNum(c.low) / scaleFactor,
+      close: toNum(c.close) / scaleFactor,
+    }));
+    series.setData(formatted);
+
+    const screenWidth = window.innerWidth;
+    let visibleCount = 50;
+    if (screenWidth > 1024) visibleCount = 50;
+    else if (screenWidth > 768) visibleCount = 30;
+    else visibleCount = 5;
+
+    chart.timeScale().setVisibleLogicalRange({
+      from: -visibleCount,
+      to: formatted.length,
+    });
+
+    series.applyOptions({
+      autoscaleInfoProvider: () => {
+        const lows = formatted.map((c) => c.low);
+        const highs = formatted.map((c) => c.high);
+        const currentNorm = toNum(currentPrice) / scaleFactor;
+        const max = Math.max(...highs, currentNorm, 0);
+        const range = Math.max(max - 0, Number.EPSILON);
+        const paddingTop = range * 0.12;
+
+        return {
+          priceRange: {
+            minValue: 0,
+            maxValue: max + paddingTop,
+          },
+        };
+      },
+    });
+
+    // Calibration
+    const clearCalibration = () => {
+      priceLinesRef.current.forEach((pl) => series.removePriceLine(pl));
+      priceLinesRef.current = [];
+    };
+
+    const niceStep = (min: number, max: number, targetTicks = 10) => {
+      const range = Math.max(max - min, Number.EPSILON);
+      const rough = range / targetTicks;
+      const power = Math.pow(10, Math.floor(Math.log10(rough)));
+      const candidates = [1, 2, 5].map((m) => m * power);
+      return candidates.reduce((best, curr) =>
+        Math.abs(curr - rough) < Math.abs(best - rough) ? curr : best
+      );
+    };
+
+    const addCalibration = () => {
+      clearCalibration();
+
+      const highs = formatted.map((c) => c.high);
+      const currentNorm = toNum(currentPrice) / scaleFactor;
+      const max = Math.max(...highs, currentNorm, 0);
+      const extendedMax = max > 0 ? max * 2 : 1e-8;
+
+      const step = niceStep(0, extendedMax, 10);
+
+      const levels: number[] = [];
+      for (let v = 0; v <= extendedMax + step / 2; v += step) {
+        if (Math.abs(v - currentNorm) < step / 2) continue;
+        levels.push(v);
+      }
+
+      // Deduplicate levels by rounding to avoid near-identical lines
+      const deduped = Array.from(
+        new Set(levels.map((lvl) => Number(lvl.toFixed(8))))
+      );
+      const limitedLevels = deduped.slice(0, 50);
+
+      for (const lvl of limitedLevels) {
+        const line = series.createPriceLine({
+          price: lvl,
+          color: "#0b0b0b02",
+          lineWidth: 1,
+          lineStyle: 0,
+          // Show ONLY axis label (right side). Do not set title to avoid pane-end label.
+          axisLabelVisible: true,
+          // title: undefined,
+        });
+        priceLinesRef.current.push(line);
       }
     };
-  }, [pairAddress]);
+
+    addCalibration();
+  }, [candles, currentPrice]);
 
   return (
-    <div className="aspect-[859/1050] sm:aspect-[859/531] w-full bg-[#1C1C1C] overflow-hidden rounded-[18px] p-4">
+    <div className="sm:aspect-[859/531] aspect-[859/1050] w-full bg-[#004A7C] overflow-hidden rounded-[18px] p-4">
       <div
-        ref={chartRef}
-        className="flex h-full items-center justify-center bg-[#000000] text-gray-400 rounded-[18px]"
+        ref={chartContainerRef}
+        className="sm:aspect-[859/531] aspect-[859/1050] w-full bg-[#0f0f0f] rounded-[10px]"
       />
     </div>
   );

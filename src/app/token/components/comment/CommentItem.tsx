@@ -98,6 +98,7 @@ export default function CommentItem({
           <UserAvatar
             imageUrl={comment.userProfile?.profilePicture || ""}
             username={comment.userProfile?.displayName || ""}
+            noUsername
           />
           {isEditing ? (
             <CommentForm

@@ -35,10 +35,10 @@ export default function TokenAvatar({
       </div>
 
       <div className="flex flex-col items-start justify-center sm:ml-4">
-        <span className="text-base sm:text-lg GasoekOne-Regular font-normal text-[#E3E3E3] w-[80px] overflow-hidden text-ellipsis whitespace-nowrap block">
+        <span className="text-base sm:text-lg GasoekOne-Regular font-normal text-[#E3E3E3] w-full overflow-hidden text-ellipsis whitespace-nowrap block">
           ${tokenTicker}
         </span>
-        <span className="text-xs font-semibold text-[#BBBBBB]">
+        <span className="text-xs font-semibold text-[#BBBBBB] capitalize">
           {tokenName}
         </span>
       </div>

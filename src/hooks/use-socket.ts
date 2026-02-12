@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-// import { FormattedData } from "@/types";
+import { FormattedData } from "@/types";
 
 type EventType = "chart_updates" | string;
 
@@ -15,7 +15,7 @@ export default function useSocket() {
   const listeners = useRef<Record<string, Callback[]>>({});
 
   useEffect(() => {
-    socketRef.current = new WebSocket("wss://your-websocket-url"); // Replace with your actual WebSocket URL
+    socketRef.current = new WebSocket("https://fudclub-test.up.railway.app");
 
     socketRef.current.onmessage = (event) => {
       const message: SocketMessage = JSON.parse(event.data);

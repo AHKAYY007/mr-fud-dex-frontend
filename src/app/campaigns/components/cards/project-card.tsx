@@ -9,7 +9,7 @@ type ProjectProfileCardProps = {
 
 const ProjectProfileCard: React.FC<ProjectProfileCardProps> = ({
   imageUrl,
-  altText = "Project Profile",
+  // altText = "Project Profile",
 }) => {
   const [retryCount, setRetryCount] = useState(0);
 

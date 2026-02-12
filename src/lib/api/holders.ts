@@ -34,7 +34,7 @@ const holders = (items as CovalentHolder[])
     };
   });
 
-      console.log("the Fetched holders data are ", holders);
+      // console.log("the Fetched holders data are ", holders);
     return holders;
   }  catch (error: unknown) {
   if (axios.isAxiosError(error)) {

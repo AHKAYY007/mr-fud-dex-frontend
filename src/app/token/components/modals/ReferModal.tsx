@@ -26,7 +26,7 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
 
   // const referalCode = "2r4dw99f";
-  const tokenUrl = `https://mrfud.fun/token/${tokenId}?ref=${referalCode}`;
+  const tokenUrl = `https://mr-fud.vercel.app/token/${tokenId}?ref=${referalCode}`;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -106,7 +106,7 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
                 </div>
 
                 <div className="text-green-300 font-extrabold text-2xl">
-                  {formatChangePercent(gainPercent || 0)}
+                  {formatChangePercent(gainPercent!)}
                 </div>
                 <div className="flex items-center gap-2 justify-start">
                   <span className="relative h-3.5 w-4">
@@ -127,12 +127,15 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
               </div>
               {/* image by the right */}
               <span className="h-24 sm:h-32 sm:w-32 w-24 aspect-square flex items-center justify-center relative rounded-lg overflow-hidden">
-                <Image
-                  alt=""
+                <img
                   src={tokenImage}
-                  layout="fill"
-                  objectFit="contain"
-                  objectPosition="center"
+                  alt="Token"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "contain",
+                    objectPosition: "center",
+                  }}
                 />
               </span>
             </div>

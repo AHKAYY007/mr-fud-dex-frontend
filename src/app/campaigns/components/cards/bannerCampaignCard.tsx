@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { getDominantColor } from "@/utils/getDominantColor";
-import { getContrastYIQ } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+// import { getDominantColor } from "@/utils/getDominantColor";
+// import { getContrastYIQ } from "@/lib/utils";
+// import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 type BannerCampaignCardProps = {
@@ -20,10 +20,10 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
   const ref = useRef(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const [textColor, setTextColor] = useState("white");
-  const [buttonColor, setButtonColor] = useState("#00C3FE");
+  // const [textColor, setTextColor] = useState("white");
+  // const [buttonColor, setButtonColor] = useState("#00C3FE");
 
-  const router = useRouter();
+  // const router = useRouter();
 
   const handleBannerError = () => {
     if (retryCount < 5) {
@@ -42,11 +42,11 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
     if (!img) return;
 
     const handleColor = async () => {
-      const { hex, isDark, isLight } = await getDominantColor(img);
-    const color = isDark ? "white" : isLight ? "black" : "gray";
-    setTextColor(color);
+      // const { hex, isDark, isLight } = await getDominantColor(img);
+    // const color = isDark ? "white" : isLight ? "black" : "gray";
+    // setTextColor(color);
 
-      setButtonColor(hex);
+      // setButtonColor(hex);
     };
 
     if (img.complete) {
@@ -59,9 +59,9 @@ const BannerCampaignCard: React.FC<BannerCampaignCardProps> = ({
 
    useEffect(() => {
      if (ref.current) {
-       const bgColor = window.getComputedStyle(ref.current).backgroundColor;
-       const contrastColor = getContrastYIQ(bgColor);
-       setTextColor(contrastColor);
+      //  const bgColor = window.getComputedStyle(ref.current).backgroundColor;
+      //  const contrastColor = getContrastYIQ(bgColor);
+      //  setTextColor(contrastColor);
      }
    }, []);
 

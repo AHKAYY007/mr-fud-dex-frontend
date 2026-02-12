@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import SmartImage from "../SmartImage";
 
 type AvatarProps = {
   src?: string;
@@ -33,7 +33,7 @@ export default function Avatar({
       }}
     >
       {src && (
-        <Image
+        <SmartImage
           src={src}
           alt={alt}
           width={size}

@@ -1,13 +1,40 @@
 "use client";
+import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import AntiGeetToggle from "./anti-geet-toggle";
 import { useTokenForm } from "../context/TokenFormContext";
+import { useRouter } from "next/navigation";
 
 function Form() {
   const { payload, setPayload } = useTokenForm();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  useEffect(() => {
+    const name = searchParams.get("name");
+    const ticker = searchParams.get("ticker");
+    const description = searchParams.get("description");
+
+    // Only update if values exist
+    if (name || ticker || description) {
+     setPayload({
+       name: name ?? payload.name,
+       ticker: ticker ?? payload.ticker,
+       description: description ?? payload.description,
+     });
+
+    }
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.toString()) {
+      router.replace("/create/token");
+    }
+  }, []);
+
+
   return (
     <div className="max-w-4xl w-full mx-auto text-[#F8F8F8]">
-      {/* Form container */}
-      {/* sm:bg-[#141414] bg-[#212121] */}
       <div className="border my-6 input-border cardthreebg rounded-[10px] p-6 space-y-4">
         {/* Coin Name & Ticker */}
         <div className="flex flex-col gap-4 md:flex-row">
@@ -22,8 +49,6 @@ function Form() {
               className="w-full border input-border input-bg rounded-md px-3 py-2 placeholder:text-[#38B9FF] placeholder:text-xs placeholder:font-normal"
               placeholder="name your coin"
               title="name"
-              // border-[#777777]
-              // sm:border-[#2A2A2A]
             />
           </div>
           <div className="flex-1">
@@ -39,7 +64,6 @@ function Form() {
               className="w-full border input-border rounded-md input-bg px-3 py-2 placeholder:text-[#38B9FF] placeholder:text-xs placeholder:font-normal"
               title="ticker"
               placeholder="add a coin ticker (e.g. Pepe)"
-              // border-[#777777] sm:border-[#2A2A2A]
             />
           </div>
         </div>
@@ -57,8 +81,6 @@ function Form() {
             }
             className="w-full border input-border rounded-md input-bg px-3 py-2 resize-none"
             title="description"
-            // placeholder="Briefly describe your coin..."
-            //  border-[#777777] sm:border-[#2A2A2A]
           ></textarea>
         </div>
 
@@ -66,6 +88,6 @@ function Form() {
       </div>
     </div>
   );
-};
+}
 
 export default Form;

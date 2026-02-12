@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/",
-        destination: "/feed",
+        destination: "/home",
         permanent: true,
         
       },

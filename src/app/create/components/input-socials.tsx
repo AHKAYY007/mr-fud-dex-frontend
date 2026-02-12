@@ -1,17 +1,33 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { useTokenForm } from "../context/TokenFormContext";
 import { motion, AnimatePresence } from "framer-motion";
+import { useSearchParams } from "next/navigation";
 
 const SocialsInput: React.FC = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const { payload, setPayload } = useTokenForm();
+  const searchParams = useSearchParams();
+
+  // Prefill socials from query params if present
+  useEffect(() => {
+    const twitter = searchParams.get("twitter");
+    const telegram = searchParams.get("telegram");
+    const website = searchParams.get("website");
+
+    if (twitter || telegram || website) {
+      setPayload(({
+        twitter: twitter ?? payload.twitter,
+        telegram: telegram ?? payload.telegram,
+        website: website ?? payload.website,
+      }));
+    }
+  }, [searchParams]);
 
   return (
-    // bg-[#141414]
-    <div className=" flex cardthreebg flex-col items-start justify-start w-full rounded-[13px] p-6 space-y-4">
-      {/*  Desktop version (sm and up) */}
+    <div className="flex cardthreebg flex-col items-start justify-start w-full rounded-[13px] p-6 space-y-4">
+      {/* Desktop version */}
       <div className="hidden sm:block w-full space-y-4">
         <div className="flex items-center justify-between gap-3 w-full">
           <h2 className="text-base font-semibold text-[#00C3FE]">
@@ -27,8 +43,6 @@ const SocialsInput: React.FC = () => {
             />
           </span>
         </div>
-
-        {/* Static inputs for desktop */}
         <InputGroup
           label="Twitter"
           value={payload.twitter || ""}
@@ -46,11 +60,10 @@ const SocialsInput: React.FC = () => {
         />
       </div>
 
-      {/*  Mobile version (< sm) */}
+      {/* Mobile version */}
       <div className="block sm:hidden w-full">
         <div className="flex items-start justify-between gap-3 w-full">
           <h2 className="text-lg font-semibold text-[#00C3FE]">
-            {/* text-transparent bg-clip-text bg-gradient-to-r from-[#FA3C39] to-[#FFA393] */}
             Socials (optional)
           </h2>
           <span
@@ -68,7 +81,6 @@ const SocialsInput: React.FC = () => {
             />
           </span>
         </div>
-
         <AnimatePresence>
           {dropdownOpen && (
             <motion.div
@@ -118,8 +130,7 @@ const InputGroup = ({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={`${label.toLowerCase()} url`}
-      className="w-full px-3 py-2 cardthreebg input-border input-bg border  rounded-md text-white placeholder:text-[#87DDFF] placeholder:font-normal placeholder:text-xs"
-      // border-[#2A2A2A]
+      className="w-full px-3 py-2 cardthreebg input-border input-bg border rounded-md text-white placeholder:text-[#87DDFF] placeholder:font-normal placeholder:text-xs"
     />
   </div>
 );

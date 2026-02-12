@@ -7,6 +7,7 @@ import { formatMarketCap } from "@/lib/utils";
 import ReferButton from "../refer-button";
 import RatingStars from "../rating-stars";
 import { usePathname } from "next/navigation";
+import { formatNumber } from "@/lib/utils";
 
 interface TokenStatsProps {
   mCap: number | string;
@@ -36,15 +37,15 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
         <BlackBar />
         <LabelValuePair
           label="24h vol"
-          value={formatMarketCap(volumePerDay || 0)}
+          value={formatMarketCap(volumePerDay)}
         />
 
-        {liquidity && (
+        {Number(liquidity) > 0 && (
           <span className="hidden md:flex items-center justify-around">
             <BlackBar />
             <LabelValuePair
               label="Liquidity 🔒"
-              value={formatMarketCap(liquidity || 0)}
+              value={formatMarketCap(liquidity)}
             />
           </span>
         )}
@@ -53,9 +54,15 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
           <>
             {" "}
             <BlackBar />
-            <LabelValuePair label="Creator reward" value="0 BNB" />
+            <LabelValuePair
+              label="Creator reward"
+              value={`${formatNumber(Number(creatorReward))} BNB`}
+            />
             <BlackBar />
-            <LabelValuePair label="Referral" value="0 BNB" />
+            <LabelValuePair
+              label="Referral"
+              value={`${formatNumber(Number(referalReward))} BNB`}
+            />
           </>
         )}
       </div>
@@ -77,7 +84,7 @@ export default function TokenStatsCard({mCap,tokenName, tokenTicker, tokenCreate
           tokenImage={tokenImage}
           tokenTicker={tokenTicker}
           referalCode={referalCode || ""}
-          gainPercent={gainPercent || 0}
+          gainPercent={gainPercent}
           onClose={() => setShowModal(false)}
         />
       )}

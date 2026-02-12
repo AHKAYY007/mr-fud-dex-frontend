@@ -1,203 +1,177 @@
-"use client";
-import React from "react";
-import {  useState } from "react";
-import TokenStatsCard from "../components/cards/TokenStatsCard";
-import BuySellCard from "../components/cards/BuySellCard";
-import TokenDescription from "../components/TokenDescription";
-import CommentThread from "../components/CommentThread";
-import { useParams } from "next/navigation";
-import Token from "../components/token";
-import { motion } from "framer-motion";
-import { useAccount, useBalance } from "wagmi";
-import { useTokens } from "@/context/TokensContext";
-import BackButton from "@/components/buttons/backButton";
-import GraduatedCard from "../components/cards/graduated";
-import AntiFudCard from "../components/cards/anti-fud-card";
-import TopHoldersCard from "../components/cards/topHoldersCard";
-import TestTradingViewWidget from "../components/testTradingViewWidget";
-import { useUser } from "@/context/userContext";
-import useUseRating from "@/lib/data/rating";
+"use server";
+import { fetchAllTokens } from "@/lib/api";
+import TokenPage from "./token-client";
+import { fetchCirculatingSupply } from "@/app/functions/fetchCirculatingSupply";
+import { getBNBPrice } from "@/web3/functions/getBNBPrice";
+import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
+import { getTokenPrice } from "@/lib/api/price";
+import { checkHasGraduated } from "@/app/functions/checkHasGraduated";
 
+interface DexScreenerPair {
+  chainId: string;
+  dexId: string;
+  pairAddress: string;
+  baseToken: {
+    address: string;
+    name: string;
+    symbol: string;
+  };
+  quoteToken: {
+    address: string;
+    name: string;
+    symbol: string;
+  };
+  priceNative?: string;
+  priceUsd?: string;
+  volume?: { [key: string]: number }; // e.g., { h24: number }
+  liquidity?: {
+    usd?: number;
+    base?: number;
+    quote?: number;
+  };
+  fdv?: number;
+  marketCap?: number;
+  // other fields as per schema
+}
 
-export default function TokenPage() {
-  // Generate a random rating once per render
-  const rating = useUseRating();
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
 
-  const { tokens, loading } = useTokens();
-  const { id } = useParams();
+interface Token {
+  _id: string;
+  name: string;
+  ticker: string;
+  isBonding: boolean;
+  description: string;
+  bondingProgression: number;
+  image: string;
+  isAntiGeet: boolean;
+  contractAddress: string;
+  creatorWallet: string;
+  launchType: string;
+  telegram: string;
+  twitter: string;
+  website: string;
+  totalSupply: number;
+  initialPrice: number;
+  volume24h: number;
+  hardcap: number;
+  curveAddress: string;
+  currentPrice: number;
+  buyCount24h: number;
+  sellCount24h: number;
+  createdAt: string;
+  updatedAt: string;
+  marketCap: number;
+  __v: number;
+}
 
-  const lastThreeIds = tokens.slice(0,3).map((token) => token._id);
-  const isTopThree = typeof id === "string" && lastThreeIds.includes(id);
-  const displayRating = isTopThree ? 100 : rating;
-  //market cap between $1k and $60k
-  const notGraduated =
-    Math.floor(Math.random() * (500_000 - 440_000 + 1)) + 1_000;
-  const graduated =
-    Math.floor(Math.random() * (200_000 - 100_000 + 1)) + 60_000;
-  const randomMarketCap = isTopThree ? graduated : notGraduated;
+export default async function Page({ params }: PageProps) {
+  const tokens = await fetchAllTokens();
+  const param = await params;
+  const token = tokens.find((t: Token) => t.contractAddress === param.id);
 
-  const token = tokens.find((t) => t._id === id);
-  const { address, isConnected } = useAccount();
-
-  const { user } = useUser();
-  const tokenBalance =
-    user?.tokenHoldings?.find(
-      (holding) => holding.tokenAddress === token?.contractAddress
-    )?.balance || 0;
-
-  const { data: balanceData } = useBalance({
-    address,
-    token: undefined, // native token (BNB)
-    chainId: 56, // BSC Mainnet
-  });
-
-  const userBalance = balanceData?.formatted ?? "0";
-
-
-  // Simulated token data — replace with actual API or contract data
-  const [tokenData] = useState({
-    price: 0.5231,
-    marketCap: randomMarketCap,
-    volume24h: 120000,
-    creatorReward: 5,
-    referralReward: 2,
-
-    symbol: token?.ticker || "TKN",
-    title: token?.name || "Token Name",
-  });
-
-  return token ? (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className={`w-full mx-auto space-y-6 px-4 sm:px-8 md:px-16 py-8 pb-18
-      }`}
-    >
-      {/* Back Button */}
-      <BackButton />
-      {/* Stats + Price Chart */}
-      <Token
-        address={token?.contractAddress || ""}
-        tokenName={token?.name || ""}
-        tokenTicker={token?.ticker || ""}
-        image={token?.image || ""}
-        tokenCreatedDate={token?.createdAt || ""}
-        tokenId={token?._id || ""}
-        referalCode={address && address}
-        rating={2}
-      />
-      <TokenStatsCard
-        mCap={randomMarketCap}
-        tokenName={token?.name || ""}
-        tokenTicker={token?.ticker || ""}
-        tokenImage={token?.image || ""}
-        tokenCreatedDate={token?.createdAt || ""}
-        tokenId={token?._id || ""}
-        referalCode={address && address}
-        referalReward="0"
-        creatorReward="0"
-        rating={2}
-      />
-      <div className="flex items-start justify-start gap-4 w-full flex-wrap lg:flex-nowrap">
-        <div className="flex flex-col items-start justify-start w-full gap-4">
-          <div className="flex w-full lg:flex-nowrap flex-wrap items-start justify-start gap-4">
-            <div className="flex flex-col items-start justify-start gap-4 w-full">
-              {/* <TradingViewWidget pairAddress={token.contractAddress} /> */}
-              <TestTradingViewWidget pairAddress={token.contractAddress} />
-
-              <div className="hidden lg:flex lg:flex-col w-full items-start justify-start gap-4">
-                {/* Token Description */}
-                <TokenDescription
-                  description={token.description || ""}
-                  twitter={token.twitter || ""}
-                  telegram={token.telegram || ""}
-                  ca={token?.contractAddress || ""}
-                  createdDate={token?.createdAt || ""}
-                  website={token.website || ""}
-                />
-
-                {/* Comment Thread */}
-                <CommentThread
-                  // comments={comments}
-                  isConnected={isConnected}
-                  ca={token?.contractAddress || ""}
-                  createdDate={token?.createdAt || ""}
-                  tokenName={token?.name || "token name"}
-                />
-              </div>
-            </div>
-
-            <div className="max-sm:hidden flex flex-nowrap lg:flex-col gap-4 items-start justify-start w-full lg:max-w-96">
-              {/* Buy/Sell Tabs */}
-              <BuySellCard
-                BNBbalance={Number(userBalance)}
-                tokenBalance={tokenBalance}
-                tokenName={token?.name || ""}
-                tokenPrice={token?.currentPrice || 0}
-                tokenChain={"BSC"}
-                tokenCa={token?.contractAddress || ""}
-                tokenImage={token?.image}
-                tokenTicker={token.ticker}
-              />
-              <div className="flex flex-col items-start justify-start gap-4 w-full">
-                <GraduatedCard
-                  notPassedBondingCurve={false}
-                  rating={displayRating}
-                />
-                <AntiFudCard antiFudEnabled={token.isAntiGeet} />
-                <div className="lg:flex w-full items-center justify-center hidden">
-                  <TopHoldersCard tokenCa={token.contractAddress} />
-                </div>
-              </div>
-            </div>
-            <div className="sm:flex lg:hidden w-full items-center justify-center hidden">
-              <TopHoldersCard tokenCa={token.contractAddress} />
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:hidden flex flex-col w-full items-start justify-start gap-4">
-          {/* Token Description */}
-          <TokenDescription
-            ca={token?.contractAddress || ""}
-            createdDate={token?.createdAt || ""}
-            description={token?.description || ""}
-            twitter={token.twitter}
-            telegram={token.telegram}
-            website={token.website || ""}
-          />
-
-          <div className="max-sm:flex hidden w-full flex-wrap sm:flex-col gap-4 items-start justify-start">
-            {/* Buy/Sell Tabs */}
-            <BuySellCard
-              BNBbalance={Number(userBalance)}
-              tokenBalance={tokenBalance}
-              tokenName={token?.name || ""}
-              tokenPrice={token?.currentPrice || 0}
-              tokenChain={"BSC"}
-              tokenCa={token?.contractAddress || ""}
-              tokenImage={token?.image}
-              tokenTicker={token.ticker}
-            />
-            <GraduatedCard
-              notPassedBondingCurve={false}
-              rating={displayRating}
-            />
-            <AntiFudCard antiFudEnabled={token.isAntiGeet} />
-          </div>
-
-          {/* Comment Thread */}
-          <CommentThread
-            isConnected={isConnected}
-            ca={token?.contractAddress || ""}
-            createdDate={token?.createdAt || ""}
-            tokenName={token.name || "token name"}
-          />
-        </div>
+  if (!token) {
+    return (
+      <div className="text-white p-8 m-auto">
+        <h2 className="text-xl font-bold">Oops Token not found.</h2>
+        <p className="text-sm text-[#87DDFF]">
+          The token you are looking for does not exist or has not been listed
+          yet.
+        </p>
       </div>
-    </motion.div>
-  ) : (
-    <div className="flex items-center justify-center h-screen bg-[#0D0D0D]"></div>
-  );
+    );
+  }
+
+  let resolvedPrice = token.currentPrice;
+  let marketCap = token.marketCap;
+  let volume24h = token.volume24h;
+
+  // Check graduation status on the server
+  const graduated = await checkHasGraduated(token.curveAddress);
+
+  try {
+    if (graduated || token.currentPrice > 100_000_000) {
+      // Graduated token → try Moralis first, fallback to DexScreener
+      let resolvedPrice = 0;
+      
+      // Try Moralis first
+      const moralisData = await getTokenPrice(token.contractAddress);
+      console.log("Moralis data fetched:", moralisData);
+      
+      if (moralisData?.usdPrice && moralisData.usdPrice > 0) {
+        resolvedPrice = moralisData.usdPrice;
+        console.log("Using Moralis price:", moralisData.usdPrice);
+      } else {
+        // Fallback to DexScreener if Moralis fails or returns 0
+        console.log("Moralis failed or returned 0, trying DexScreener...");
+        try {
+          const dexResponse = await fetch(
+            `https://api.dexscreener.com/token-pairs/v1/bsc/${token.contractAddress}`
+          );
+          const dexData: DexScreenerPair[] = await dexResponse.json();
+          
+          if (dexData && dexData.length > 0) {
+            const pancakePairs = dexData.filter(
+              (p: DexScreenerPair) => p.dexId === "pancakeswap"
+            );
+            const pair = pancakePairs.length > 0 ? pancakePairs[0] : dexData[0];
+            const dexPrice = pair.priceUsd ? parseFloat(pair.priceUsd) : 0;
+            
+            if (dexPrice > 0) {
+              resolvedPrice = dexPrice;
+              console.log("Using DexScreener fallback price:", dexPrice);
+            }
+          }
+        } catch (dexError) {
+          console.error("DexScreener fallback failed:", dexError);
+          resolvedPrice = token.currentPrice; // Final fallback to backend price
+        }
+      }
+      
+      marketCap = resolvedPrice > 0 
+        ? resolvedPrice * token.totalSupply 
+        : token.marketCap > 0 ? token.marketCap : token.currentPrice * token.totalSupply;
+
+      // Moralis/DexScreener doesn't give volume/liquidity → set to 0 for now
+      volume24h = 0;
+    } else {
+      // Bonding curve token → use curve price
+      const bnbPrice = await getBNBPrice();
+      const nextPriceStr = await fetchTokenPriceInUSD(
+        token.curveAddress as `0x${string}`,
+        bnbPrice,
+      );
+      const nextPrice = Number(nextPriceStr);
+
+      const circulatingSupply = await fetchCirculatingSupply(
+        token.curveAddress as `0x${string}`,
+      );
+
+      // Guard against 0, Infinity, NaN
+      if (nextPrice > 0 && isFinite(nextPrice)) {
+        resolvedPrice = nextPrice;
+      } else {
+        resolvedPrice = token.currentPrice;
+      }
+
+      marketCap = resolvedPrice> 0 && Number(circulatingSupply) > 0 ? resolvedPrice * Number(circulatingSupply) : token.currentPrice * 1_000_000_000;
+    }
+  } catch (err) {
+    console.error("Price enrichment failed:", err);
+  }
+
+  const enrichedToken = {
+    ...token,
+    currentPrice: resolvedPrice,
+    marketCap,
+    volume24h,
+  };
+
+  console.log("Enriched token data:", enrichedToken);
+  console.log("Token graduation status:", graduated);
+  console.log("Resolved price:", resolvedPrice);
+  console.log("Market Cap:", marketCap);
+  return <TokenPage token={enrichedToken} />;
 }

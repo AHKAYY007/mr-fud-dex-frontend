@@ -8,7 +8,7 @@ import { BannerImageProvider } from "./context/BannerImageContext";
 
 
 export const metadata: Metadata = {
-  title: "FUDClub || Create new coin",
+  title: "Create new Coin | MrFud.fun",
   description:
     "Launch your crypto project in minutes with our intuitive token creation tool. Customize token details, set rules, and bring your idea to life—no coding required. Start building on the blockchain today",
 };

@@ -3,6 +3,9 @@ import { useState } from "react";
 import { useUser } from "@/context/userContext";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
+import TokenRewards from "./TokenRewards";
+import { formatWalletAddress } from "@/lib/utils";
 
 const CoinsTabs = () => {
   const [activeTab, setActiveTab] = useState<"held" | "created">("held");
@@ -13,6 +16,8 @@ const CoinsTabs = () => {
     image: string;
     name: string;
     ticker: string;
+    curveAddress?: string;
+    creatorWallet?: string;
   };
 
   const holdings = user?.tokenHoldings || [];
@@ -70,13 +75,10 @@ const CoinsTabs = () => {
                   className="flex flex-col gap-4 max-h-96 overflow-y-auto"
                 >
                   {holdings.map((holding) => (
-                    <motion.div
+                    <Link
+                      href={`/token/${holding.tokenAddress}`}
                       key={holding.tokenAddress}
-                      initial="hidden"
-                      animate="visible"
-                      exit="exit"
-                      variants={cardVariants}
-                      transition={{ duration: 0.3 }}
+                      
                       className="bg-[#013253] rounded-lg p-4 flex items-center gap-4"
                     >
                       <div className="relative w-20 h-20 aspect-square rounded-[10px] overflow-hidden">
@@ -96,7 +98,7 @@ const CoinsTabs = () => {
                           {holding.token.ticker}
                         </p>
                       </div>
-                    </motion.div>
+                    </Link>
                   ))}
                 </motion.div>
               ) : (
@@ -123,32 +125,39 @@ const CoinsTabs = () => {
                 className="flex flex-col gap-4 max-h-96 overflow-y-auto"
               >
                 {created.map((token) => (
-                  <motion.div
-                    key={token.contractAddress}
-                    initial="hidden"
-                    animate="visible"
-                    exit="exit"
-                    variants={cardVariants}
-                    transition={{ duration: 0.3 }}
-                    className="bg-[#013253] rounded-lg p-4 flex items-center gap-4 shadow-md"
-                  >
-                    <div className="relative w-20 h-20 aspect-square rounded-[10px] overflow-hidden">
-                      <Image
-                        src={token.image}
-                        alt={token.name}
-                        layout="fill"
-                        objectFit="cover"
+                  <div key={token.contractAddress} className="space-y-3">
+                    <Link
+                      key={token.contractAddress}
+                      href={`/token/${token.contractAddress}`}
+                      className="bg-[#013253] rounded-lg p-4 flex items-center gap-4 shadow-md"
+                    >
+                      <div className="relative w-20 h-20 aspect-square rounded-[10px] overflow-hidden">
+                        <Image
+                          src={token.image}
+                          alt={token.name}
+                          layout="fill"
+                          objectFit="cover"
+                        />
+                      </div>
+                      <div className="flex flex-col">
+                        <h3 className="text-lg font-semibold">
+                          {token.name} ({token.ticker})
+                        </h3>
+                        <p className="text-xs text-gray-400">
+                          Contract: {formatWalletAddress(token.contractAddress)}
+                        </p>
+                      </div>
+                    </Link>
+                    
+                    {/* Token Rewards */}
+                    {token.curveAddress && token.creatorWallet && (
+                      <TokenRewards
+                        curveAddress={token.curveAddress as `0x${string}`}
+                        tokenCreator={token.creatorWallet}
+                        className="mt-2"
                       />
-                    </div>
-                    <div className="flex flex-col">
-                      <h3 className="text-lg font-semibold">
-                        {token.name} ({token.ticker})
-                      </h3>
-                      <p className="text-xs text-gray-400">
-                        Contract: {token.contractAddress}
-                      </p>
-                    </div>
-                  </motion.div>
+                    )}
+                  </div>
                 ))}
               </motion.div>
             ) : (

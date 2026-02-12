@@ -17,7 +17,7 @@ interface CampaignBannerProps{
 }
 
 export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:CampaignBannerProps) {
-  const topThree = campaigns.slice(0, 2);
+  const topThree = campaigns && campaigns.slice(0, 2);
 
   if (!campaigns) {
     return (
@@ -32,7 +32,10 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
       {/* Text Section (Bottom on mobile, left on desktop) */}
       <div className="flex lg:w-[60%] flex-col items-start justify-center max-w-lg w-full space-y-6">
         <div className="flex items-center justify-start gap-2 sm:gap-4 w-fit">
-          <Link href={"/create/campaign"} className="text-3xl sm:text-4xl 2xl:text-5xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text">
+          <Link
+            href={"/create/campaign"}
+            className="text-3xl sm:text-4xl 2xl:text-5xl font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-transparent bg-clip-text"
+          >
             Schedule Launch
           </Link>
           <Trafficator />
@@ -52,7 +55,7 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
             <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
           </div>
         ) : (
-          <div className="w-full rounded-[12px] p-[4px] bg-gradient-to-r from-[#F7E436] to-[#05E02B]">
+          <div className="w-full rounded-[12px] min-h-40 p-[4px] bg-gradient-to-r from-[#F7E436] to-[#05E02B]">
             <div className="rounded-[5px] overflow-hidden card-gradient">
               <Swiper
                 modules={[Pagination, Autoplay]}
@@ -60,8 +63,8 @@ export default function Banner({searchTerm, setSearchTerm, campaigns, loading}:C
                 autoplay={{
                   delay: 4000,
                   disableOnInteraction: false,
-                  }}
-                  loop
+                }}
+                loop
                 spaceBetween={20}
                 slidesPerView={1}
                 className="w-full"

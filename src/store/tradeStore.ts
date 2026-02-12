@@ -8,7 +8,10 @@ type OcicatTrade = {
   initiator?: string;
   amount: number;
   bnbAmount: number;
-  action: "buy" | "sell";
+  action: "buy" | "sell" | string;
+  source: "ocicat" | string;
+  image?: string;
+  ticker?: string;
 };
 
 type TradeStore = {
@@ -25,11 +28,10 @@ export const useTradeStore = create<TradeStore>((set) => ({
   setTrades: (trades) => set({ trades }),
   addTrade: (trade) =>
     set((state) => {
-      const exists = state.trades.some(
-        (t) => t.hash === trade.hash && t.time === trade.time
-      );
+      const exists = state.trades.some((t) => t.hash === trade.hash);
       if (exists) return { trades: state.trades };
       return { trades: [trade, ...state.trades.slice(0, 99)] };
     }),
+
   setLoaded: (loaded) => set({ loaded }),
 }));

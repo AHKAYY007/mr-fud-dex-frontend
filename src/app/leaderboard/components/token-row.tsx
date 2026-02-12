@@ -10,14 +10,16 @@ import { Token } from "@/context/TokensContext";
 interface TokenRowProps{
     token: Token,
   index: number,
-  marketCap:number,
+  marketCap: number,
+  changePercent?: number
     
 }
 const TokenRow = ({ token, index, marketCap }: TokenRowProps) => {
+    const changePercent = ((token.currentPrice - token.initialPrice) / token.initialPrice) * 100;
 
   return (
     <Link
-      href={`/token/${token._id}`}
+      href={`/token/${token.contractAddress}`}
       key={index}
       className="grid grid-cols-3 py-4 border-t border-[#38B9FF] items-center cursor-pointer hover:bg-[#1d1d1d33] transition-class"
     >
@@ -31,7 +33,7 @@ const TokenRow = ({ token, index, marketCap }: TokenRowProps) => {
         username={formatWalletAddress(token.creatorWallet) || ""}
         subtitle={formatDaysAgo(token.createdAt)}
       />
-      <MarketCap marketCap={marketCap} />
+      <MarketCap marketCap={marketCap} changePercent={changePercent } />
     </Link>
   );
 };

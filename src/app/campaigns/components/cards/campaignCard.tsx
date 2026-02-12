@@ -1,11 +1,10 @@
 "use client";
-import Image from "next/image";
 import { formatTimeAgo } from "@/lib/utils";
 import { formatWalletAddress } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import SocialLinks from "../socialLinks";
 import { useRipple } from "@/hooks/useRipple";
-import { useState } from "react";
+import SmartImage from "@/components/SmartImage";
 type CampaignCardProps = {
   title: string;
   bannerUrl: string;
@@ -33,18 +32,8 @@ const CampaignCard: React.FC<CampaignCardProps> = ({
   telegram,
   description = "",
 }) => {
-  const [retryCount, setRetryCount] = useState(0);
 
-const handleBannerError = () => {
-  if (retryCount < 5) {
-    setTimeout(() => {
-      setRetryCount((prev) => prev + 1);
-    }, 1000); // Retry after 1 second
-  }
-};
 
-const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
-  const bannerSrc = `${bannerUrl}${cacheBuster}`;
   
   const now = new Date();
   const start = new Date(startDate);
@@ -79,7 +68,7 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
       <div className="absolute max-sm:hidden inset-0 bg-gradient-to-r from-[#F7E436] to-[#05E02B] text-white p-[4px] z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-center items-center text-center">
         <div className="absolute inset-[2px] cardbg text-white p-4 z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex rounded-[12px] flex-col justify-center items-center text-center">
           <h3 className="text-xl font-bold mb-2 line-clamp-1">{title}</h3>
-          <p className="text-sm mb-4">{title}</p>
+          <p className="text-sm mb-4 line-clamp-1">{title}</p>
           <div className="text-xs space-y-1">
             <p className="line-clamp-4 text-xs">{description || ""}</p>
             <SocialLinks
@@ -96,15 +85,19 @@ const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
       {/* Banner Image */}
       {/* [315/199]{" "} */}
 
-      <div className="aspect-[39/23] bg-[#00000094] w-full relative z-10">
-        <Image
-          src={bannerSrc}
+      <div
+        className="aspect-[39/23] bg-[#00000094] w-full relative z-10 bg-center bg-contain"
+        style={{
+          backgroundImage: "url('/mrfud placeholder.webp')",
+        }}
+      >
+        <SmartImage
+          src={bannerUrl}
           alt={`${title} banner`}
           layout="fill"
           objectFit="cover"
           objectPosition="top-left"
           className="rounded-t-[15px]"
-          onError={handleBannerError}
         />
 
         {/* Top Overlay */}

@@ -1,5 +1,11 @@
 "use client";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
 import { UserProfile } from "../types";
 import { fetchUser } from "@/lib/api";
 import { useAccount } from "wagmi";
@@ -23,34 +29,46 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(false);
   const { address } = useAccount();
 
-  const getUser = async () => {
+  const getUser = useCallback(async () => {
     if (!address) return;
     setLoading(true);
     try {
       const res = await fetchUser(address);
       const data: UserProfile = res;
-      setUser({
-        ...data,
-        tradingStats: {
-          ...data.tradingStats,
-          totalVolume: parseFloat(data.tradingStats.totalVolume.toFixed(2)),
-          buyVolume: parseFloat(data.tradingStats.buyVolume.toFixed(2)),
-          sellVolume: parseFloat(data.tradingStats.sellVolume.toFixed(2)),
-        },
-        totalRewards: data.totalRewards,
-        referralRewards: data.referralRewards,
-        tradingRewards: data.tradingRewards,
+
+      // Only update if data actually changed
+      setUser((prev) => {
+        const nextUser: UserProfile = {
+          ...data,
+          tradingStats: {
+            ...data.tradingStats,
+            totalVolume: parseFloat(data.tradingStats.totalVolume.toFixed(2)),
+            buyVolume: parseFloat(data.tradingStats.buyVolume.toFixed(2)),
+            sellVolume: parseFloat(data.tradingStats.sellVolume.toFixed(2)),
+          },
+          totalRewards: data.totalRewards,
+          referralRewards: data.referralRewards,
+          tradingRewards: data.tradingRewards,
+        };
+
+        // Prevent unnecessary re-renders
+        if (JSON.stringify(prev) === JSON.stringify(nextUser)) {
+          return prev;
+        }
+        return nextUser;
       });
     } catch (error) {
       console.error("Error fetching user profile:", error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [address]);
 
   useEffect(() => {
-    getUser();
-  }, [address]);
+    if (address) {
+      getUser();
+    }
+  }, [address, getUser]);
 
   return (
     <UserContext.Provider value={{ user, loading, refreshUser: getUser }}>

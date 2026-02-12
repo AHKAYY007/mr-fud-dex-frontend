@@ -20,6 +20,7 @@ const defaultCampaignPayload: CampaignPayload = {
   campaignBanner: "",
   creatorWallet: "",
   image: "",
+  category: "" as "MEME" | "AI",
   startDate: "", // ISO date string
   endDate: "",   // ISO date string
   twitter: "",
