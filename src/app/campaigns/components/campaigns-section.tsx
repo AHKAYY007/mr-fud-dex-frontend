@@ -1,12 +1,10 @@
 "use client";
-import {  useState } from "react";
+import {  useState, useMemo } from "react";
 import CampaignCard from "./cards/campaignCard";
 import Image from "next/image";
 import { Campaign } from "@/types";
-interface CampaignsSectionProps{
-  campaigns: Campaign[];
-  loading: boolean;
-}
+import { useCampaigns } from "@/context/campaignsContext";
+import Pagination from "@/components/Pagination";
 
 const tabOptions = [
   { text: "All", image: "/Group.png", active: "/local_fire_department.png" },
@@ -20,9 +18,17 @@ const tabOptions = [
   { text: "AI ", image: "/magic-star.png", active: "/ai-black.png" },
 ];
 
-export default function CampaignsSection({campaigns, loading}:CampaignsSectionProps) {
+export default function CampaignsSection() {
   const [activeTab, setActiveTab] = useState("All");
   const [localLoading, setLocalLoading] = useState(false);
+  const { 
+    campaigns, 
+    loading, 
+    currentPage, 
+    totalPages, 
+    totalCampaigns, 
+    setCurrentPage 
+  } = useCampaigns();
 
   const handleTabClick = (tabText: string) => {
     setLocalLoading(true);
@@ -32,57 +38,52 @@ export default function CampaignsSection({campaigns, loading}:CampaignsSectionPr
     }, 500);
   };
 
+  // Memoize filtered campaigns for performance
+  const processedCampaigns = useMemo(() => {
+    if (!campaigns || campaigns.length === 0) return [];
 
-const today = new Date();
+    const today = new Date();
 
-const sortedCampaigns = campaigns.filter((campaign) => {
-  const endDate = new Date(campaign.endDate);
-  const startDate = new Date(campaign.startDate);
+    const filteredCampaigns = campaigns.filter((campaign) => {
+      const endDate = new Date(campaign.endDate);
+      const startDate = new Date(campaign.startDate);
 
-  switch (activeTab) {
-    case "All":
-      return true
-    case "Live":
-      return startDate < today && today < endDate; // Campaigns that have ended
-    case "Upcoming":
-      return today < startDate; // Campaigns still ongoing or in future
-    case "Meme":
-      return true; // Show all campaigns
-    case "AI ":
-      return false; // Show none
-    default:
-      return true;
-  }
-});
+      switch (activeTab) {
+        case "All":
+          return true;
+        case "Live":
+          return startDate < today && today < endDate;
+        case "Upcoming":
+          return today < startDate;
+        case "Meme":
+          return campaign.category === "MEME";
+        case "AI ":
+          return campaign.category === "AI";
+        default:
+          return true;
+      }
+    });
+
+    // Remove duplicates
     const seenNames = new Set<string>();
     const seenImages = new Set<string>();
 
-    const uniqueCampaigns = sortedCampaigns.filter((token) => {
-      const name = token.campaignTitle.toLocaleLowerCase();
-      const imageUrl = token.image;
+    return filteredCampaigns.filter((campaign) => {
+      const name = campaign.campaignTitle.toLowerCase();
+      const imageUrl = campaign.image;
 
-      if (
-        seenNames.has(name) ||
-        seenImages.has(imageUrl)
-      ) {
-        return false; // Skip duplicates
+      if (seenNames.has(name) || seenImages.has(imageUrl)) {
+        return false;
       }
 
       seenNames.add(name);
       seenImages.add(imageUrl);
       return true;
     });
+  }, [campaigns, activeTab]);
 
-    if (!campaigns) {
-      return (
-        <div className="text-center m-auto text-[#87DDFF] py-10">
-          Campaign not found.
-        </div>
-      );
-    }
-
-  return (
-    <section className="w-full py-10 flex flex-col gap-8">
+    return (
+    <section id="campaigns-section" className="w-full py-10 flex flex-col gap-8">
       {/* Tabs Navigation */}
       <div className="w-full flex justify-center lg:justify-between lg:flex-nowrap flex-wrap">
         <div className="flex gap-2 md:gap-4 justify-start sm:justify-center items-center w-full mb-4 lg:mb-0 border-[#F8F8F8] flex-nowrap overflow-x-auto">
@@ -115,29 +116,41 @@ const sortedCampaigns = campaigns.filter((campaign) => {
         <div className="flex justify-center items-center h-40">
           <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
         </div>
-      ) : uniqueCampaigns.length === 0 ? (
+      ) : processedCampaigns.length === 0 ? (
         <p className="text-center text-[#87DDFF] col-span-full py-20">
           No campaigns available.
         </p>
       ) : (
-        <div className="grid w-full gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
-          {uniqueCampaigns.map((campaign) => (
-            <CampaignCard
-              id={campaign._id}
-              key={campaign._id}
-              title={campaign.campaignTitle}
-              bannerUrl={campaign.campaignBanner}
-              startDate={campaign.startDate}
-              createdDate={campaign.createdAt}
-              creator={campaign.creatorWallet}
-              endDate={campaign.endDate}
-              description={campaign.description}
-              twitter={campaign.twitter}
-              website={campaign.website}
-              telegram={campaign.telegram}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid w-full gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+            {processedCampaigns.map((campaign) => (
+              <CampaignCard
+                id={campaign._id}
+                key={campaign._id}
+                title={campaign.campaignTitle}
+                bannerUrl={campaign.campaignBanner}
+                startDate={campaign.startDate}
+                createdDate={campaign.createdAt}
+                creator={campaign.creatorWallet}
+                endDate={campaign.endDate}
+                description={campaign.description}
+                twitter={campaign.twitter}
+                website={campaign.website}
+                telegram={campaign.telegram}
+              />
+            ))}
+          </div>
+          
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalTokens={totalCampaigns}
+            onPageChange={setCurrentPage}
+            loading={loading}
+            tokensPerPage={20}
+            sectionId="campaigns-section"
+          />
+        </>
       )}
     </section>
   );

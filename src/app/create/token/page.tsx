@@ -10,18 +10,24 @@ import CreateCoinModal from "../components/create-coin-modal";
 import { useTokenForm } from "../context/TokenFormContext";
 import BackButton from "@/components/buttons/backButton";
 import { modal } from "@/context/AppKitProvider";
+import { useFormValidator } from "../hooks/useFormValidator";
+import useAutoSwitchChain from "@/web3/hooks/mr-fud/useAutoSwitchNetwork";
+
 
 
 export default function Page() {
+  useAutoSwitchChain("testnet"); // Automatically switch to BSC testnet
   const { isConnected, address } = useAccount();
   const [showModal, setShowModal] = useState(false);
-const {setPayload} = useTokenForm();
+  const { validateForm } = useFormValidator();
+
+  const { setPayload } = useTokenForm();
   useEffect(() => {
     if (address) {
       setPayload({ creatorWallet: address });
     }
   }, [isConnected, address]);
-  
+
   function HandleNextClick() {
     if (!isConnected) {
       modal.open();
@@ -29,7 +35,9 @@ const {setPayload} = useTokenForm();
     }
     if (address) {
       setPayload({ creatorWallet: address });
-      setShowModal(true);
+      if (validateForm()) {
+        setShowModal(true);
+      }
     }
   }
 
@@ -89,7 +97,10 @@ const {setPayload} = useTokenForm();
         </div>
       </motion.div>
 
-      {showModal && <CreateCoinModal onClose={() => setShowModal(false)} />}
+      <CreateCoinModal
+        isVisible={showModal}
+        onClose={() => setShowModal(false)}
+      />
     </>
   );
 }

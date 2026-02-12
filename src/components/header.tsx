@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import Image from "next/image";
 import LaunchApp from "./buttons/launch-app";
 import Hamburger from "hamburger-react";
@@ -12,6 +11,8 @@ import CustomConnectButton from "./buttons/customConnectButton";
 // import { useAccount } from "wagmi";
 import UserProfileAvatar from "./avaters/user-profile-avatar";
 import TradeNotification from "./tradeNotification";
+import Link from "next/link";
+
 
 function Header() {
   const [isOpen, setOpen] = useState(false);
@@ -23,7 +24,7 @@ function Header() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const navLinks = [
-    { label: "FOMO Feed", path: "/feed" },
+    { label: "FOMO Feed", path: "/home" },
     { label: "Pools", path: "#" },
     { label: "Countdown", path: "/campaigns" },
     { label: "Leaderboard", path: "/leaderboard" },

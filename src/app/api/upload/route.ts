@@ -10,25 +10,24 @@ export async function POST(req: NextRequest) {
 
   const data = new FormData();
   data.append("file", blob, file.name);
+  data.append("upload_preset", process.env.CLOUDINARY_UPLOAD_PRESET!);
 
   try {
-    const pinataRes = await axios.post(
-      "https://api.pinata.cloud/pinning/pinFileToIPFS",
+    const cloudinaryRes = await axios.post(
+      `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`,
       data,
       {
         headers: {
           "Content-Type": "multipart/form-data",
-          pinata_api_key: process.env.PINATA_API_KEY!,
-          pinata_secret_api_key: process.env.PINATA_SECRET_API_KEY!,
         },
       }
     );
 
-    const ipfsUrl = `https://gateway.pinata.cloud/ipfs/${pinataRes.data.IpfsHash}`;
-    return NextResponse.json({ ipfsUrl });
-  }  catch (err) {
-  const errorMessage = err instanceof Error ? err.message : 'Something went wrong';
-  return NextResponse.json({ error: errorMessage }, { status: 500 });
-}
-
+    const imageUrl = cloudinaryRes.data.secure_url;
+    return NextResponse.json({ imageUrl });
+  } catch (err) {
+    const errorMessage =
+      err instanceof Error ? err.message : "Something went wrong";
+    return NextResponse.json({ error: errorMessage }, { status: 500 });
+  }
 }

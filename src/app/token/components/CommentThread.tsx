@@ -14,11 +14,15 @@ export default function CommentThread({
   ca,
   createdDate,
   tokenName,
+  tokenId,
+tokenCurve,
 }: {
   isConnected: boolean;
   ca: string;
   createdDate?: string;
-  tokenName: string;
+    tokenName: string;
+  tokenId?: string;
+tokenCurve?: string;
 }) {
   const [activeTab, setActiveTab] = useState("Comments");
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -94,12 +98,12 @@ export default function CommentThread({
             )}
             {activeTab === "Trades" && (
               <motion.div key="trades" className="my-4">
-                <TradesTable token={tokenName} ca={ca} />
+                <TradesTable tokenId={tokenId } token={tokenName} ca={ca} />
               </motion.div>
             )}
             {activeTab === "Top Holders" && (
               <motion.div key="holders" className="py-4">
-                <TopHoldersCard tokenCa={ca} />
+                <TopHoldersCard tokenCa={ca} tokenCurve={tokenCurve || ""}/>
               </motion.div>
             )}
           </AnimatePresence>

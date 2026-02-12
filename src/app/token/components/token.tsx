@@ -13,7 +13,7 @@ type TokenProps = {
   image: string;
   tokenCreatedDate?: string;
   tokenId?: string;
-  tokenPrice?: number;
+  tokenPrice: number;
   changePerDay?: number;
   referalCode?: string;
   rating?: number;
@@ -37,7 +37,7 @@ export default function Token({ address, tokenName, tokenTicker, image, tokenCre
             <TokenPrice
               tokenAddress={address}
               tokenPrice={tokenPrice}
-              changePerDay={changePerDay || 0}
+              changePerDay={changePerDay}
               rating={rating}
             />
           </div>
@@ -50,10 +50,11 @@ export default function Token({ address, tokenName, tokenTicker, image, tokenCre
         {showModal && (
           <ReferModal
             tokenCreatedDate={tokenCreatedDate || ""}
-            tokenId={tokenId || ""}
+            tokenId={address || ""}
             tokenImage={image}
             tokenName={tokenName}
             tokenTicker={tokenTicker}
+            gainPercent={changePerDay}
             onClose={() => setShowModal(false)}
             referalCode={referalCode || ""}
           />

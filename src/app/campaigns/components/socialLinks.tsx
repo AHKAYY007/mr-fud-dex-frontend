@@ -26,7 +26,13 @@ const SocialLinks: React.FC<SocialLinksProps> = ({
             rel="noopener noreferrer"
             className="hover:opacity-80 flex items-center justify-center relative h-5 w-5"
           >
-            <Image src="/icons/x.png" alt="Twitter" width={20} height={20} />
+            <Image
+              src="/icons/x.png"
+              alt="Twitter"
+              width={20}
+              height={20}
+              priority
+            />
           </a>
           <span className="text-white text-xs">|</span>
         </>
@@ -44,6 +50,7 @@ const SocialLinks: React.FC<SocialLinksProps> = ({
               alt="Telegram"
               width={20}
               height={20}
+              priority
             />
           </a>
           <span className="text-white text-xs">|</span>
@@ -61,6 +68,7 @@ const SocialLinks: React.FC<SocialLinksProps> = ({
             alt="Website"
             width={20}
             height={20}
+            priority
           />
         </a>
       )}

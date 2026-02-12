@@ -1,18 +1,97 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Image from "next/image";
 import { fetchOcicatHolders } from "@/lib/api/holders";
+import { fetchTokenTrades } from "@/lib/api/trades";
 import { CONSTANTS } from "@/web3/config/constants";
 import { locked } from "@/web3/config/Locked";
 import { useHoldersStore } from "@/store/holdersStore";
+import { getWalletBalances } from "@/app/functions/getWalletBalances";
+import { formatNumber } from "@/lib/utils";
+import toast from "react-hot-toast";
 
 const OCICAT_CA = CONSTANTS.OCICAT_TOKEN_ADDRESS.toLowerCase();
 
 type Props = {
   tokenCa: string;
+  tokenCurve: string;
 };
 
-function TopHoldersCard({ tokenCa }: Props) {
+type Holder = {
+  address: string;
+  percent: number;
+  value: string;
+};
+
+type Trade = {
+  txHash: string;
+  wallet: string;
+};
+
+type WalletBalance = {
+  wallet: string;
+  balance: number;
+  percent: number;
+};
+
+type WalletBalanceCardProps = {
+  wallet: string;
+  tokenCurve: string;
+  tokenCa: string;
+  label?: string;
+  index: number;
+  balance: number;
+  percent: number;
+  loading: boolean;
+};
+
+function WalletBalanceCard({
+  wallet,
+  tokenCurve,
+  tokenCa,
+  label,
+  index,
+  balance,
+  percent,
+  loading,
+}: WalletBalanceCardProps) {
+  return (
+    <div className="flex items-center gap-4 text-[#87DDFF] w-full">
+      <div className="w-8 text-[#FFFFFF]">
+        {String(index + 1).padStart(2, "0")}
+      </div>
+      <div className="flex font-mono w-full gap-2 items-center justify-start">
+        <span className="relative h-5 w-5 flex items-center justify-center">
+          <Image
+            alt=""
+            src={"/Blue cat 2 1.png"}
+            layout="fill"
+            objectFit="contain"
+            objectPosition="center"
+          />
+        </span>
+        {label ?? wallet.slice(0, 6) + "..." + wallet.slice(-4)}
+      </div>
+      {loading ? (
+        <div className="flex justify-center items-center h-6 w-[70%]">
+          <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white" />
+        </div>
+      ) : (
+        <div className="relative w-[70%] h-6 py-1 rounded-md overflow-hidden">
+          <div
+            className="absolute top-0 right-0 h-full bg-[#2F6786] rounded-md"
+            style={{ width: `${percent + 0.5}rem` }}
+          />
+          <span className="absolute right-2 text-xs font-semibold">
+            {formatNumber(percent)}%
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TopHoldersCard({ tokenCa, tokenCurve }: Props) {
   const isOcicat = tokenCa.toLowerCase() === OCICAT_CA;
   const [showMap, setShowMap] = useState(false);
 
@@ -23,14 +102,18 @@ function TopHoldersCard({ tokenCa }: Props) {
     setLoading,
   } = useHoldersStore();
 
-  const [localHolders, setLocalHolders] = useState([]);
+  // Non-Ocicat state
+  const [walletBalances, setWalletBalances] = useState<WalletBalance[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
+  const hasFetched = useRef(false);
 
   useEffect(() => {
     const loadHolders = async () => {
+      if (hasFetched.current) return;
+      hasFetched.current = true;
+
       if (isOcicat) {
         if (storeHolders.length > 0) return;
-
         setLoading(true);
         try {
           const raw = await fetchOcicatHolders();
@@ -45,6 +128,9 @@ function TopHoldersCard({ tokenCa }: Props) {
             value: h.quantity ?? "—",
           }));
 
+          // Sort Ocicat holders by percent desc
+          formatted.sort((a, b) => b.percent - a.percent);
+
           setHolders(formatted);
         } catch (err) {
           console.error("Failed to load Ocicat holders:", err);
@@ -52,9 +138,55 @@ function TopHoldersCard({ tokenCa }: Props) {
           setLoading(false);
         }
       } else {
-        setLocalLoading(true);
         try {
-          setLocalHolders([]);
+          setLocalLoading(true);
+
+          const trades: Trade[] = await fetchTokenTrades(tokenCa);
+          const uniqueWallets: string[] = Array.from(
+            new Set(
+              trades
+                .map((t: Trade) => t.wallet)
+                .filter((w): w is string => typeof w === "string")
+            )
+          );
+
+          // Ensure Curve Address is first and not duplicated
+          const otherWallets = uniqueWallets.filter(
+            (w) => w && w.toLowerCase() !== tokenCurve.toLowerCase()
+          );
+          const walletsToCheck: string[] = [tokenCurve, ...otherWallets];
+
+          // Fetch balances for all wallets in one go
+          const results = await getWalletBalances(
+            walletsToCheck,
+            tokenCa as `0x${string}`
+          );
+
+          const totalSupply = 1_000_000_000;
+          const balances: WalletBalance[] = results.map((r, i) => ({
+            wallet: walletsToCheck[i],
+            balance: r.balance,
+            percent: (r.balance / totalSupply) * 100,
+          }));
+
+          // Filter out zero balances except Curve
+          const filtered = balances.filter(
+            (b) =>
+              b.balance > 0 ||
+              b.wallet.toLowerCase() === tokenCurve.toLowerCase()
+          );
+
+          // Sort: Curve first, then by percent (or balance) descending
+          const curveEntry = filtered.find(
+            (b) => b.wallet.toLowerCase() === tokenCurve.toLowerCase()
+          );
+          const others = filtered
+            .filter((b) => b.wallet.toLowerCase() !== tokenCurve.toLowerCase())
+            .sort((a, b) => b.percent - a.percent);
+
+          const sorted = curveEntry ? [curveEntry, ...others] : others;
+
+          setWalletBalances(sorted);
         } catch (err) {
           console.error("Failed to load holders for token:", tokenCa, err);
         } finally {
@@ -64,9 +196,16 @@ function TopHoldersCard({ tokenCa }: Props) {
     };
 
     loadHolders();
-  }, [tokenCa, isOcicat, storeHolders.length, setHolders, setLoading]);
+  }, [
+    tokenCurve,
+    isOcicat,
+    storeHolders.length,
+    tokenCa,
+    setHolders,
+    setLoading,
+  ]);
 
-  const holders = isOcicat ? storeHolders : localHolders;
+  const holders = isOcicat ? storeHolders : [];
   const loading = isOcicat ? storeLoading : localLoading;
 
   return (
@@ -84,51 +223,84 @@ function TopHoldersCard({ tokenCa }: Props) {
       </div>
 
       {showMap ? (
-        <div className="w-full h-[600px] rounded-xl overflow-hidden border border-[#38B9FF] shadow-lg">
+        <div className="relative w-full h-[calc(80vh-8rem)] rounded-xl overflow-hidden border border-[#38B9FF] shadow-lg">
+          <div className="absolute inset-0 flex justify-center items-center z-10 pointer-events-none">
+            <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
+          </div>
           <iframe
-            src="https://app.bubblemaps.io/bsc/token/0xE53D384Cf33294C1882227ae4f90D64cF2a5dB70"
+            src={`https://app.bubblemaps.io/bsc/token/${tokenCa}`}
             width="100%"
             height="100%"
             frameBorder="0"
             allowFullScreen
-            title="Ocicat Bubble Map"
+            title="Bubble Map"
+            className="absolute inset-0 z-20"
           />
         </div>
       ) : loading ? (
         <div className="flex justify-center items-center h-20">
-          <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-gray-400" />
+          <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-white" />
         </div>
-      ) : holders.length === 0 ? (
-        <p className="text-sm text-[#87DDFF]">No holder data available.</p>
+      ) : isOcicat ? (
+        holders.length === 0 ? (
+          <p className="text-sm text-[#87DDFF]">
+            No holder data available yet.
+          </p>
+        ) : (
+          <div className="space-y-3 text-xs font-semibold w-full">
+            {holders.map((holder, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-4 text-[#87DDFF]"
+              >
+                <div className="w-8 text-[#FFFFFF]">
+                  {String(index + 1).padStart(2, "0")}
+                </div>
+                <div className="flex font-mono gap-2 items-center justify-start">
+                  <span className="relative h-5 w-5 flex items-center justify-center">
+                    <Image
+                      alt=""
+                      src={"/Blue cat 2 1.png"}
+                      layout="fill"
+                      objectFit="contain"
+                      objectPosition="center"
+                    />
+                  </span>
+                  {holder.address}
+                </div>
+                <div className="relative w-[70%] h-6 py-1 rounded-md overflow-hidden">
+                  <div
+                    className="absolute top-0 right-0 h-full bg-[#2F6786] rounded-md"
+                    style={{ width: `${holder.percent + 0.5}rem` }}
+                  />
+                  <span className="absolute right-2 text-xs font-semibold">
+                    {formatNumber(holder.percent)}%
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : walletBalances.length === 0 ? (
+        <p className="text-sm text-[#87DDFF]">No holder data available yet.</p>
       ) : (
         <div className="space-y-3 text-xs font-semibold w-full">
-          {holders.map((holder, index) => (
-            <div key={index} className="flex items-center gap-4 text-[#87DDFF]">
-              <div className="w-8 text-[#FFFFFF]">
-                {String(index + 1).padStart(2, "0")}
-              </div>
-              <div className="flex font-mono gap-2 items-center justify-start">
-                <span className="relative h-5 w-5 flex items-center justify-center">
-                  <Image
-                    alt=""
-                    src={"/Blue cat 2 1.png"}
-                    layout="fill"
-                    objectFit="contain"
-                    objectPosition="center"
-                  />
-                </span>
-                {holder.address}
-              </div>
-              <div className="relative w-[70%] h-6 py-1 rounded-md overflow-hidden">
-                <div
-                  className="absolute top-0 right-0 h-full bg-[#2F6786] rounded-md"
-                  style={{ width: `${holder.percent + 0.5}rem` }}
-                />
-                <span className="absolute right-2 text-xs font-semibold">
-                  {holder.percent.toFixed(2)}%
-                </span>
-              </div>
-            </div>
+          {walletBalances.map((wb, index) => (
+            <WalletBalanceCard
+              key={`${wb.wallet}-${index}`}
+              wallet={wb.wallet}
+              tokenCurve={tokenCurve}
+              tokenCa={tokenCa}
+              label={
+                wb.wallet.toLowerCase() === tokenCurve.toLowerCase()
+                  ? "Curve"
+                  : undefined
+              }
+              index={index}
+              balance={wb.balance}
+              percent={wb.percent}
+              loading={false}
+            />
           ))}
         </div>
       )}

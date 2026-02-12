@@ -13,26 +13,26 @@ export type RawCandleData = {
 export async function fetchTokenChart(tokenAddress: string) {
   try {
     const response = await axios.get(
-      `${BACKEND_URL}/api/v1/chart/${tokenAddress}`
+      `${BACKEND_URL}/api/v1/chart/${tokenAddress}?interval=5m`
     );
 
     const rawData = response.data;
+    console.log("raw chart data ", rawData);
 
-    // Format for lightweight-charts
-   const formattedData = rawData.map((item: RawCandleData) => {
-     const date = new Date(item.time);
-     return {
-       time: {
-         year: date.getUTCFullYear(),
-         month: date.getUTCMonth() + 1,
-         day: date.getUTCDate(),
-       },
-       open: item.open,
-       high: item.high,
-       low: item.low,
-       close: item.close,
-     };
-   });
+    const formattedData = rawData.map((item: RawCandleData) => {
+      const date = new Date(item.time);
+      return {
+        time: {
+          year: date.getUTCFullYear(),
+          month: date.getUTCMonth() + 1,
+          day: date.getUTCDate(),
+        },
+        open: item.open,
+        high: item.high,
+        low: item.low,
+        close: item.close,
+      };
+    });
 
     console.log("Formatted chart data:", formattedData);
     return formattedData;
@@ -41,5 +41,6 @@ export async function fetchTokenChart(tokenAddress: string) {
     return [];
   }
 }
+
 
 

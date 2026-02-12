@@ -17,64 +17,65 @@ import { CONSTANTS } from "@/web3/config/constants";
 import { useTradeStore } from "@/store/tradeStore";
 import { useOcicatBalance } from "@/web3/hooks/ocicat/useOcicatBalance";
 import { fromWei } from "@/lib/utils";
+import useAutoSwitchChain from "@/web3/hooks/mr-fud/useAutoSwitchNetwork";
+
+
 
 
 export default function OcicatTokenPage() {
+  useAutoSwitchChain("mainnet"); // Automatically switch to BSC Mainnet
   const { address, isConnected } = useAccount();
-    const hasFetched = useRef(false);
+  const hasFetched = useRef(false);
   const tokenCa = CONSTANTS.OCICAT_TOKEN_ADDRESS;
-const trades = useTradeStore((state) => state.trades);
+  const trades = useTradeStore((state) => state.trades);
   const { balance } = useOcicatBalance();
-  const userOcicatBalance = balance ? Number(fromWei(Number(balance),6)): 0;
+  const userOcicatBalance = balance ? Number(fromWei(Number(balance), 6)) : 0;
 
+  const [tokenData, setTokenData] = useState({
+    price: 0,
+    name: "Ocicat coin",
+    marketCap: 0,
+    volume24h: 0,
+    liquidity: 0,
+    creatorReward: 0,
+    referralReward: 0,
+    contractAddress: "",
+    symbol: "OCC",
+    ticker: "Ocicat",
+    title: "Ocicat coin",
+    image: "/cat_bg.jpg",
+    description:
+      "Ocicat is a unique deflationary token that powers the DREAMERS CLUB through the instrumentality of the DAO governance. Ocicat has created the platform that empowers systems through the DAO, NFT and MrFUD bonding curve token launches",
+    twitter: "https://x.com/ocicattoken",
+    telegram: "https://t.me/ocicatcoin",
+    website: "https://www.ocicat.club",
+    currentPrice: 0,
+    changePerDay: 0,
+    createdAt: "2023-01-20T16:40:40.443Z",
+  });
 
- const [tokenData, setTokenData] = useState({
-   price: 0,
-   name: "Ocicat coin",
-   marketCap: 0,
-   volume24h: 0,
-   liquidity: 0,
-   creatorReward: 0,
-   referralReward: 0,
-   contractAddress: "",
-   symbol: "OCC",
-   ticker: "Ocicat",
-   title: "Ocicat coin",
-   image: "/cat_bg.jpg",
-   description:
-     "Ocicat is a unique deflationary token that powers the DREAMERS CLUB through the instrumentality of the DAO governance. Ocicat has created the platform that empowers systems through the DAO, NFT and MrFUD bonding curve token launches",
-   twitter: "https://x.com/ocicattoken",
-   telegram: "https://t.me/ocicatcoin",
-   website:"https://www.ocicat.club",
-   currentPrice: 0,
-   changePerDay: 0,
-   createdAt: "2023-01-20T16:40:40.443Z",
- });
+  useEffect(() => {
+    if (hasFetched.current) return;
+    hasFetched.current = true;
 
-useEffect(() => {
-  if (hasFetched.current) return;
-  hasFetched.current = true;
+    async function fetchPrice() {
+      await toast.promise(
+        fetchOcicatTokenPrice().then((data) => {
+          setTokenData((prev) => ({
+            ...prev,
+            ...data,
+          }));
+        }),
+        {
+          loading: "",
+          success: " 🐾",
+          error: "Failed to fetch Ocicat price.",
+        }
+      );
+    }
 
-  async function fetchPrice() {
-    await toast.promise(
-      fetchOcicatTokenPrice().then((data) => {
-        setTokenData((prev) => ({
-          ...prev,
-          ...data,
-        }));
-      }),
-      {
-        loading: "Updating",
-        success: "Updated 🐾",
-        error: "Failed to fetch Ocicat price.",
-      }
-    );
-  }
-
-  fetchPrice();
-}, []);
-
-
+    fetchPrice();
+  }, []);
 
   const { data: balanceData } = useBalance({
     address,
@@ -83,8 +84,6 @@ useEffect(() => {
   });
 
   const userBalance = balanceData?.formatted ?? "0";
-
- 
 
   return tokenData ? (
     <motion.div
@@ -124,7 +123,9 @@ useEffect(() => {
           <div className="flex w-full lg:flex-nowrap flex-wrap items-start justify-start gap-4">
             <div className="flex flex-col items-start justify-start gap-4 w-full">
               {/* <TradingViewWidget pairAddress={token.contractAddress} /> */}
-              <DexScreenerEmbed />
+              <DexScreenerEmbed
+                pair={"0x1df65d3a75AeCd000A9c17c97E99993aF01DbcD1" as `0x${string}`}
+              />
 
               <div className="hidden lg:flex lg:flex-col w-full items-start justify-start gap-4">
                 {/* Token Description */}
@@ -142,6 +143,7 @@ useEffect(() => {
                   // comments={comments}
                   isConnected={isConnected}
                   ca={tokenCa || ""}
+                  tokenCurve={tokenCa || ""}
                   createdDate={tokenData?.createdAt || ""}
                   tokenName={tokenData?.name || "token name"}
                 />
@@ -161,15 +163,22 @@ useEffect(() => {
                 tokenTicker={tokenData.ticker}
               />
               <div className="flex flex-col items-start justify-start gap-4 w-full">
-                <GraduatedCard rating={100} notPassedBondingCurve={true} />
+                <GraduatedCard
+                  rating={100}
+                  notPassedBondingCurve={true}
+                  tokenCa={tokenCa as `0x${string}`}
+                />
                 {/* <AntiFudCard antiFudEnabled={true} /> */}
                 <div className="lg:flex w-full items-center justify-center hidden">
-                  <TopHoldersCard tokenCa={tokenCa} />
+                  <TopHoldersCard
+                    tokenCa={tokenCa}
+                    tokenCurve={tokenCa || ""}
+                  />
                 </div>
               </div>
             </div>
             <div className="sm:flex lg:hidden w-full items-center justify-center hidden">
-              <TopHoldersCard tokenCa={tokenCa} />
+              <TopHoldersCard tokenCa={tokenCa} tokenCurve={tokenCa || ""} />
             </div>
           </div>
         </div>
@@ -197,7 +206,11 @@ useEffect(() => {
               tokenImage={tokenData?.image}
               tokenTicker={tokenData.ticker}
             />
-            <GraduatedCard rating={100} notPassedBondingCurve={true} />
+            <GraduatedCard
+              rating={100}
+              tokenCa={tokenCa as `0x${string}`}
+              notPassedBondingCurve={true}
+            />
             {/* <AntiFudCard antiFudEnabled={true} /> */}
           </div>
 
@@ -206,6 +219,7 @@ useEffect(() => {
             // comments={comments}
             isConnected={isConnected}
             ca={tokenCa || ""}
+            tokenCurve={tokenCa || ""}
             createdDate={tokenData?.createdAt || ""}
             tokenName={tokenData.name || "token name"}
           />

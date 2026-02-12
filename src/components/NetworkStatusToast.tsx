@@ -1,14 +1,23 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import useOnlineStatus from "../hooks/useOnlineStatus";
 import { toast } from "react-hot-toast";
 
 export default function NetworkStatusToast() {
   const isOnline = useOnlineStatus();
   const offlineToastId = useRef<string | null>(null);
+  const [hasMounted, setHasMounted] = useState(false);
+  const [wasOffline, setWasOffline] = useState(false);
 
   useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hasMounted) return;
+
     if (!isOnline) {
+      setWasOffline(true);
       offlineToastId.current = toast.error("Offline – No internet connection", {
         id: "offline-toast",
         duration: Infinity,
@@ -20,12 +29,15 @@ export default function NetworkStatusToast() {
         offlineToastId.current = null;
       }
 
-      toast.success("Online", {
-        duration: 3000,
-        position: "bottom-right",
-      });
+      if (wasOffline) {
+        toast.success("Back online", {
+          duration: 3000,
+          position: "bottom-right",
+        });
+        setWasOffline(false);
+      }
     }
-  }, [isOnline]);
+  }, [isOnline, hasMounted, wasOffline]);
 
   return null;
 }

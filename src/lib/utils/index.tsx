@@ -93,30 +93,82 @@ export const copyToClipboard = async (text :string) => {
 export const formatMarketCap = (
   cap: number | string | undefined | null
 ): string => {
-  if (cap === undefined || cap === null || cap === "") {
-    return "$0";
+  // Handle invalid or missing inputs
+  if (
+    cap === undefined ||
+    cap === null ||
+    cap === "" ||
+    (typeof cap === "string" && cap.trim() === "")
+  ) {
+    return "$--";
   }
+
+  let numericCap: number;
 
   if (typeof cap === "string") {
-    const numericCap = Number(cap);
-
-    if (isNaN(numericCap)) {
-      return cap.toString(); // fallback for non-numeric strings
+    numericCap = parseFloat(cap);
+    if (isNaN(numericCap) || numericCap < 0) {
+      return "$--";
     }
-
-    return `$${numericCap.toLocaleString()}`;
+  } else if (typeof cap === "number") {
+    if (isNaN(cap) || cap < 0) return "$--";
+    numericCap = cap;
+  } else {
+    return "$--";
   }
 
-  if (cap >= 1_000_000_000) {
-    return `$${(cap / 1_000_000_000).toFixed(1)}B+`;
-  } else if (cap >= 1_000_000) {
-    return `$${(cap / 1_000_000).toFixed(1)}M+`;
-  } else if (cap >= 1_000) {
-    return `$${(cap / 1_000).toFixed(1)}K+`;
+  // Explicitly handle zero
+  if (numericCap === 0) {
+    return "$--";
   }
 
-  return `$${cap}+`;
+  // Handle fractional caps between 0 and 1
+  if (numericCap > 0 && numericCap < 1) {
+    return `$${numericCap.toFixed(2)}`;
+  }
+
+  // Thresholds
+  const QUINTILLION = 1_000_000_000_000_000_000; // 1e18
+  const QUADRILLION = 1_000_000_000_000_000;     // 1e15
+  const TRILLION = 1_000_000_000_000;            // 1e12
+  const BILLION = 1_000_000_000;                 // 1e9
+  const MILLION = 1_000_000;                     // 1e6
+  const THOUSAND = 1_000;                        // 1e3
+
+  // Helper to format with smart decimals
+  const formatWithSuffix = (value: number, suffix: string): string => {
+    const fixed = value < 10 ? 2 : value < 100 ? 1 : 0;
+    return `$${value.toFixed(fixed)}${suffix}`;
+  };
+
+  // if (numericCap >= QUINTILLION) {
+  //   return formatWithSuffix(numericCap / QUINTILLION, "Q"); // Quintillion
+  // }
+  if (numericCap >= QUADRILLION) {
+    return "$--"; // Quadrillion
+  }
+  if (numericCap >= TRILLION) {
+    return formatWithSuffix(numericCap / TRILLION, "T");
+  }
+  if (numericCap >= BILLION) {
+    return formatWithSuffix(numericCap / BILLION, "B");
+  }
+  if (numericCap >= MILLION) {
+    const millions = numericCap / MILLION;
+    const fixed = millions < 10 ? 2 : 1;
+    return `$${millions.toFixed(fixed)}M`;
+  }
+  if (numericCap >= THOUSAND) {
+    const thousands = numericCap / THOUSAND;
+    const fixed = thousands < 10 ? 1 : 0;
+    return `$${thousands.toFixed(fixed)}K`;
+  }
+
+  // Small caps >= 1 but < 1000: show full number with commas
+  return `$${Math.floor(numericCap).toLocaleString()}`;
 };
+
+
 
 
 
@@ -206,7 +258,9 @@ export function generateFakeAddress() {
   return address;
 }
 
-export function formatChangePercent(change: number | string): React.ReactElement {
+export function formatChangePercent(
+  change: number | string,
+): React.ReactElement {
   let num: number;
 
   if (typeof change === "number") {
@@ -218,12 +272,23 @@ export function formatChangePercent(change: number | string): React.ReactElement
     num = 0;
   }
 
-  const isPositive = num >= 0;
+  if (num > 1_000_000){
+    num = 0
+  }
+
+  // Guard against 0, NaN, Infinity, -Infinity
+  if (num === 0 || !isFinite(num)) {
+    return <span></span>;
+  }
+
+  const isPositive = num > 0;
   const priceColor = isPositive ? "text-green-500" : "text-red-500";
   const sign = isPositive ? "+" : "";
 
   return <span className={priceColor}>{`${sign}${num.toFixed(2)}%`}</span>;
 }
+
+
 
 
 export function formatNumberToLocaleString(num: number | string | undefined | null): string {
@@ -241,12 +306,15 @@ export function formatNumberToLocaleString(num: number | string | undefined | nu
 }
 
 export function formatNumber(num :number, precision = 5) {
+  if(num === undefined || num === null || isNaN(num)) {
+    return "-";
+  }
   if (num === 0) return "0";
 
   const absNum = Math.abs(num);
   let formatted;
 
-  if (absNum < 1e-3) {
+  if (absNum < 1e-1) {
     // For very small numbers, use exponential then convert to fixed
     formatted = num.toExponential(precision - 1);
     const [mantissa, exponent] = formatted.split("e");
@@ -279,4 +347,22 @@ export function getContrastYIQ(color: string): string {
 }
 
 
+export function formatToTwoDecimalsRoundedUp(input: number | string): string {
+  const num = typeof input === "string" ? parseFloat(input) : input;
+
+  if (isNaN(num)) return "0.00";
+
+  // If it's less than 1, treat it as a fractional number
+  if (Math.abs(num) < 1) {
+    const rounded = Math.ceil(num * 1e7) / 1e7; // round up to 7 decimals
+    return rounded.toFixed(6);
+  }
+
+  // For whole numbers or large decimals
+  const rounded = Math.ceil(num * 100) / 100;
+  return rounded.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
 

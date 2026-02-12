@@ -11,25 +11,32 @@ import { useTokenForm } from "../context/TokenFormContext";
 import BackButton from "@/components/buttons/backButton";
 import CampaignsForm from "../components/CampaignsForm";
 import { modal } from "@/context/AppKitProvider";
+import { useFormValidator } from "../hooks/useFormValidator";
 // import PreviewModal from "../components/PreviewModal";
+import useAutoSwitchChain from "@/web3/hooks/mr-fud/useAutoSwitchNetwork";
 
 
 export default function Page() {
+  useAutoSwitchChain("mainnet"); // Automatically switch to BSC mainnet
   const { isConnected, address } = useAccount();
   const [showModal, setShowModal] = useState(false);
-const {setPayload} = useTokenForm();
+
+  const { validateForm } = useFormValidator();
+
+  const { setPayload } = useTokenForm();
   useEffect(() => {
     if (address) {
       setPayload({ creatorWallet: address });
     }
   }, [isConnected, address]);
-  
+
   function handleNextClick() {
     if (isConnected && address) {
       setPayload({ creatorWallet: address });
-      setShowModal(true);
-    }
-    else {
+      if (validateForm()) {
+        setShowModal(true);
+      }
+    } else {
       modal.open();
     }
   }
@@ -69,8 +76,7 @@ const {setPayload} = useTokenForm();
         <div className="flex w-full items-start justify-center md:flex-nowrap flex-wrap gap-4 max-w-4xl">
           <MediaUpload /> <SocialsInput />
         </div>
-                       {/* <PreviewModal/> */}
-        
+        {/* <PreviewModal/> */}
 
         <div className="bg-[#3C3517] text-[#FACC15] w-full rounded-[4px] font-medium text-sm max-w-4xl mt-4 flex items-center justify-start gap-3 p-3">
           <span className="relative h-6 w-10">
@@ -94,7 +100,10 @@ const {setPayload} = useTokenForm();
         </div>
       </motion.div>
 
-      {showModal && <CreateCoinModal onClose={() => setShowModal(false)} />}
+      <CreateCoinModal
+             isVisible={showModal}
+             onClose={() => setShowModal(false)}
+           />
     </>
   );
 }

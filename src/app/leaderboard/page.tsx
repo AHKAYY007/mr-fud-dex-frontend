@@ -8,7 +8,7 @@ function Page() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="flex w-full items-start flex-col justify-start"
+      className="flex w-full items-start flex-col justify-start pb-16"
     >
       <Banner />
       <Leaderboard />

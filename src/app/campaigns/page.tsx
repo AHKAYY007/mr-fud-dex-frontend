@@ -9,10 +9,14 @@ import { useCampaigns } from "@/context/campaignsContext";
 function Page() {
     const [searchTerm, setSearchTerm] = useState("");
   const { campaigns, loading } = useCampaigns();
-     const filteredCampaigns = campaigns.filter((campaign) =>
+     const filteredCampaigns = (campaigns && campaigns?.length > 0) ? campaigns.filter((campaign) =>
        `${campaign.coinName} `.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-  const sortedCampaigns = filteredCampaigns.slice(2)
+  ) : [];
+  // checks if there is an array of campaigns before filtering , else render empty array
+
+
+  // Exclude the first two campaigns for the main section
+  const sortedCampaigns = filteredCampaigns;
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -20,8 +24,8 @@ function Page() {
       transition={{ duration: 0.5 }}
       className="flex w-full items-start flex-col justify-start"
     >
-      <Banner campaigns={campaigns.slice(2)} loading={loading} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
-      <CampaignsSection campaigns={sortedCampaigns} loading={loading} />
+      <Banner campaigns={campaigns} loading={loading} searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
+      <CampaignsSection />
     </motion.div>
   );
 }

@@ -42,6 +42,7 @@ export interface UserProfile {
     referralRewards: number;
     tradingRewards: number;
   achievements: unknown[]; 
+  displayName?: string;
 }
 
 export interface Campaign {
@@ -53,6 +54,7 @@ export interface Campaign {
   campaignBanner: string;
   image: string;
   startDate: string;
+  category: "MEME" | "AI";
   endDate: string;
   twitter: string;
   website: string;
@@ -82,3 +84,11 @@ export interface TokenComment {
   updatedAt: string;
 }
 
+export type FormattedData = {
+  time: string | number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  timestamp?: string;
+};

@@ -26,7 +26,7 @@ export function useImageCompressor() {
       if (ratioConfig) {
         const {
           targetRatio,
-          tolerance = 0.1,
+          tolerance = 0.3,
           label = "this format",
         } = ratioConfig;
         const isValid =
