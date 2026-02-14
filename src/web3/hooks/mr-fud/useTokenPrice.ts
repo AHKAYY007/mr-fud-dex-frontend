@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useReadContract } from "wagmi";
 import { parseEther, formatUnits } from "viem";
-import { useBNBPrice } from "@/hooks/useBNBPrice";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import abi from "@/web3/ABIs/bonding-curve.json";
 
 export const useTokenPriceInUSD = (
@@ -15,7 +15,7 @@ export const useTokenPriceInUSD = (
     args: [parseEther(bnbAmount.toString())],
   });
 
-  const { price: bnbPrice, loading: loadingBNB } = useBNBPrice();
+  const { price: bnbPrice, loading: loadingBNB } = useBNBPriceContext();
 
   const tokenPriceInUSD = useMemo(() => {
     if (!tokensOut || !bnbPrice) return null;

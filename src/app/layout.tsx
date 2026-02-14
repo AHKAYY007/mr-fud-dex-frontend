@@ -14,6 +14,8 @@ import { CampaignProvider } from "@/context/campaignsContext";
 import LaunchpadInfoButton from "@/components/LaunchpadInfoButton";
 import SmartRouteLoader from '@/components/SmartRouteLoader';
 import { RouteLoaderProvider } from "@/components/RouteLoaderContext";
+import { BNBPriceProvider } from "@/web3/hooks/BNBPriceContext";
+import { TokenUpdateProvider } from "@/context/TokenUpdateContext";
 
 export const metadata: Metadata = {
   title: "MrFud.fun",
@@ -77,43 +79,51 @@ export default async function RootLayout({
       >
         <ErrorBoundary>
           <ContextProvider cookies={cookies}>
-            <NetworkStatusToast />
-            <Toaster
-              position="top-right"
-              reverseOrder={false}
-              toastOptions={{
-                style: {
-                  background: "#f0faff",
-                  color: "#004e7c",
-                  border: "1px solid #a0d8ef",
-                },
-                success: {
-                  iconTheme: {
-                    primary: "#00bfff",
-                    secondary: "#e6f7ff",
-                  },
-                },
-                error: {
-                  iconTheme: {
-                    primary: "#ff6b6b", // soft red
-                    secondary: "#fff0f0", // light red background
-                  },
-                },
-              }}
-            />
-            <SmartRouteLoader />
+            <BNBPriceProvider>
+              <TokenUpdateProvider>
+                <NetworkStatusToast />
+                <Toaster
+                  position="top-right"
+                  reverseOrder={false}
+                  toastOptions={{
+                    style: {
+                      background: "#f0faff",
+                      color: "#004e7c",
+                      border: "1px solid #a0d8ef",
+                    },
+                    success: {
+                      iconTheme: {
+                        primary: "#00bfff",
+                        secondary: "#e6f7ff",
+                      },
+                    },
+                    error: {
+                      iconTheme: {
+                        primary: "#ff6b6b", // soft red
+                        secondary: "#fff0f0", // light red background
+                      },
+                    },
+                  }}
+                />
+                <SmartRouteLoader />
 
-            <Header />
-            <OcicatTradesFetcher />
-            <WalletAuthGuard />
-            <UserProvider>
-              <TokensProvider>
-                <CampaignProvider>
-                  <RouteLoaderProvider>{children}</RouteLoaderProvider>
-                </CampaignProvider>
-                <LaunchpadInfoButton />
-              </TokensProvider>
-            </UserProvider>
+                <Header />
+                <OcicatTradesFetcher />
+                <WalletAuthGuard />
+                <UserProvider>
+                  <TokensProvider>
+                    <CampaignProvider>
+                      <RouteLoaderProvider>
+                        <BNBPriceProvider>
+                          {children}
+                        </BNBPriceProvider>
+                      </RouteLoaderProvider>
+                    </CampaignProvider>
+                    <LaunchpadInfoButton />
+                  </TokensProvider>
+                </UserProvider>
+              </TokenUpdateProvider>
+            </BNBPriceProvider>
           </ContextProvider>
         </ErrorBoundary>
       </body>

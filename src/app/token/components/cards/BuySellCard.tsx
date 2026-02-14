@@ -12,8 +12,9 @@ import Image from "next/image";
 import { loadChartData } from "@/app/functions/loadChartData";
 import { useChartStore } from "@/store/chartStore";
 
-import { useBNBPrice } from "@/hooks/useBNBPrice";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import { useUser } from "@/context/userContext";
+import { useTokenUpdate } from "@/context/TokenUpdateContext";
 import { CONSTANTS } from "@/web3/config/constants";
 
 import { useSwapOcicatForBNB } from "@/web3/hooks/pancakeSwap/useSwapOcicatForBNB";
@@ -76,8 +77,8 @@ export default function BuySellCard({
   const ripple = useRipple();
   const setCandles = useChartStore((state) => state.setCandles);
   const { refreshUser } = useUser();
-  const { price: bnbPriceUSD } = useBNBPrice();
-
+  const { price: bnbPriceUSD } = useBNBPriceContext();
+  const { triggerTokenUpdate } = useTokenUpdate();
 
 // query client
   const queryClient = useQueryClient();
@@ -332,6 +333,10 @@ export default function BuySellCard({
          toast.success(`${isBuy ? "Bought" : "Sold"} OCICAT`);
          setAmount("");
          await refreshUser();
+         // Auto-update all token components after trade
+         if (tokenCurve) {
+           await triggerTokenUpdate(tokenCa, tokenCurve, tokenPrice);
+         }
        }
 
        // CUSTOM BONDING CURVE
@@ -400,6 +405,11 @@ export default function BuySellCard({
 
              setAmount("");
              await refreshUser();
+ 
+             // Auto-update all token components after trade
+             if (tokenCurve) {
+               await triggerTokenUpdate(tokenCa, tokenCurve, Number(actualPrice));
+             }
            } catch (error) {
              const msg = error instanceof Error ? error.message : "Buy failed";
              toast.error(msg, { id: toastId });
@@ -549,8 +559,13 @@ export default function BuySellCard({
              toast.success(`Sold ${tokenAmount.toFixed(4)} ${tokenTicker}`, {
                id: toastId,
              });
-             setAmount("");
-             await refreshUser();
+setAmount("");
+await refreshUser();
+ 
+             // Auto-update all token components after trade
+             if (tokenCurve) {
+               await triggerTokenUpdate(tokenCa, tokenCurve, Number(validTokenPrice));
+             }
            } catch (error) {
              const msg = error instanceof Error ? error.message : "Sell failed";
              toast.error(msg, { id: toastId });
