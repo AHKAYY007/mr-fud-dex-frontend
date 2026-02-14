@@ -4,12 +4,12 @@ import TokenCard from "./cards/token";
 import { useTokens } from "@/context/TokensContext";
 import Link from "next/link";
 import { useRipple } from "@/hooks/useRipple";
-import { useBNBPrice } from "@/hooks/useBNBPrice";
 import { Token } from "@/context/TokensContext";
 import SmartLink from "@/components/SmartLink";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 
 export default function Banner() {
-  const { price: bnbPrice } = useBNBPrice();
+  const { price: bnbPrice } = useBNBPriceContext();
   const { tokens, loading } = useTokens();
   const ripple = useRipple();
 

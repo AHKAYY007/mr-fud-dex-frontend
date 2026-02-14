@@ -19,7 +19,7 @@ export default function HardcapSelector({
   return (
     <div className="flex gap-2 mb-4">
       {hardCaps.map((val, index, arr) => {
-        const isDisabled = index >= arr.length - 1;
+        const isDisabled = index > arr.length ;
         const isSelected = selectedHardCap === val;
 
         return (

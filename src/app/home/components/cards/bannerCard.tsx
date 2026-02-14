@@ -10,7 +10,7 @@ import Image from "next/image";
 import RatingBar from "../rating-bar";
 import { useRipple } from "@/hooks/useRipple";
 import SmartImage from "@/components/SmartImage";
-import {useBNBPrice} from "@/hooks/useBNBPrice";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import { useCurveBNBBalance } from "@/web3/hooks/mr-fud/useCurveBNBBalance";
 
 
@@ -44,7 +44,7 @@ curveAddress,
 }: BannerTokenCardProps) {
 
   const ripple = useRipple();
-const {price:bnbPrice} = useBNBPrice();  
+const {price:bnbPrice} = useBNBPriceContext();  
 const pos = position === 1 ? 2 : position === 2 ? 1 : 3;
 
 

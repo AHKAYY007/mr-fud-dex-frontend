@@ -21,6 +21,7 @@ import { useAdvertFee } from "@/web3/hooks/mr-fud/useReadAdvertFee";
 import { usePublicClient } from "wagmi";
 import { checkTxStatus } from "@/web3/hooks/mr-fud/checkTransactionStatus";
 import { getBoughtAmountFromTx } from "@/web3/hooks/mr-fud/useBoughtAmountFromTx";
+import { getInitialBuyAmountFromCreateCurve } from "@/web3/hooks/mr-fud/getInitialBuyAmountFromCreateCurve";
 import { formatUnits } from "viem";
 import { buyToken } from "@/lib/api";
 import { getBNBPrice } from "@/web3/functions/getBNBPrice";
@@ -93,7 +94,7 @@ export default function CreateCoinModal({
     {
       name: "BNB",
       image: "/IMG_5135 1.png",
-     hardCap: [0.1, 5, 10, 20],
+      hardCap: [0.1, 5, 10, 20],
       chain: "BSC",
     },
     {
@@ -129,9 +130,8 @@ export default function CreateCoinModal({
 
           // Only call buyToken API if there was an actual buy (bnbAmount > 0)
           if (Number(bnbAmount) > 0) {
-            // Get actual bought amount from on-chain transaction
-            const boughtAmount = await getBoughtAmountFromTx(
-              finalPayload.curveAddress,
+            // Get actual bought amount from create curve transaction
+            const boughtAmount = await getInitialBuyAmountFromCreateCurve(
               txHash,
               finalPayload.creatorWallet as `0x${string}`,
               publicClient

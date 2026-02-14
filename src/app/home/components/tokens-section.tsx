@@ -5,7 +5,7 @@ import { useState, useMemo } from "react";
 import { useTokens } from "@/context/TokensContext";
 import SearchBar from "@/components/searchBar";
 import Image from "next/image";
-import { useBNBPrice } from "@/hooks/useBNBPrice";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import Pagination from "@/components/Pagination";
 import LoadMore from "@/components/LoadMore";
 
@@ -41,7 +41,7 @@ export default function TokensSection() {
   } = useTokens();
   const [searchTerm, setSearchTerm] = useState("");
   const [localLoading, setLocalLoading] = useState(false);
-  const {price:bnbPrice} = useBNBPrice();
+  const {price:bnbPrice} = useBNBPriceContext();
 
   const handleTabClick = (tabText: string) => {
     setLocalLoading(true);
