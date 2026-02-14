@@ -26,7 +26,7 @@ export default function ReferModal({ onClose, tokenName,tokenCreatedDate, tokenI
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
 
   // const referalCode = "2r4dw99f";
-  const tokenUrl = `https://mr-fud.vercel.app/token/${tokenId}?ref=${referalCode}`;
+  const tokenUrl = `https://mrfud.fun/token/${tokenId}?ref=${referalCode}`;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

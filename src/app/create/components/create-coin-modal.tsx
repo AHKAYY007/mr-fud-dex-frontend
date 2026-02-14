@@ -93,7 +93,7 @@ export default function CreateCoinModal({
     {
       name: "BNB",
       image: "/IMG_5135 1.png",
-      hardCap: [0.1, 10, 20, 30],
+     hardCap: [0.1, 5, 10, 20],
       chain: "BSC",
     },
     {

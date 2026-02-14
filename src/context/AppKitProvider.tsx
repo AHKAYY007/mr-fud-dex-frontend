@@ -21,7 +21,7 @@ const metadata = {
   url: "https://mrfud.fun",
   description:
     "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
-  icons: ["https://mr-fud.vercel.app/public/mrfud logo2.png"],
+  icons: ["https://mrfud.fun/public/mrfud logo2.png"],
 };
 
 // Create the modal
