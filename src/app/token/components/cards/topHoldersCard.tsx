@@ -216,7 +216,7 @@ function TopHoldersCard({ tokenCa, tokenCurve }: Props) {
         </h3>
         <span
           className="text-[#00C3FE] font-medium text-xs bg-[#013253] rounded-[6px] text-[10px] p-1.5 sm:p-2.5 cursor-pointer"
-          onClick={() => isOcicat && setShowMap(!showMap)}
+          onClick={() => setShowMap(!showMap)}
         >
           {showMap ? "Show Holders" : "Generate Bubble Map"}
         </span>

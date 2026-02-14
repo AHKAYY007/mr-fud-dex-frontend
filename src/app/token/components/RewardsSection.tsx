@@ -20,13 +20,12 @@ export default function RewardsSection({
       className="w-full"
     >
       <div className="flex max-sm:flex-wrap md:flex-row gap-0 w-full h-full">
-        {/* <div className="flex w-full">
+        <div className="flex w-full">
           <CreatorRewardsButton
             curveAddress={curveAddress}
             tokenCreator={tokenCreator}
           />
-        </div> */}
-        {/* <div className="w-px-2 bg-gray-700"></div> */}
+        </div> <div className="w-px-2 bg-gray-700"></div>
         <div className="flex w-full">
           <ReferralRewardsButton
             curveAddress={curveAddress}
