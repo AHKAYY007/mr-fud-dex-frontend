@@ -118,6 +118,7 @@ type BuyPayload = {
 
 export const buyToken = async (data: BuyPayload) => {
   try {
+    console.log("🚀 Sending buy payload to backend:", data);
     const response = await axios.post(
       `${BACKEND_URL}/api/v1/transactions/buy`,
       data,
@@ -127,16 +128,20 @@ export const buyToken = async (data: BuyPayload) => {
         },
       }
     );
-//     console.log("buy payload sent: ", data);
-// console.log("BuyToken response:", response.data);
-   return {success: true, data: response.data };
+    console.log("✅ BuyToken response:", response.data);
+    return {success: true, data: response.data };
   } catch (error: unknown) {
     if (axios.isAxiosError(error) && error.response) {
-      console.error("Server error:", error.response.data);
+      console.error("❌ Server error:", error.response.data);
+      console.error("❌ Server status:", error.response.status);
+      console.error("❌ Server headers:", error.response.headers);
+      return { success: false, error: error.response.data };
     } else if (error instanceof Error) {
-      console.error("Network error:", error.message);
+      console.error("❌ Network error:", error.message);
+      return { success: false, error: error.message };
     } else {
-      console.error("An unknown error occurred during buyToken.");
+      console.error("❌ An unknown error occurred during buyToken.");
+      return { success: false, error: "Unknown error occurred" };
     }
   }
 };
