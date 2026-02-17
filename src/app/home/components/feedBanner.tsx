@@ -1,15 +1,15 @@
 "use client";
+
 import BannerTokenCard from "./cards/bannerCard";
 import TokenCard from "./cards/token";
 import { useTokens } from "@/context/TokensContext";
-import Link from "next/link";
 import { useRipple } from "@/hooks/useRipple";
 import { Token } from "@/context/TokensContext";
 import SmartLink from "@/components/SmartLink";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 
 export default function Banner() {
-  const { price: bnbPrice } = useBNBPriceContext();
+  const { price: bnbPrice } = useBNBPriceContext(); // unused for now, but kept
   const { tokens, loading } = useTokens();
   const ripple = useRipple();
 
@@ -22,12 +22,12 @@ export default function Banner() {
     const sortedByMarketCap = [...recentThree].sort((a, b) => {
       const capA = a.currentPrice * a.totalSupply;
       const capB = b.currentPrice * b.totalSupply;
-      return capB - capA;
+      return capB - capA; // descending = biggest first
     });
 
     mobileOrder = sortedByMarketCap;
     desktopOrder = [
-      sortedByMarketCap[1],
+      sortedByMarketCap[1], // middle → biggest
       sortedByMarketCap[0],
       sortedByMarketCap[2],
     ];
@@ -46,7 +46,7 @@ export default function Banner() {
               {/* Mobile CTA */}
               <div className="sm:hidden flex w-full items-center justify-center my-3">
                 <SmartLink
-                  href={"/create/token"}
+                  href="/create/token"
                   className="bg-[#00C3FE] w-[80%] rounded-full text-center py-3.5 text-xs font-semibold text-white relative overflow-hidden"
                   onClick={ripple}
                 >
@@ -68,23 +68,21 @@ export default function Banner() {
                         ticker={token.ticker}
                         name={token.name}
                         ca={token.contractAddress}
-                        marketCap={token.currentPrice * token.totalSupply}
                         price={token.currentPrice}
                         hardcap={token.hardcap}
-curveAddress={token.curveAddress}
+                        curveAddress={token.curveAddress}
                         createdBy={token.creatorWallet}
-                        // rating={token.percentageGraduated}
-                        percentageGraduated={token.percentageGraduated}
                         image={token.image}
                         id={token._id}
                         createdTime={token.createdAt}
+                        totalSupply={token.totalSupply} // important for internal MC calc
                       />
                     </SmartLink>
                   ))}
                 </div>
               </div>
 
-              {/* Desktop Layout */}
+              {/* Desktop Layout – using BannerTokenCard */}
               <div className="z-20 hidden md:flex gap-4 items-center justify-center w-full px-6 lg:gap-8 xl:gap-16 sm:px-10">
                 {desktopOrder.map((token, index) => (
                   <SmartLink
@@ -98,10 +96,12 @@ curveAddress={token.curveAddress}
                       ticker={token.ticker}
                       name={token.name}
                       ca={token.contractAddress}
-                      marketCap={token.currentPrice * token.totalSupply}
+                      marketCap={token.currentPrice * token.totalSupply} // BannerTokenCard still accepts it
                       createdBy={token.creatorWallet}
-hardcap={token.hardcap}
-curveAddress={token.curveAddress}
+                      hardcap={token.hardcap}
+
+price={token.currentPrice}
+                      curveAddress={token.curveAddress}
                       rating={token.percentageGraduated}
                       image={token.image}
                       id={token._id}
