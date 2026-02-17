@@ -352,14 +352,14 @@ const progress =
           />
         </div>
       </div>
-       {isConnected && (
+
     <div className="w-full py-8">
       <RewardsSection
         curveAddress={token.curveAddress as `0x${string}`}
         tokenCreator={token.creatorWallet}
       />
     </div>
-  )}
+
     </motion.div>
   ) : (
     <div className="flex items-center justify-center h-screen bg-[#0D0D0D]"></div>

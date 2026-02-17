@@ -72,6 +72,14 @@ export default async function RootLayout({
   const cookies = headersObj.get("cookie");
 
 
+  if (process.env.NODE_ENV === "production") {
+  console.log = function () {};
+  console.error = console.error; // keep errors visible
+  console.warn = console.warn;   // keep warnings visible
+}
+
+
+
   return (
     <html lang="en">
       <body

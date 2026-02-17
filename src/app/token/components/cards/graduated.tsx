@@ -1,9 +1,10 @@
 "use client";
 import Image from "next/image";
 import RatingBar from "@/app/home/components/rating-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useHasGraduated } from "@/web3/hooks/mr-fud/useHasGraduated";
 import SmartLink from "@/components/SmartLink";
+import { useTokenUpdate } from "@/context/TokenUpdateContext";
 
 interface GraduatedCardProps {
   targetAmount?: number | string;
@@ -23,6 +24,8 @@ export default function GraduatedCard({
   tokenCa,
 }: GraduatedCardProps) {
   const [hydrated, setHydrated] = useState(false);
+  const { updateGraduationStatus } = useTokenUpdate();
+  const forceRefreshRef = useRef(0);
 
   // Only call the hook if we have a curveAddress
   const {
@@ -30,6 +33,27 @@ export default function GraduatedCard({
     isLoading: loadingGraduated,
     error,
   } = useHasGraduated(curveAddress);
+
+  // Manual refresh function that can be called from outside
+  const refreshGraduationStatus = () => {
+    forceRefreshRef.current += 1;
+    if (curveAddress) {
+      updateGraduationStatus(tokenCa, curveAddress);
+    }
+  };
+
+  // Expose refresh function to parent components
+  useEffect(() => {
+    // Store refresh function on window for external access
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, () => void>).refreshGraduationCard = refreshGraduationStatus;
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        delete (window as unknown as Record<string, () => void>).refreshGraduationCard;
+      }
+    };
+  }, [curveAddress, tokenCa]);
 
   // Determine final graduation status
   const isActuallyGraduated =
@@ -78,6 +102,17 @@ export default function GraduatedCard({
               "radial-gradient(circle at top right, rgba(180, 130, 20, 0.4), transparent 70%)",
           }}
         />
+      </div>
+
+      {/* Refresh Button */}
+      <div className="absolute top-2 right-2 z-10">
+        <span
+          className="text-white text-xs bg-[#1a5490] rounded-full w-6 h-6 flex items-center justify-center cursor-pointer hover:bg-[#2a6490] transition"
+          onClick={refreshGraduationStatus}
+          title="Refresh graduation status"
+        >
+          🔄
+        </span>
       </div>
 
       {/* Content */}

@@ -143,11 +143,53 @@ export default function CreateCoinModal({
 
             const actualBnbAmount = Number(bnbAmount);
             const actualTokenAmount = Number(formatUnits(boughtAmount, 18));
-            const actualPrice = price; // Keep the calculated price for now
+            
+            // Calculate actual price based on the transaction
+            const actualPrice = actualTokenAmount > 0 ? actualBnbAmount / actualTokenAmount : 0;
+            
             const bnbPrice = await getBNBPrice();
             const actualValue = actualBnbAmount * bnbPrice;
 
-            await buyToken({
+            // console.log("📊 Buy API payload:", {
+            //   txHash,
+            //   wallet: finalPayload.creatorWallet,
+            //   tokenAddress: finalPayload.contractAddress,
+            //   amountInChainCurrency: actualBnbAmount,
+            //   amountInToken: actualTokenAmount,
+            //   price: actualPrice,
+            //   value: actualValue,
+            //   referredBy: null,
+            //   chain: finalPayload.chain,
+            // });
+
+            // console.log("💰 Price calculation details:", {
+            //   bnbAmount: actualBnbAmount,
+            //   tokenAmount: actualTokenAmount,
+            //   calculatedPrice: actualPrice,
+            //   originalPrice: price,
+            // });
+
+            // Validate payload before sending
+            if (!actualTokenAmount || actualTokenAmount <= 0) {
+              throw new Error(`Invalid token amount: ${actualTokenAmount}`);
+            }
+            if (!actualBnbAmount || actualBnbAmount <= 0) {
+              throw new Error(`Invalid BNB amount: ${actualBnbAmount}`);
+            }
+            if (!actualPrice || actualPrice <= 0) {
+              throw new Error(`Invalid price: ${actualPrice}`);
+            }
+            if (!finalPayload.contractAddress) {
+              throw new Error("Missing contract address");
+            }
+            if (!finalPayload.creatorWallet) {
+              throw new Error("Missing creator wallet");
+            }
+            if (!txHash) {
+              throw new Error("Missing transaction hash");
+            }
+
+            const buyResult = await buyToken({
               txHash,
               wallet: finalPayload.creatorWallet,
               tokenAddress: finalPayload.contractAddress,
@@ -158,6 +200,13 @@ export default function CreateCoinModal({
               referredBy: null,
               chain: finalPayload.chain,
             });
+
+            if (!buyResult.success) {
+              console.error("❌ Buy API failed:", buyResult.error);
+              throw new Error(`Backend sync failed: ${buyResult.error || 'Unknown error'}`);
+            }
+
+            console.log("✅ Buy API success:", buyResult.data);
           }
 
           refetchTokens();
