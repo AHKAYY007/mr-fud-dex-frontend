@@ -1,5 +1,6 @@
 "use client";
-import React from "react";
+
+import React, { useEffect, useState } from "react";
 import {
   formatWalletAddress,
   formatMarketCap,
@@ -11,55 +12,186 @@ import RatingBar from "../rating-bar";
 import { useRipple } from "@/hooks/useRipple";
 import SmartImage from "@/components/SmartImage";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
-import { useCurveBNBBalance } from "@/web3/hooks/mr-fud/useCurveBNBBalance";
 
+import { useHasGraduated } from "@/web3/hooks/mr-fud/useHasGraduated";
+import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
+import { fetchCirculatingSupply } from "@/app/functions/fetchCirculatingSupply";
+import { getTokenPrice } from "@/lib/api/price";
+
+interface DexScreenerPair {
+  chainId: string;
+  dexId: string;
+  pairAddress: string;
+  baseToken: {
+    address: string;
+    name: string;
+    symbol: string;
+  };
+  quoteToken: {
+    address: string;
+    name: string;
+    symbol: string;
+  };
+  priceNative?: string;
+  priceUsd?: string;
+  volume?: Record<string, number>;
+  liquidity?: {
+    usd?: number;
+    base?: number;
+    quote?: number;
+  };
+  fdv?: number;
+  marketCap?: number;
+}
 
 type BannerTokenCardProps = {
   ticker: string;
   name: string;
   ca: string;
-  marketCap: number;
+  marketCap?: number;            // ← kept for compatibility (not used)
   createdBy: string;
-  rating: number;
+  rating?: number;
   image: string;
   id: string;
   createdTime: string;
   position: number;
-hardcap:number;
-curveAddress:string;
+  hardcap: number;
+  curveAddress: string;
+  price: number;                 // initial/backend price
+  totalSupply?: number;          // for graduated tokens
 };
 
 export default function BannerTokenCard({
   ticker,
   name,
   ca,
-  marketCap,
+  marketCap,                     // ← received but ignored
   createdBy,
-  image,
   rating,
+  image,
+  id,
   createdTime,
-hardcap,
-curveAddress,
   position,
+  hardcap,
+  curveAddress,
+  price: initialPrice,
+  totalSupply = 1_000_000_000,
 }: BannerTokenCardProps) {
-
   const ripple = useRipple();
-const {price:bnbPrice} = useBNBPriceContext();  
-const pos = position === 1 ? 2 : position === 2 ? 1 : 3;
+  const bnbContext = useBNBPriceContext();
+  const bnbPriceUSD = bnbContext?.price ?? 0; // adjust if property name is different
 
+  const { hasGraduated, isLoading: loadingGraduated } = useHasGraduated(
+    curveAddress as `0x${string}`
+  );
 
-const curveBalance = useCurveBNBBalance(curveAddress as `0x${string}`); // ca is the curve address
-const progress =
-  hardcap > 0 && curveBalance
-    ? Math.min((parseFloat(curveBalance) / hardcap) * 100, 100)
-    : 0;
+  const [resolvedPrice, setResolvedPrice] = useState(initialPrice);
+  const [circulatingSupply, setCirculatingSupply] = useState<number>(0);
+  const [isFetching, setIsFetching] = useState(false);
+
+  const pos = position === 1 ? 2 : position === 2 ? 1 : 3;
+
+  // ────────────────────────────────────────────────
+  //  Internal price + market cap calculation (same logic as TokenCard)
+  // ────────────────────────────────────────────────
+  useEffect(() => {
+    if (loadingGraduated || hasGraduated === null) return;
+
+    let isMounted = true;
+
+    const enrich = async () => {
+      setIsFetching(true);
+      try {
+        let newPrice = 0;
+
+        if (hasGraduated || initialPrice > 100_000_000) {
+          // 1. Try Moralis
+          const moralis = await getTokenPrice(ca);
+          if (moralis?.usdPrice && moralis.usdPrice > 0) {
+            newPrice = moralis.usdPrice;
+          } else {
+            // 2. DexScreener fallback
+            try {
+              const res = await fetch(
+                `https://api.dexscreener.com/token-pairs/v1/bsc/${ca}`
+              );
+              if (!res.ok) throw new Error("DexScreener request failed");
+
+              const pairs: DexScreenerPair[] = await res.json();
+              if (pairs?.length > 0) {
+                const pair = pairs.find((p) => p.dexId === "pancakeswap") ?? pairs[0];
+                const dsPrice = Number(pair.priceUsd ?? 0);
+                if (dsPrice > 0) newPrice = dsPrice;
+              }
+            } catch (dexErr) {
+              console.warn("DexScreener fallback failed", dexErr);
+            }
+          }
+
+          // Final fallback
+          if (newPrice <= 0) newPrice = initialPrice;
+
+          if (isMounted) {
+            setResolvedPrice(newPrice);
+            setCirculatingSupply(totalSupply);
+          }
+        } else {
+          // Bonding curve
+          const [priceStr, supplyStr] = await Promise.all([
+            fetchTokenPriceInUSD(curveAddress as `0x${string}`, bnbPriceUSD),
+            fetchCirculatingSupply(curveAddress as `0x${string}`),
+          ]);
+
+          const curvePrice = Number(priceStr);
+          const circSupply = Number(supplyStr);
+
+          if (isMounted) {
+            setResolvedPrice(
+              curvePrice > 0 && Number.isFinite(curvePrice) ? curvePrice : initialPrice
+            );
+            setCirculatingSupply(circSupply > 0 ? circSupply : 0);
+          }
+        }
+      } catch (err) {
+        console.error("BannerTokenCard enrichment failed:", err);
+        if (isMounted) {
+          setResolvedPrice(initialPrice);
+          setCirculatingSupply(0);
+        }
+      } finally {
+        if (isMounted) setIsFetching(false);
+      }
+    };
+
+    enrich();
+
+    const interval = setInterval(enrich, 120_000); // refresh ~every 2 min
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [
+    hasGraduated,
+    loadingGraduated,
+    curveAddress,
+    ca,
+    initialPrice,
+    totalSupply,
+    bnbPriceUSD,
+  ]);
+
+  const calculatedMarketCap = resolvedPrice * circulatingSupply;
+  const displayMarketCap = formatMarketCap(calculatedMarketCap);
+
+  // Use passed rating or fallback to 0 (you can later replace with real progress logic)
+  const progress = rating ?? 0;
 
   return (
     <div
       className="bg-[#004A7C] text-white border-[2px] border-[#05E02B] rounded-[15px] py-3 sm:pl-3 pl-3 pr-3 shadow-md flex flex-col justify-between h-fit gap-2 w-full relative"
       onClick={ripple}
     >
-      {/*  Badge */}
+      {/* Badge */}
       <div className="z-30 absolute -top-6 sm:-top-8 md:-top-10 lg:-top-14 aspect-[98/82] h-8 w-10 sm:h-12 sm:w-14 md:h-14 md:w-16 lg:h-20 lg:w-24 flex items-center justify-center self-center">
         <SmartImage
           src={`/badges/${pos}.png`}
@@ -77,13 +209,11 @@ const progress =
       <div className="flex flex-col w-full gap-3 items-center justify-start">
         <div
           className="flex w-full h-56 rounded-[10px] bg-[#1a1a234b] relative overflow-hidden aspect-square bg-center bg-contain"
-          style={{
-            backgroundImage: "url('/mrfud placeholder.webp')",
-          }}
+          style={{ backgroundImage: "url('/mrfud placeholder.webp')" }}
         >
           <SmartImage
-            src={`${image}`}
-            alt=""
+            src={image}
+            alt={name}
             layout="fill"
             objectFit="cover"
             objectPosition="top"
@@ -126,7 +256,9 @@ const progress =
 
           <p className="text-sm w-full flex justify-between items-center">
             <span className="font-normal text-[#00C3FE]">Market Cap:</span>{" "}
-            {formatMarketCap(marketCap)}
+            <span className={isFetching ? "animate-pulse" : ""}>
+              {displayMarketCap}
+            </span>
           </p>
 
           <p className="text-xs w-full flex justify-between items-center">
@@ -136,7 +268,7 @@ const progress =
         </div>
       </div>
 
-      <RatingBar rating={progress || 0} theme={"green"} />
+      <RatingBar rating={progress} theme="green" />
     </div>
   );
 }
