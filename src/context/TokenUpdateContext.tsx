@@ -22,6 +22,13 @@ interface FormattedTrade {
   tokenAddress?: string;
 }
 
+// Extend window interface for graduation card refresh
+declare global {
+  interface Window {
+    refreshGraduationCard?: () => void;
+  }
+}
+
 interface TokenUpdateContextType {
   triggerTokenUpdate: (tokenAddress: string, curveAddress: string, currentPrice: number) => Promise<void>;
   updateTradesTable: (tokenAddress: string) => Promise<void>;
@@ -90,6 +97,11 @@ export const TokenUpdateProvider = ({ children }: { children: ReactNode }) => {
       queryClient.invalidateQueries({ queryKey: ['token', tokenAddress] });
       queryClient.invalidateQueries({ queryKey: ['hasGraduated', curveAddress] });
       
+      // Optional: Trigger immediate graduation card refresh if available
+      if (typeof window !== 'undefined' && window.refreshGraduationCard) {
+        window.refreshGraduationCard();
+      }
+      
       console.log("✅ Graduation status updated");
     } catch (error) {
       console.error("❌ Failed to update graduation status:", error);
@@ -106,7 +118,7 @@ export const TokenUpdateProvider = ({ children }: { children: ReactNode }) => {
       const uniqueWallets: string[] = Array.from(
         new Set(
           trades
-            .map((t: { wallet: string }) => t.wallet)
+            .map((t: TokenTrade) => t.wallet)
             .filter((w: string): w is string => typeof w === "string")
         )
       );

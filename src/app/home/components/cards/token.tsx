@@ -11,16 +11,21 @@ import {
   copyToClipboard,
 } from "@/lib/utils";
 import RatingBar from "../rating-bar";
+
+
 import SmartImage from "@/components/SmartImage";
 import SmartLink from "@/components/SmartLink";
 import { useRipple } from "@/hooks/useRipple";
 
+
 import { useHasGraduated } from "@/web3/hooks/mr-fud/useHasGraduated";
+
+
 import { useRaisedEth } from "@/web3/hooks/mr-fud/useRaisedEth";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 
 import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
-import { fetchCirculatingSupply } from "@/app/functions/fetchCirculatingSupply";
+import { fetchCirculatingSupplyClient } from "@/web3/functions/fetchCirculatingSupplyClient";
 import { getTokenPrice } from "@/lib/api/price";
 
 interface DexScreenerPair {
@@ -82,11 +87,13 @@ export default function TokenCard({
   percentageGraduated,           // ignored
   marketCap,                     // ignored
   rating,                        // ignored
+                        // ignored
 }: TokenCardProps) {
   const ripple = useRipple();
 
   const bnbContext = useBNBPriceContext();
   const bnbPriceUSD = bnbContext?.price ?? 0;
+
 
   const { hasGraduated, isLoading: loadingGraduated } = useHasGraduated(
     curveAddress as `0x${string}`
@@ -96,8 +103,10 @@ export default function TokenCard({
 
   const [resolvedPrice, setResolvedPrice] = useState(initialPrice);
   const [circulatingSupply, setCirculatingSupply] = useState<number>(0);
+
   const [isFetchingCurveData, setIsFetchingCurveData] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (loadingGraduated || hasGraduated === null) return;
@@ -108,12 +117,35 @@ export default function TokenCard({
       try {
         setError(null);
 
-        if (hasGraduated || initialPrice > 100_000_000) {
-          let newPrice = 0;
+        // Always try bonding curve logic first for all tokens
+        setIsFetchingCurveData(true);
+
+        const [priceStr, supplyStr] = await Promise.all([
+          fetchTokenPriceInUSD(curveAddress as `0x${string}`, bnbPriceUSD),
+          fetchCirculatingSupplyClient(curveAddress as `0x${string}`),
+        ]);
+
+        const curvePrice = Number(priceStr);
+        const circSupply = Number(supplyStr);
+
+        let finalPrice = initialPrice;
+        let finalSupply = 0;
+
+        // Use bonding curve data if valid
+        if (curvePrice > 0 && Number.isFinite(curvePrice)) {
+          finalPrice = curvePrice;
+        }
+        if (circSupply > 0) {
+          finalSupply = circSupply;
+        }
+
+        // If bonding curve failed and token is graduated or has high initial price, try external sources
+        if ((hasGraduated || initialPrice > 100_000_000) && (finalPrice === initialPrice || finalSupply === 0)) {
+          let externalPrice = 0;
 
           const moralis = await getTokenPrice(ca);
           if (moralis?.usdPrice && moralis.usdPrice > 0) {
-            newPrice = moralis.usdPrice;
+            externalPrice = moralis.usdPrice;
           } else {
             try {
               const res = await fetch(`https://api.dexscreener.com/token-pairs/v1/bsc/${ca}`);
@@ -124,43 +156,93 @@ export default function TokenCard({
               if (pairs?.length > 0) {
                 const pancake = pairs.find((p) => p.dexId === "pancakeswap") ?? pairs[0];
                 const dsPrice = Number(pancake.priceUsd ?? 0);
-                if (dsPrice > 0) newPrice = dsPrice;
+                if (dsPrice > 0) externalPrice = dsPrice;
               }
             } catch (dexErr) {
               console.warn("DexScreener fallback failed", dexErr);
             }
           }
 
-          if (newPrice <= 0) newPrice = initialPrice;
-
-          if (isCurrent) {
-            setResolvedPrice(newPrice);
-            setCirculatingSupply(totalSupply);
+          // For graduated tokens: use external price if available, otherwise use backend price
+          if (hasGraduated) {
+            finalPrice = externalPrice > 0 ? externalPrice : initialPrice;
+            // For graduated tokens, try to get market cap from DexScreener first
+            if (externalPrice > 0) {
+              // We have external price, try to get market cap from DexScreener
+              try {
+                const res = await fetch(`https://api.dexscreener.com/token-pairs/v1/bsc/${ca}`);
+                if (res.ok) {
+                  const pairs: DexScreenerPair[] = await res.json();
+                  if (pairs?.length > 0) {
+                    const pancake = pairs.find((p) => p.dexId === "pancakeswap") ?? pairs[0];
+                    if (pancake.marketCap && pancake.marketCap > 0) {
+                      // Use DexScreener market cap directly
+                      const calculatedSupply = pancake.marketCap / finalPrice;
+                      finalSupply = calculatedSupply;
+                      console.log("Graduated token - using DexScreener market cap:", pancake.marketCap, "calculated supply:", calculatedSupply);
+                    } else {
+                      finalSupply = totalSupply;
+                      console.log("Graduated token - DexScreener market cap not available, using total supply:", totalSupply);
+                    }
+                  } else {
+                    finalSupply = totalSupply;
+                    console.log("Graduated token - no DexScreener pairs, using total supply:", totalSupply);
+                  }
+                } else {
+                  finalSupply = totalSupply;
+                  console.log("Graduated token - DexScreener fetch failed, using total supply:", totalSupply);
+                }
+              } catch (dexError) {
+                console.error("DexScreener market cap fetch failed:", dexError);
+                finalSupply = totalSupply;
+              }
+            } else {
+              // No external price, use total supply as fallback
+              finalSupply = totalSupply;
+              console.log("Graduated token - no external price, using total supply:", totalSupply);
+            }
+          } else {
+            // Non-graduated tokens: use external price if bonding curve failed
+            if (externalPrice > 0 && finalPrice === initialPrice && Number.isFinite(externalPrice)) {
+              finalPrice = externalPrice;
+            }
+            // Use total supply if circulating supply is 0 for graduated tokens
+            if (finalSupply === 0) {
+              finalSupply = totalSupply;
+            }
           }
-        } else {
-          setIsFetchingCurveData(true);
+        }
 
-          const [priceStr, supplyStr] = await Promise.all([
-            fetchTokenPriceInUSD(curveAddress as `0x${string}`, bnbPriceUSD),
-            fetchCirculatingSupply(curveAddress as `0x${string}`),
-          ]);
-
-          const curvePrice = Number(priceStr);
-          const circSupply = Number(supplyStr);
-
-          if (isCurrent) {
-            setResolvedPrice(
-              curvePrice > 0 && Number.isFinite(curvePrice) ? curvePrice : initialPrice
-            );
-            setCirculatingSupply(circSupply > 0 ? circSupply : 0);
-          }
+        if (isCurrent) {
+          setResolvedPrice(finalPrice);
+          setCirculatingSupply(finalSupply);
         }
       } catch (err) {
         console.error("TokenCard data fetch failed:", err);
         if (isCurrent) {
-          setError("Failed to load live price");
-          setResolvedPrice(initialPrice);
-          setCirculatingSupply(0);
+          // Don't set error for graduated tokens - use fallback calculation
+          if (hasGraduated) {
+            // For graduated tokens, use backend price and try to get supply
+            setResolvedPrice(initialPrice);
+            try {
+              const supplyStr = await fetchCirculatingSupplyClient(curveAddress as `0x${string}`);
+              const supply = Number(supplyStr);
+              if (supply > 0) {
+                setCirculatingSupply(supply);
+                console.log("Graduated token fallback - using bonding curve supply:", supply);
+              } else {
+                setCirculatingSupply(totalSupply);
+                console.log("Graduated token fallback - using total supply:", totalSupply);
+              }
+            } catch (supplyError) {
+              console.error("Supply fallback failed:", supplyError);
+              setCirculatingSupply(totalSupply);
+            }
+          } else {
+            setError("Failed to load live price");
+            setResolvedPrice(initialPrice);
+            setCirculatingSupply(0);
+          }
         }
       } finally {
         if (isCurrent) {
@@ -185,7 +267,12 @@ export default function TokenCard({
     totalSupply,
     bnbPriceUSD,
   ]);
+ 
 
+
+
+  const marketCapValue = resolvedPrice * circulatingSupply;
+  const displayMarketCap = formatMarketCap(marketCapValue);
   const progress = useMemo(() => {
     if (hasGraduated) return 100;
     if (hardcap > 0) {
@@ -194,8 +281,7 @@ export default function TokenCard({
     return 0;
   }, [hasGraduated, raisedEth, hardcap]);
 
-  const marketCapValue = resolvedPrice * circulatingSupply;
-  const displayMarketCap = formatMarketCap(marketCapValue);
+
 
   return (
     <AnimatePresence>
@@ -277,6 +363,7 @@ export default function TokenCard({
                       isFetchingCurveData && !hasGraduated ? "animate-pulse" : ""
                     }
                   >
+                    
                     {error ? "—" : displayMarketCap}
                   </span>
                 </p>

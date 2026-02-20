@@ -15,6 +15,7 @@ import TopHoldersCard from "../components/cards/topHoldersCard";
 import { useTokenBalance } from "@/web3/hooks/mr-fud/useTokenBalance";
 import { useReferralAndCreatorRewards } from "@/web3/hooks/mr-fud/useReferralAndCreatorRewards";
 import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
+import { fetchCirculatingSupplyClient } from "@/web3/functions/fetchCirculatingSupplyClient";
 import { getBNBPrice } from "@/web3/functions/getBNBPrice";
 import LightweightTradingChart from "../components/testTradingViewWidget";
 import useAutoSwitchChain from "@/web3/hooks/mr-fud/useAutoSwitchNetwork";
@@ -86,8 +87,14 @@ export default function TokenDetails({ token }: { token: TokenData }) {
   useAutoSwitchChain("testnet");
 
   const [tokenPrice, setTokenPrice] = useState<number>(token.currentPrice);
+  const [circulatingSupply, setCirculatingSupply] = useState<number>(0);
   const [marketCap, setMarketCap] = useState<number>(token.marketCap);
   const [volume24h, setVolume24h] = useState<number>(token.volume24h);
+  const [graduationData, setGraduationData] = useState<{
+    isGraduated: boolean;
+    percentage: number;
+    price: number;
+  } | null>(null);
   const [liquidity, setLiquidity] = useState<number>(0);
   const {raisedEth} = useRaisedEth(token.curveAddress as `0x${string}`);
 
@@ -112,33 +119,65 @@ export default function TokenDetails({ token }: { token: TokenData }) {
     // Skip if graduation check is still pending
     if (loadingGraduated || hasGraduated === null) return;
 
-    const fetchData = async () => {
-      if (!hasGraduated) {
-        // Not graduated → use bonding curve price
-        try {
-          const bnbPrice = await getBNBPrice();
-          const nextPrice = await fetchTokenPriceInUSD(
-            token.curveAddress as `0x${string}`,
-            bnbPrice
-          );
+    const fetchGraduationData = async () => {
+      try {
+        const bnbPrice = await getBNBPrice();
+        const [priceStr, supplyStr] = await Promise.all([
+          fetchTokenPriceInUSD(token.curveAddress as `0x${string}`, bnbPrice),
+          fetchCirculatingSupplyClient(token.curveAddress as `0x${string}`),
+        ]);
 
-          const numericPrice = Number(nextPrice);
-          if (numericPrice > 0) {
-            setTokenPrice(numericPrice);
-          }
-        } catch (error) {
-          console.error("Curve price fetch failed:", error);
+        const latestPrice = Number(priceStr);
+        const supply = Number(supplyStr);
+        
+        // Update circulating supply
+        if (supply > 0) {
+          setCirculatingSupply(supply);
         }
+        
+        // Calculate graduation percentage using same logic as token card: raisedEth / hardcap * 100
+        const graduationPercentage = hasGraduated 
+          ? 100 
+          : token.hardcap > 0 
+            ? Math.min((raisedEth / token.hardcap) * 100, 100)
+            : 0;
+        
+        // Calculate market cap using same logic as token card: price * circulatingSupply
+        const marketCapValue = latestPrice * (supply > 0 ? supply : circulatingSupply);
+        
+        // Update graduation data state with calculated percentage
+        setGraduationData({
+          isGraduated: hasGraduated || false,
+          percentage: graduationPercentage,
+          price: latestPrice,
+        });
+        
+        // Update market cap and token price if not graduated
+        if (!hasGraduated && latestPrice > 0) {
+          setTokenPrice(latestPrice);
+          setMarketCap(marketCapValue);
+        }
+        
+        console.log("✅ Graduation data updated:", {
+          isGraduated: hasGraduated,
+          percentage: graduationPercentage,
+          raisedEth,
+          hardcap: token.hardcap,
+          price: latestPrice,
+          circulatingSupply: supply > 0 ? supply : circulatingSupply,
+          marketCapValue,
+          calculation: `(price * circulatingSupply) = (${latestPrice} * ${supply > 0 ? supply : circulatingSupply}) = ${marketCapValue}`,
+        });
+      } catch (error) {
+        console.error("❌ Failed to fetch graduation data:", error);
       }
     };
 
-
-    fetchData();
-
-    const interval = setInterval(fetchData, 120000); // every 2 min
+    fetchGraduationData();
+    const interval = setInterval(fetchGraduationData, 10000); // 10 seconds
 
     return () => clearInterval(interval);
-  }, [hasGraduated, loadingGraduated, token.contractAddress, token.curveAddress]);
+  }, [hasGraduated, loadingGraduated, token.contractAddress, token.curveAddress, token.hardcap, raisedEth, circulatingSupply]);
 
   const change = tokenPrice
     ? ((tokenPrice - token.initialPrice) / token.initialPrice) * 100
@@ -282,6 +321,7 @@ const progress =
                   rating={progress || 0}
                   targetAmount={token.hardcap || 10}
                   curveAddress={token.curveAddress as `0x${string}`}
+                  graduationData={graduationData}
                 />
                 <AntiFudCard antiFudEnabled={token.isAntiGeet} />
                 <div className="lg:flex w-full items-center justify-center hidden">
@@ -327,16 +367,6 @@ const progress =
               referralCode={
                 isValidRef ? ref : "0x0000000000000000000000000000000000000000"
               }
-              curveAddress={token.curveAddress}
-              isGraduated={hasGraduated || false}
-            />
-            <GraduatedCard
-              tokenCa={token.contractAddress as `0x${string}`}
-              notPassedBondingCurve={false}
-              rating={progress || 0}
-              targetAmount={token.hardcap || 10}
-              curveAddress={token.curveAddress as `0x${string}`}
-              // isGraduated={isGraduated}
             />
             <AntiFudCard antiFudEnabled={token.isAntiGeet} />
           </div>

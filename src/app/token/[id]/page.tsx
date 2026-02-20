@@ -86,22 +86,22 @@ export default async function Page({ params }: PageProps) {
 
   let resolvedPrice = token.currentPrice;
   let marketCap = token.marketCap;
-  let volume24h = token.volume24h;
+  const volume24h = token.volume24h;
 
   // Check graduation status on the server
-  const graduated = await checkHasGraduated(token.curveAddress);
+  const graduated = token.percentageGraduated >= 100; // Use backend data instead of contract call
 
   try {
-    if (graduated || token.currentPrice > 100_000_000) {
-      // Graduated token → try Moralis first, fallback to DexScreener
-      let resolvedPrice = 0;
+    if (graduated) {
+      // Graduated token → try external sources first, then fallback to bonding curve
+      let externalPrice = 0;
       
       // Try Moralis first
       const moralisData = await getTokenPrice(token.contractAddress);
       console.log("Moralis data fetched:", moralisData);
       
       if (moralisData?.usdPrice && moralisData.usdPrice > 0) {
-        resolvedPrice = moralisData.usdPrice;
+        externalPrice = moralisData.usdPrice;
         console.log("Using Moralis price:", moralisData.usdPrice);
       } else {
         // Fallback to DexScreener if Moralis fails or returns 0
@@ -120,43 +120,120 @@ export default async function Page({ params }: PageProps) {
             const dexPrice = pair.priceUsd ? parseFloat(pair.priceUsd) : 0;
             
             if (dexPrice > 0) {
-              resolvedPrice = dexPrice;
+              externalPrice = dexPrice;
               console.log("Using DexScreener fallback price:", dexPrice);
             }
           }
         } catch (dexError) {
           console.error("DexScreener fallback failed:", dexError);
-          resolvedPrice = token.currentPrice; // Final fallback to backend price
         }
       }
-      
-      marketCap = resolvedPrice > 0 
-        ? resolvedPrice * token.totalSupply 
-        : token.marketCap > 0 ? token.marketCap : token.currentPrice * token.totalSupply;
 
-      // Moralis/DexScreener doesn't give volume/liquidity → set to 0 for now
-      volume24h = 0;
-    } else {
-      // Bonding curve token → use curve price
-      const bnbPrice = await getBNBPrice();
-      const nextPriceStr = await fetchTokenPriceInUSD(
-        token.curveAddress as `0x${string}`,
-        bnbPrice,
-      );
-      const nextPrice = Number(nextPriceStr);
-
-      const circulatingSupply = await fetchCirculatingSupply(
-        token.curveAddress as `0x${string}`,
-      );
-
-      // Guard against 0, Infinity, NaN
-      if (nextPrice > 0 && isFinite(nextPrice)) {
-        resolvedPrice = nextPrice;
-      } else {
+      // If external APIs failed, fallback to backend data
+      if (externalPrice === 0) {
+        console.log("External APIs failed, using backend fallback...");
+        // For graduated tokens, bonding curve is inactive, use backend data directly
         resolvedPrice = token.currentPrice;
+        // Use backend market cap if available, otherwise calculate from price × total supply
+        const calculatedMarketCap = resolvedPrice * token.totalSupply;
+        marketCap = token.marketCap > 0 ? token.marketCap : calculatedMarketCap;
+        console.log("Backend fallback - Price:", resolvedPrice, "Backend MarketCap:", token.marketCap, "Calculated MarketCap:", calculatedMarketCap, "Final Market Cap:", marketCap);
+      } else {
+        // External price succeeded, use it with bonding curve supply
+        resolvedPrice = externalPrice;
+        
+        // Try to get circulating supply from bonding curve for accurate market cap
+        try {
+          const circulatingSupplyStr = await fetchCirculatingSupply(token.curveAddress as `0x${string}`);
+          const circulatingSupply = Number(circulatingSupplyStr);
+          
+          if (circulatingSupply > 0) {
+            marketCap = resolvedPrice * circulatingSupply;
+            console.log("External price with bonding curve supply - Price:", resolvedPrice, "Supply:", circulatingSupply, "Market Cap:", marketCap);
+          } else {
+            marketCap = resolvedPrice * token.totalSupply;
+            console.log("External price with total supply - Price:", resolvedPrice, "Market Cap:", marketCap);
+          }
+        } catch (supplyError) {
+          console.error("Failed to get circulating supply for market cap:", supplyError);
+          marketCap = resolvedPrice * token.totalSupply;
+        }
+      }
+    } else {
+      // Non-graduated token → use bonding curve logic
+      const bnbPrice = await getBNBPrice();
+      const [nextPriceStr, circulatingSupplyStr] = await Promise.all([
+        fetchTokenPriceInUSD(
+          token.curveAddress as `0x${string}`,
+          bnbPrice,
+        ),
+        fetchCirculatingSupply(
+          token.curveAddress as `0x${string}`,
+        ),
+      ]);
+      
+      const curvePrice = Number(nextPriceStr);
+      const circulatingSupply = Number(circulatingSupplyStr);
+
+      let finalPrice = token.currentPrice;
+      let finalSupply = 0;
+
+      // Use bonding curve data if valid
+      if (curvePrice > 0 && isFinite(curvePrice)) {
+        finalPrice = curvePrice;
+      }
+      if (circulatingSupply > 0) {
+        finalSupply = circulatingSupply;
       }
 
-      marketCap = resolvedPrice> 0 && Number(circulatingSupply) > 0 ? resolvedPrice * Number(circulatingSupply) : token.currentPrice * 1_000_000_000;
+      // If bonding curve failed and token has high initial price, try external sources
+      if (token.currentPrice > 100_000_000 && (finalPrice === token.currentPrice || finalSupply === 0)) {
+        let externalPrice = 0;
+        
+        // Try Moralis first
+        const moralisData = await getTokenPrice(token.contractAddress);
+        console.log("Moralis data fetched for high-price token:", moralisData);
+        
+        if (moralisData?.usdPrice && moralisData.usdPrice > 0) {
+          externalPrice = moralisData.usdPrice;
+          console.log("Using Moralis price for high-price token:", moralisData.usdPrice);
+        } else {
+          // Fallback to DexScreener
+          try {
+            const dexResponse = await fetch(
+              `https://api.dexscreener.com/token-pairs/v1/bsc/${token.contractAddress}`
+            );
+            const dexData: DexScreenerPair[] = await dexResponse.json();
+            
+            if (dexData && dexData.length > 0) {
+              const pancakePairs = dexData.filter(
+                (p: DexScreenerPair) => p.dexId === "pancakeswap"
+              );
+              const pair = pancakePairs.length > 0 ? pancakePairs[0] : dexData[0];
+              const dexPrice = pair.priceUsd ? parseFloat(pair.priceUsd) : 0;
+              
+              if (dexPrice > 0) {
+                externalPrice = dexPrice;
+                console.log("Using DexScreener fallback price for high-price token:", dexPrice);
+              }
+            }
+          } catch (dexError) {
+            console.error("DexScreener fallback failed for high-price token:", dexError);
+          }
+        }
+
+        // Use external price if bonding curve failed
+        if (externalPrice > 0 && finalPrice === token.currentPrice) {
+          finalPrice = externalPrice;
+        }
+        // Use total supply if circulating supply is 0
+        if (finalSupply === 0) {
+          finalSupply = token.totalSupply;
+        }
+      }
+
+      resolvedPrice = finalPrice;
+      marketCap = resolvedPrice > 0 && finalSupply > 0 ? resolvedPrice * finalSupply : token.marketCap > 0 ? token.marketCap : token.currentPrice * token.totalSupply;
     }
   } catch (err) {
     console.error("Price enrichment failed:", err);

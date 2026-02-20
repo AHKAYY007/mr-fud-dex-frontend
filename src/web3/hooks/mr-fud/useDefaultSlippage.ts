@@ -10,7 +10,7 @@ export function useDefaultSlippage() {
     if (pathname === "/token") {
       setSelectedSlippage("7%");
     } else if (pathname.startsWith("/token/")) {
-      setSelectedSlippage("1%");
+      setSelectedSlippage("7%");
     }
   }, [pathname]);
 

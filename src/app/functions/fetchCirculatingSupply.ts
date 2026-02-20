@@ -23,11 +23,11 @@ export const fetchCirculatingSupply = async (
     });
 
     // Convert BigInt to human-readable float (assuming 18 decimals)
-    const circulatingSupply = formatUnits(tokensSoldRaw as bigint, 18);
-
+    const circulatingSupply = parseFloat(formatUnits(tokensSoldRaw as bigint, 18));
+    
     console.log("Circulating Supply:", circulatingSupply);
 
-    return circulatingSupply;
+    return circulatingSupply.toString();
   } catch (error) {
     console.error("Failed to fetch circulating supply:", error);
     return "0"; // fallback value
