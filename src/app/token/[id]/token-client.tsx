@@ -12,7 +12,7 @@ import BackButton from "@/components/buttons/backButton";
 import GraduatedCard from "../components/cards/graduated";
 import AntiFudCard from "../components/cards/anti-fud-card";
 import TopHoldersCard from "../components/cards/topHoldersCard";
-import { useTokenBalance } from "@/web3/hooks/mr-fud/useTokenBalance";
+import { useRaisedEth } from "@/web3/hooks/mr-fud/useRaisedEth";
 import { useReferralAndCreatorRewards } from "@/web3/hooks/mr-fud/useReferralAndCreatorRewards";
 import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
 import { fetchCirculatingSupplyClient } from "@/web3/functions/fetchCirculatingSupplyClient";
@@ -23,8 +23,8 @@ import { useCurveBNBBalance } from "@/web3/hooks/mr-fud/useCurveBNBBalance";
 import { useHasGraduated } from "@/web3/hooks/mr-fud/useHasGraduated";
 import { toast } from "react-hot-toast";
 import DexScreenerEmbed from "../components/dex-screener-embed";
-import { useRaisedEth } from "@/web3/hooks/mr-fud/useRaisedEth";
 import RewardsSection from "../components/RewardsSection";
+import { useTokenBalance } from "@/web3/hooks/mr-fud/useTokenBalance";
 
 interface TokenData {
   _id: string;
@@ -122,13 +122,18 @@ export default function TokenDetails({ token }: { token: TokenData }) {
     const fetchGraduationData = async () => {
       try {
         const bnbPrice = await getBNBPrice();
+        let latestPrice = 0;
+        let supply = 0;
+
+        // For all tokens (graduated or not), use bonding curve price for live updates
+        // Server-side already handled DEX price for graduated tokens on initial load
         const [priceStr, supplyStr] = await Promise.all([
           fetchTokenPriceInUSD(token.curveAddress as `0x${string}`, bnbPrice),
           fetchCirculatingSupplyClient(token.curveAddress as `0x${string}`),
         ]);
 
-        const latestPrice = Number(priceStr);
-        const supply = Number(supplyStr);
+        latestPrice = Number(priceStr);
+        supply = Number(supplyStr);
         
         // Update circulating supply
         if (supply > 0) {
@@ -152,13 +157,13 @@ export default function TokenDetails({ token }: { token: TokenData }) {
           price: latestPrice,
         });
         
-        // Update market cap and token price if not graduated
-        if (!hasGraduated && latestPrice > 0) {
+        // Update market cap and token price
+        if (latestPrice > 0) {
           setTokenPrice(latestPrice);
           setMarketCap(marketCapValue);
         }
         
-        console.log("✅ Graduation data updated:", {
+        console.log("✅ Token data updated:", {
           isGraduated: hasGraduated,
           percentage: graduationPercentage,
           raisedEth,
@@ -167,9 +172,10 @@ export default function TokenDetails({ token }: { token: TokenData }) {
           circulatingSupply: supply > 0 ? supply : circulatingSupply,
           marketCapValue,
           calculation: `(price * circulatingSupply) = (${latestPrice} * ${supply > 0 ? supply : circulatingSupply}) = ${marketCapValue}`,
+          priceSource: hasGraduated ? "Server DEX Price (Initial)" : "Bonding Curve (Live)",
         });
       } catch (error) {
-        console.error("❌ Failed to fetch graduation data:", error);
+        console.error("❌ Failed to fetch token data:", error);
       }
     };
 

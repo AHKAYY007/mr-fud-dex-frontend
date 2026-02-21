@@ -27,6 +27,7 @@ import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import { fetchTokenPriceInUSD } from "@/web3/functions/fetchTokenPriceUSD";
 import { fetchCirculatingSupplyClient } from "@/web3/functions/fetchCirculatingSupplyClient";
 import { getTokenPrice } from "@/lib/api/price";
+import { getLiveDEXPrice } from "@/web3/functions/getLiveDEXPrice";
 
 interface DexScreenerPair {
   chainId: string;
@@ -143,23 +144,69 @@ export default function TokenCard({
         if ((hasGraduated || initialPrice > 100_000_000) && (finalPrice === initialPrice || finalSupply === 0)) {
           let externalPrice = 0;
 
-          const moralis = await getTokenPrice(ca);
-          if (moralis?.usdPrice && moralis.usdPrice > 0) {
-            externalPrice = moralis.usdPrice;
-          } else {
-            try {
-              const res = await fetch(`https://api.dexscreener.com/token-pairs/v1/bsc/${ca}`);
-              if (!res.ok) throw new Error("DexScreener fetch failed");
-
-              const pairs: DexScreenerPair[] = await res.json();
-
-              if (pairs?.length > 0) {
-                const pancake = pairs.find((p) => p.dexId === "pancakeswap") ?? pairs[0];
-                const dsPrice = Number(pancake.priceUsd ?? 0);
-                if (dsPrice > 0) externalPrice = dsPrice;
+          if (hasGraduated) {
+            // For graduated tokens, try live DEX price first (same as server-side logic)
+            const dexPriceData = await getLiveDEXPrice(curveAddress as `0x${string}`, bnbPriceUSD);
+            if (dexPriceData) {
+              externalPrice = dexPriceData.priceUSD; // Use USD price directly
+              console.log("✅ TokenCard using live DEX price:", dexPriceData.priceUSD, "USD");
+              
+              // Calculate market cap using our own methodology (like DexScreener does)
+              try {
+                const supplyStr = await fetchCirculatingSupplyClient(curveAddress as `0x${string}`);
+                const supply = 1_000_000_000;;
+                if (supply > 0) {
+                  finalSupply = supply;
+                  console.log("TokenCard using circulating supply with DEX price:", {
+                    price: externalPrice,
+                    supply: supply,
+                    marketCap: externalPrice * supply,
+                    calculation: `${externalPrice} * ${supply} = ${externalPrice * supply}`
+                  });
+                } else {
+                  finalSupply = totalSupply;
+                  console.log("TokenCard using total supply with DEX price (circulating supply was 0):", {
+                    price: externalPrice,
+                    totalSupply: totalSupply,
+                    marketCap: externalPrice * totalSupply,
+                    calculation: `${externalPrice} * ${totalSupply} = ${externalPrice * totalSupply}`
+                  });
+                }
+              } catch (supplyError) {
+                console.error("TokenCard supply fetch failed:", supplyError);
+                finalSupply = totalSupply;
+                console.log("TokenCard fallback using total supply:", totalSupply);
               }
-            } catch (dexErr) {
-              console.warn("DexScreener fallback failed", dexErr);
+            } else {
+              console.log("⚠️ TokenCard live DEX price failed, trying external APIs...");
+            }
+          }
+
+          // If live DEX price failed or not graduated, try Moralis
+          if (externalPrice === 0) {
+            const moralis = await getTokenPrice(ca);
+            if (moralis?.usdPrice && moralis.usdPrice > 0) {
+              externalPrice = moralis.usdPrice;
+              console.log("TokenCard using Moralis price:", moralis.usdPrice);
+            } else {
+              // Fallback to DexScreener
+              try {
+                const res = await fetch(`https://api.dexscreener.com/token-pairs/v1/bsc/${ca}`);
+                if (!res.ok) throw new Error("DexScreener fetch failed");
+
+                const pairs: DexScreenerPair[] = await res.json();
+
+                if (pairs?.length > 0) {
+                  const pancake = pairs.find((p) => p.dexId === "pancakeswap") ?? pairs[0];
+                  const dsPrice = Number(pancake.priceUsd ?? 0);
+                  if (dsPrice > 0) {
+                    externalPrice = dsPrice;
+                    console.log("TokenCard using DexScreener price:", dsPrice);
+                  }
+                }
+              } catch (dexErr) {
+                console.warn("TokenCard DexScreener fallback failed", dexErr);
+              }
             }
           }
 

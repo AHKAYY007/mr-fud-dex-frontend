@@ -105,7 +105,7 @@ export default function GraduatedCard({
               <span className="GasoekOne-Regular font-normal text-xl">
                 Graduated
               </span>
-              <h3 className="text-xs font-normal">
+              <h3 className="text-xs text-[#FF3C38] underline font-normal">
                 This token is now on{" "}
                 <SmartLink href={`https://dexscreener.com/bsc/${tokenCa.toLowerCase()}`}>
                   DEX
