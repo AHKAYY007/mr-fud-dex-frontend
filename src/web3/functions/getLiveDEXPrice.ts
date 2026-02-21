@@ -24,9 +24,8 @@ interface DEXPriceData {
 interface DexScreenerPair {
   dexId: string;
   priceUsd?: string;
+  // Add more fields later if you start using them
 }
-
-interface DexScreenerResponse extends Array<DexScreenerPair> {}
 
 /**
  * Calculate live DEX price for graduated tokens
@@ -131,7 +130,6 @@ export async function getLiveDEXPrice(
     const reserves = reservesResult as [bigint, bigint, number];
     const token0 = token0Result as `0x${string}`;
 
-    // Avoid BigInt literal → use BigInt(0) instead
     const zero = BigInt(0);
 
     if (reserves[0] === zero || reserves[1] === zero) {
@@ -171,7 +169,7 @@ export async function getLiveDEXPrice(
     try {
       const dexResponse = await fetch(`https://api.dexscreener.com/token-pairs/v1/bsc/${tokenAddress}`);
       if (dexResponse.ok) {
-        const dexData: DexScreenerResponse = await dexResponse.json();
+        const dexData = await dexResponse.json() as DexScreenerPair[];
 
         if (dexData.length > 0) {
           const pancakePairs = dexData.filter((p) => p.dexId === "pancakeswap");
@@ -201,14 +199,14 @@ export async function getLiveDEXPrice(
       wbnbReserve: wbnbReserveFormatted,
       priceInBNB,
       dexScreenerPriceUSD: actualPriceInUSD,
-      finalPriceUSD,
+      finalPriceInUSD,   // ← fixed here
     });
 
     return {
       price: finalPriceInUSD / bnbPriceUSD, // in BNB
       priceUSD: finalPriceInUSD,
       marketCap: 0, // usually calculated separately
-      liquidity: wbnbReserveFormatted * 2 * bnbPriceUSD, // rough total liquidity USD
+      liquidity: wbnbReserveFormatted * 2 * bnbPriceUSD,
       reserves: {
         token: tokenReserveFormatted,
         wbnb: wbnbReserveFormatted,
