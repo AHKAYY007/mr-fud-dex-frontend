@@ -13,7 +13,7 @@ const PANCAKE_FACTORY = "0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73" as const;
 interface DEXPriceData {
   price: number;       // Price in BNB
   priceUSD: number;    // Price in USD
-  marketCap: number;   // Market cap from DexScreener (or calculated)
+  marketCap: number;
   liquidity: number;   // Total liquidity in USD
   reserves: {
     token: number;
@@ -24,25 +24,22 @@ interface DEXPriceData {
 interface DexScreenerPair {
   dexId: string;
   priceUsd?: string;
-  // ... other fields we don't use right now
 }
 
-interface DexScreenerResponse {
-  [index: number]: DexScreenerPair;
-}
+interface DexScreenerResponse extends Array<DexScreenerPair> {}
 
 /**
  * Calculate live DEX price for graduated tokens
  * @param curveAddress - The bonding curve contract address
  * @param bnbPriceUSD - Current BNB price in USD
- * @returns Live DEX price data
+ * @returns Live DEX price data or null
  */
 export async function getLiveDEXPrice(
   curveAddress: `0x${string}`,
   bnbPriceUSD: number
 ): Promise<DEXPriceData | null> {
   try {
-    // Step 1: Check if migration has occurred
+    // Step 1: Check migration status
     const [lpMigratedResult, migrationTriggeredResult] = await Promise.all([
       readContract(config, {
         address: curveAddress,
@@ -64,7 +61,7 @@ export async function getLiveDEXPrice(
       return null;
     }
 
-    // Step 2: Get token address from bonding curve
+    // Step 2: Get token address
     const tokenAddressResult = await readContract(config, {
       address: curveAddress,
       abi: bondingCurveAbi,
@@ -78,7 +75,7 @@ export async function getLiveDEXPrice(
 
     const tokenAddress = tokenAddressResult as `0x${string}`;
 
-    // Step 3: Get WBNB address from PancakeRouter
+    // Step 3: Get WBNB address
     const wbnbAddressResult = await readContract(config, {
       address: PANCAKE_ROUTER,
       abi: pancakeRouterAbi,
@@ -92,7 +89,7 @@ export async function getLiveDEXPrice(
 
     const wbnbAddress = wbnbAddressResult as `0x${string}`;
 
-    // Step 4: Get pair address from PancakeFactory
+    // Step 4: Get pair address
     const pairAddressResult = await readContract(config, {
       address: PANCAKE_FACTORY,
       abi: pancakeFactoryAbi,
@@ -112,7 +109,7 @@ export async function getLiveDEXPrice(
       return null;
     }
 
-    // Step 5: Get reserves & token0 from pair contract
+    // Step 5: Get reserves & token0
     const [reservesResult, token0Result] = await Promise.all([
       readContract(config, {
         address: pairAddress,
@@ -134,12 +131,18 @@ export async function getLiveDEXPrice(
     const reserves = reservesResult as [bigint, bigint, number];
     const token0 = token0Result as `0x${string}`;
 
-    if (reserves[0] === 0n || reserves[1] === 0n) {
-      console.log("Invalid reserves data (zero reserves):", reserves);
+    // Avoid BigInt literal → use BigInt(0) instead
+    const zero = BigInt(0);
+
+    if (reserves[0] === zero || reserves[1] === zero) {
+      console.log("Invalid reserves data (zero reserves):", {
+        reserve0: reserves[0].toString(),
+        reserve1: reserves[1].toString(),
+      });
       return null;
     }
 
-    // Step 6: Determine which reserve is for token vs WBNB
+    // Step 6: Assign reserves correctly
     let tokenReserve: bigint;
     let wbnbReserve: bigint;
 
@@ -151,7 +154,7 @@ export async function getLiveDEXPrice(
       wbnbReserve = reserves[0];
     }
 
-    // Step 7: Calculate price (both tokens use 18 decimals)
+    // Step 7: Format & calculate price
     const tokenReserveFormatted = parseFloat(formatUnits(tokenReserve, 18));
     const wbnbReserveFormatted = parseFloat(formatUnits(wbnbReserve, 18));
 
@@ -162,7 +165,7 @@ export async function getLiveDEXPrice(
 
     const priceInBNB = wbnbReserveFormatted / tokenReserveFormatted;
 
-    // Step 8: Try to get more accurate price from DexScreener
+    // Step 8: Try DexScreener for better price
     let actualPriceInUSD = 0;
 
     try {
@@ -170,47 +173,49 @@ export async function getLiveDEXPrice(
       if (dexResponse.ok) {
         const dexData: DexScreenerResponse = await dexResponse.json();
 
-        if (dexData && dexData.length > 0) {
+        if (dexData.length > 0) {
           const pancakePairs = dexData.filter((p) => p.dexId === "pancakeswap");
           const pair = pancakePairs.length > 0 ? pancakePairs[0] : dexData[0];
 
-          actualPriceInUSD = pair.priceUsd ? parseFloat(pair.priceUsd) : 0;
+          if (pair.priceUsd) {
+            actualPriceInUSD = parseFloat(pair.priceUsd);
+          }
 
-          console.log("✅ DexScreener price fetched:", {
-            dexPrice: actualPriceInUSD,
+          console.log("DexScreener price fetched:", {
+            dexPriceUSD: actualPriceInUSD,
             calculatedPriceBNB: priceInBNB,
             calculatedPriceUSD: priceInBNB * bnbPriceUSD,
           });
         }
       }
     } catch (dexError) {
-      console.log("DexScreener fetch failed, using calculated price:", dexError);
+      console.warn("DexScreener fetch failed, falling back to calculated price", dexError);
     }
 
     const finalPriceInUSD = actualPriceInUSD > 0 ? actualPriceInUSD : priceInBNB * bnbPriceUSD;
 
-    console.log("✅ Live DEX price calculated:", {
+    console.log("Live DEX price calculated:", {
       tokenAddress,
       pairAddress,
       tokenReserve: tokenReserveFormatted,
       wbnbReserve: wbnbReserveFormatted,
-      calculatedPriceBNB: priceInBNB,
+      priceInBNB,
       dexScreenerPriceUSD: actualPriceInUSD,
-      finalPriceUSD: finalPriceInUSD,
+      finalPriceUSD,
     });
 
     return {
-      price: finalPriceInUSD / bnbPriceUSD, // price in BNB
+      price: finalPriceInUSD / bnbPriceUSD, // in BNB
       priceUSD: finalPriceInUSD,
-      marketCap: 0, // usually calculated later using total/circulating supply
-      liquidity: wbnbReserveFormatted * 2 * bnbPriceUSD, // approx total liquidity USD
+      marketCap: 0, // usually calculated separately
+      liquidity: wbnbReserveFormatted * 2 * bnbPriceUSD, // rough total liquidity USD
       reserves: {
         token: tokenReserveFormatted,
         wbnb: wbnbReserveFormatted,
       },
     };
   } catch (error) {
-    console.error("❌ Failed to calculate live DEX price:", error);
+    console.error("Failed to calculate live DEX price:", error);
     return null;
   }
 }
