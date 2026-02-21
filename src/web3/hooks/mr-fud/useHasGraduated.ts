@@ -23,7 +23,7 @@ export function useHasGraduated(curveAddress: `0x${string}` | undefined) {
     };
 
     fetchStatus();
-    const interval = setInterval(fetchStatus, 100_000);
+    const interval = setInterval(fetchStatus, 10_000); // 10 seconds
     return () => clearInterval(interval);
   }, [curveAddress]);
 

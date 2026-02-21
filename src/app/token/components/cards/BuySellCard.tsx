@@ -446,7 +446,7 @@ export default function BuySellCard({
              const slippageFactor =
                1 - getSlippagePercent(selectedSlippage) / 100;
              const minBNBStr = (
-               Number(expectedBNBStr) * slippageFactor
+               0
              ).toFixed(18);
 
              // Now convert safely to bigint

@@ -1,10 +1,9 @@
 "use client";
 import Image from "next/image";
 import RatingBar from "@/app/home/components/rating-bar";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useHasGraduated } from "@/web3/hooks/mr-fud/useHasGraduated";
 import SmartLink from "@/components/SmartLink";
-import { useTokenUpdate } from "@/context/TokenUpdateContext";
 
 interface GraduatedCardProps {
   targetAmount?: number | string;
@@ -13,6 +12,11 @@ interface GraduatedCardProps {
   notPassedBondingCurve?: boolean;
   curveAddress?: `0x${string}`;
   tokenCa: `0x${string}`;
+  graduationData?: {
+    isGraduated: boolean;
+    percentage: number;
+    price: number;
+  } | null;
 }
 
 export default function GraduatedCard({
@@ -22,46 +26,31 @@ export default function GraduatedCard({
   targetAmount,
   curveAddress,
   tokenCa,
+  graduationData,
 }: GraduatedCardProps) {
   const [hydrated, setHydrated] = useState(false);
-  const { updateGraduationStatus } = useTokenUpdate();
-  const forceRefreshRef = useRef(0);
 
-  // Only call the hook if we have a curveAddress
+  // Only call hook if we have a curveAddress
   const {
     hasGraduated: onChainGraduated,
     isLoading: loadingGraduated,
     error,
   } = useHasGraduated(curveAddress);
 
-  // Manual refresh function that can be called from outside
-  const refreshGraduationStatus = () => {
-    forceRefreshRef.current += 1;
-    if (curveAddress) {
-      updateGraduationStatus(tokenCa, curveAddress);
-    }
-  };
-
-  // Expose refresh function to parent components
-  useEffect(() => {
-    // Store refresh function on window for external access
-    if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, () => void>).refreshGraduationCard = refreshGraduationStatus;
-    }
-    return () => {
-      if (typeof window !== 'undefined') {
-        delete (window as unknown as Record<string, () => void>).refreshGraduationCard;
-      }
-    };
-  }, [curveAddress, tokenCa]);
-
-  // Determine final graduation status
-  const isActuallyGraduated =
-    // If we successfully checked on-chain → trust it
-    curveAddress && onChainGraduated !== null
+  // Use graduation data from props if provided, otherwise use hook data
+  const isActuallyGraduated = graduationData 
+    ? graduationData.isGraduated
+    : curveAddress && onChainGraduated !== null
       ? onChainGraduated
-      : // Otherwise fall back to prop (or false)
-        propIsGraduated ?? false;
+      : propIsGraduated ?? false;
+
+  const displayPercentage = graduationData 
+    ? graduationData.percentage
+    : rating;
+
+  const displayPrice = graduationData 
+    ? graduationData.price
+    : 0;
 
   // Show loading only if we're actively checking (i.e., we have curveAddress)
   const showChecking = curveAddress && loadingGraduated;
@@ -71,12 +60,12 @@ export default function GraduatedCard({
   }, []);
 
   const numericRating =
-    typeof rating === "string" ? parseFloat(rating) : rating;
+    typeof displayPercentage === "string" ? parseFloat(displayPercentage) : displayPercentage;
   const rawRating = !isNaN(numericRating) ? numericRating : 0;
   const safeRating = Math.min(100, Math.max(0, rawRating));
 
-  // 100% if graduated (on-chain or via prop)
-  const displayRating = isActuallyGraduated ? 100 : safeRating;
+  // 100% if graduated (on-chain or via props)
+  const finalRating = isActuallyGraduated ? 100 : safeRating;
 
   if (!hydrated) return null;
 
@@ -104,22 +93,11 @@ export default function GraduatedCard({
         />
       </div>
 
-      {/* Refresh Button */}
-      <div className="absolute top-2 right-2 z-10">
-        <span
-          className="text-white text-xs bg-[#1a5490] rounded-full w-6 h-6 flex items-center justify-center cursor-pointer hover:bg-[#2a6490] transition"
-          onClick={refreshGraduationStatus}
-          title="Refresh graduation status"
-        >
-          🔄
-        </span>
-      </div>
-
       {/* Content */}
       <div className="z-10 flex items-center justify-between w-full">
         <div className="flex w-1/2 flex-col">
           <span className="text-[#FFFFFF] font-extralight text-3xl geometric">
-            {displayRating > 0 && displayRating.toFixed(0)}%
+            {finalRating > 0 && finalRating.toFixed(0)}%
           </span>
 
           {isActuallyGraduated && !notPassedBondingCurve ? (
@@ -127,15 +105,11 @@ export default function GraduatedCard({
               <span className="GasoekOne-Regular font-normal text-xl">
                 Graduated
               </span>
-              <h3 className="text-xs font-normal">
+              <h3 className="text-xs text-[#FF3C38] underline font-normal">
                 This token is now on{" "}
-                <a
-                  href={dexscreenerUrl}
-                  target="_blank"
-                  className="text-[#FF3C38] underline hover:brightness-125 transition"
-                >
+                <SmartLink href={`https://dexscreener.com/bsc/${tokenCa.toLowerCase()}`}>
                   DEX
-                </a>
+                </SmartLink>
               </h3>
             </>
           ) : notPassedBondingCurve ? (
@@ -180,8 +154,8 @@ export default function GraduatedCard({
 
       {/* Rating Bar */}
       <div className="w-full mt-2 pr-4">
-        {displayRating > 0 ? (
-          <RatingBar rating={displayRating} />
+        {finalRating > 0 ? (
+          <RatingBar rating={finalRating} />
         ) : (
           <div className="h-3.5 animate-pulse w-full bg-[#a0cde8] rounded-full" />
         )}

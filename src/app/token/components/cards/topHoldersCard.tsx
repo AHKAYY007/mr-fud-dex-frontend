@@ -122,17 +122,16 @@ function TopHoldersCard({ tokenCa, tokenCurve }: Props) {
     }
   };
 
-  // Expose refresh function to parent components
+  // Auto-refresh every 10 seconds
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, () => void>).refreshTopHolders = refreshHolders;
+    if (tokenCurve && !isOcicat) {
+      const interval = setInterval(() => {
+        updateTopHolders(tokenCa, tokenCurve);
+      }, 10000); // 10 seconds
+      
+      return () => clearInterval(interval);
     }
-    return () => {
-      if (typeof window !== 'undefined') {
-        delete (window as unknown as Record<string, () => void>).refreshTopHolders;
-      }
-    };
-  }, [tokenCa, tokenCurve]);
+  }, [tokenCa, tokenCurve, isOcicat, updateTopHolders]);
 
   useEffect(() => {
     const loadHolders = async () => {

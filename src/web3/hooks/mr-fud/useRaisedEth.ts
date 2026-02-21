@@ -31,7 +31,7 @@ export function useRaisedEth(curveAddress: `0x${string}`) {
 
         const eth = parseFloat(formatUnits(raisedEthRaw as bigint, 18));
         if (isMounted) setRaisedEth(eth);
-        // console.log("Raised eth", eth)
+        console.log("Raised eth", eth)
       } catch (err) {
         console.error("Failed to fetch raised ETH:", err);
         if (isMounted) setError("Failed to fetch raised ETH");
@@ -42,11 +42,12 @@ export function useRaisedEth(curveAddress: `0x${string}`) {
 
     if (curveAddress) {
       fetchRaisedEth();
+      const interval = setInterval(fetchRaisedEth, 10000); // 10 seconds for live updates
+      return () => {
+        isMounted = false;
+        clearInterval(interval);
+      };
     }
-
-    return () => {
-      isMounted = false;
-    };
   }, [curveAddress]);
 
   return { raisedEth, loading, error };
