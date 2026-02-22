@@ -290,7 +290,7 @@ const progress =
 
                 {/* Comment Thread */}
                 <CommentThread
-                  tokenId={token._id}
+                  tokenId={token?._id}
                   isConnected={isConnected}
                   ca={token?.contractAddress || ""}
                   tokenCurve={token?.curveAddress || ""}
@@ -310,29 +310,29 @@ const progress =
                 tokenChain={"BSC"}
                 tokenCa={token?.contractAddress || ""}
                 tokenImage={token?.image}
-                tokenTicker={token.ticker}
+                tokenTicker={token?.ticker}
                 tokenCurve={token?.curveAddress}
                 referralCode={
                   isValidRef
                     ? ref
                     : "0x0000000000000000000000000000000000000000"
                 }
-                curveAddress={token.curveAddress}
+                curveAddress={token?.curveAddress}
                 isGraduated={hasGraduated || false}
               />
               <div className="flex flex-col items-start justify-start gap-4 w-full">
                 <GraduatedCard
-                  tokenCa={token.contractAddress as `0x${string}`}
+                  tokenCa={token?.contractAddress as `0x${string}`}
                   notPassedBondingCurve={false}
                   rating={progress || 0}
-                  targetAmount={token.hardcap || 10}
-                  curveAddress={token.curveAddress as `0x${string}`}
+                  targetAmount={token?.hardcap || 10}
+                  curveAddress={token?.curveAddress as `0x${string}`}
                   graduationData={graduationData}
                 />
-                <AntiFudCard antiFudEnabled={token.isAntiGeet} />
+                <AntiFudCard antiFudEnabled={token?.isAntiGeet} />
                 <div className="lg:flex w-full items-center justify-center hidden">
                   <TopHoldersCard
-                    tokenCa={token.contractAddress}
+                    tokenCa={token?.contractAddress}
                     tokenCurve={token?.curveAddress || ""}
                   />
                 </div>
@@ -340,7 +340,7 @@ const progress =
             </div>
             <div className="sm:flex lg:hidden w-full items-center justify-center hidden">
               <TopHoldersCard
-                tokenCa={token.contractAddress}
+                tokenCa={token?.contractAddress}
                 tokenCurve={token?.curveAddress || ""}
               />
             </div>
@@ -368,22 +368,32 @@ const progress =
               tokenChain={"BSC"}
               tokenCa={token?.contractAddress || ""}
               tokenImage={token?.image}
-              tokenTicker={token.ticker}
+              tokenTicker={token?.ticker}
               tokenCurve={token?.curveAddress}
+              curveAddress={token?.curveAddress}
               referralCode={
                 isValidRef ? ref : "0x0000000000000000000000000000000000000000"
               }
+              isGraduated={hasGraduated || false}
             />
-            <AntiFudCard antiFudEnabled={token.isAntiGeet} />
+            <GraduatedCard
+                  tokenCa={token?.contractAddress as `0x${string}`}
+                  notPassedBondingCurve={false}
+                  rating={progress || 0}
+                  targetAmount={token?.hardcap || 10}
+                  curveAddress={token?.curveAddress as `0x${string}`}
+                  graduationData={graduationData}
+                />
+            <AntiFudCard antiFudEnabled={token?.isAntiGeet} />
           </div>
 
           {/* Comment Thread */}
           <CommentThread
-            tokenId={token._id}
+            tokenId={token?._id}
             isConnected={isConnected}
             ca={token?.contractAddress || ""}
             createdDate={token?.createdAt || ""}
-            tokenName={token.name || "token name"}
+            tokenName={token?.name || "token name"}
             tokenCurve={token?.curveAddress || ""}
           />
         </div>
@@ -391,8 +401,8 @@ const progress =
 
     <div className="w-full py-8">
       <RewardsSection
-        curveAddress={token.curveAddress as `0x${string}`}
-        tokenCreator={token.creatorWallet}
+        curveAddress={token?.curveAddress as `0x${string}`}
+        tokenCreator={token?.creatorWallet}
       />
     </div>
 

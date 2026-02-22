@@ -95,6 +95,19 @@ export default function BuySellCard({
   const WBNB_ADDRESS = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
   const OCICAT_ADDRESS = CONSTANTS.OCICAT_TOKEN_ADDRESS as `0x${string}`;
 
+  useEffect(() => {
+    if (modalOpen && !address) {
+      setModalOpen(false);
+      setAmount("");
+    }
+  }, [address, modalOpen]);
+
+  const validReferrer = (referralCode as `0x${string}`) && 
+    (referralCode as string).startsWith("0x") && 
+    (referralCode as string).length === 42
+    ? (referralCode as `0x${string}`)
+    : "0x0000000000000000000000000000000000000000" as `0x${string}`;
+
   const isBuy = tab === "buy";
   const balance = isBuy ? BNBbalance : tokenBalance;
 
@@ -244,7 +257,24 @@ export default function BuySellCard({
   // ----- MAIN TRANSACTION -----
   const handleTransaction = async (e: React.MouseEvent<HTMLButtonElement>) => {
     ripple(e);
-   if (isGraduated) {
+    
+    // Comprehensive address validation
+    if (!address || 
+        typeof(address) === "undefined" || 
+        !address.startsWith("0x") || 
+        address.length !== 42 ||
+        !address.match(/^0x[a-fA-F0-9]{40}$/)
+    ) {
+      toast.error("Invalid wallet address. Please reconnect your wallet.");
+      modal.open();
+      return;
+    }
+    
+    // Double-check address is valid before proceeding
+    const validAddress = address as `0x${string}`;
+    console.log("Validated address:", validAddress);
+    
+    if (isGraduated) {
      const url = `https://dexscreener.com/bsc/${tokenCa}`;
 
      // Show toast once
@@ -357,16 +387,12 @@ export default function BuySellCard({
                (bnbAmount * bnbPrice) / Number(actualPrice);
 
              const txHash = await buy({
-               bnbAmount,
-               minTokensOut:
-                 estimatedTokens *
-                 (1 - getSlippagePercent(selectedSlippage) / 100),
-               referrer:
-                 (referralCode as `0x${string}`) ??
-                 ("0x0000000000000000000000000000000000000000" as `0x${string}`),
-             });
+              bnbAmount,
+              minTokensOut: 0,
+              referrer: validReferrer,
+            });
 
-             const success = await checkTxStatus(
+            const success = await checkTxStatus(
                txHash as `0x${string}`,
                publicClient!
              );
@@ -375,14 +401,14 @@ export default function BuySellCard({
              const bought = await getBoughtAmountFromTx(
                curveAddress as `0x${string}`,
                txHash as `0x${string}`,
-               address!,
+               validAddress,
                publicClient!
              );
              const boughtFormatted = Number(fromWei(bought!, 18));
 
              await buyToken({
                txHash: txHash as `0x${string}`,
-               wallet: address!,
+               wallet: validAddress,
                tokenAddress: tokenCa,
                amountInChainCurrency: bnbAmount,
                amountInToken: boughtFormatted,
@@ -504,7 +530,7 @@ export default function BuySellCard({
              const actualBnbWei = await getSoldAmountFromTx(
                curveAddress as `0x${string}`,
                txHash as `0x${string}`,
-               address!,
+               validAddress,
                publicClient!
              );
 
@@ -522,7 +548,7 @@ export default function BuySellCard({
 
              console.log(" Calling sellToken API with data:", {
                txHash: txHash as `0x${string}`,
-               wallet: address!,
+               wallet: validAddress,
                tokenAddress: tokenCa,
                amountInChainCurrency: actualBnb, // Use actual BNB from transaction
                amountInToken: tokenAmount,
@@ -533,7 +559,7 @@ export default function BuySellCard({
 
              const sellResult = await sellToken({
                txHash: txHash as `0x${string}`,
-               wallet: address!,
+               wallet: validAddress,
                tokenAddress: tokenCa,
                amountInChainCurrency: actualBnb, // Use actual BNB from transaction
                amountInToken: tokenAmount,

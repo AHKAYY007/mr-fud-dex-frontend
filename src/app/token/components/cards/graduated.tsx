@@ -67,7 +67,7 @@ export default function GraduatedCard({
   // 100% if graduated (on-chain or via props)
   const finalRating = isActuallyGraduated ? 100 : safeRating;
 
-  if (!hydrated) return null;
+  
 
   const dexscreenerUrl = `https://dexscreener.com/bsc/${tokenCa.toLowerCase()}`;
 
@@ -105,9 +105,9 @@ export default function GraduatedCard({
               <span className="GasoekOne-Regular font-normal text-xl">
                 Graduated
               </span>
-              <h3 className="text-xs text-[#FF3C38] underline font-normal">
+              <h3 className="text-xs  font-normal">
                 This token is now on{" "}
-                <SmartLink href={`https://dexscreener.com/bsc/${tokenCa.toLowerCase()}`}>
+                <SmartLink href={`https://dexscreener.com/bsc/${tokenCa.toLowerCase()}`} className={"text-[#FF3C38] underline"}>
                   DEX
                 </SmartLink>
               </h3>
