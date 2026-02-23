@@ -154,7 +154,7 @@ export default function TokenCard({
               // Calculate market cap using our own methodology (like DexScreener does)
               try {
                 const supplyStr = await fetchCirculatingSupplyClient(curveAddress as `0x${string}`);
-                const supply = 1_000_000_000;;
+                const supply = 1_000_000_000;
                 if (supply > 0) {
                   finalSupply = supply;
                   console.log("TokenCard using circulating supply with DEX price:", {
