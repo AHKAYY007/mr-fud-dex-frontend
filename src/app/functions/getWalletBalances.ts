@@ -30,33 +30,38 @@ export async function getWalletBalances(
   wallets: string[],
   tokenAddress: `0x${string}`
 ): Promise<{ wallet: string; balance: number }[]> {
-  const validWallets = wallets.filter((w) => isAddress(w));
+  const validWallets = wallets.filter((w) => isAddress(w)) as `0x${string}`[];
 
-  // fetch decimals once
-  const decimals = await client.readContract({
-    address: tokenAddress,
-    abi: ERC20_ABI,
-    functionName: "decimals",
-  });
+  if (validWallets.length === 0) return [];
 
-  const balances: { wallet: string; balance: number }[] = [];
+  try {
+    // fetch decimals once
+    const decimals = await client.readContract({
+      address: tokenAddress,
+      abi: ERC20_ABI,
+      functionName: "decimals",
+    });
 
-  for (const wallet of validWallets) {
-    try {
-      const raw = await client.readContract({
-        address: tokenAddress,
-        abi: ERC20_ABI,
-        functionName: "balanceOf",
-        args: [wallet],
-      });
+    const calls = validWallets.map((wallet) => ({
+      address: tokenAddress,
+      abi: ERC20_ABI,
+      functionName: "balanceOf",
+      args: [wallet],
+    }));
 
-      const balance = formatUnits(raw as bigint, Number(decimals || 18));
-      balances.push({ wallet, balance: parseFloat(balance) });
-    } catch (err) {
-      console.warn(`Failed to fetch balance for ${wallet}:`, err);
-      balances.push({ wallet, balance: 0 });
-    }
+    const results = await client.multicall({
+      contracts: calls,
+    });
+
+    return validWallets.map((wallet, index) => {
+      const res = results[index];
+      const rawBalance = res.status === "success" ? (res.result as bigint) : BigInt(0);
+      const balance = formatUnits(rawBalance, Number(decimals || 18));
+      return { wallet, balance: parseFloat(balance) };
+    });
+  } catch (err) {
+    console.error("Failed to fetch wallet balances using multicall:", err);
+    // Fallback if multicall fails (though unlikely on BSC)
+    return validWallets.map((wallet) => ({ wallet, balance: 0 }));
   }
-
-  return balances;
 }
