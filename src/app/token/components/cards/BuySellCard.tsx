@@ -375,13 +375,8 @@ export default function BuySellCard({
            const toastId = toast.loading("Buying...");
            try {
              const bnbAmount = numAmount;
-             const bnbPrice = await getBNBPrice();
-             const tokenPriceUSDVal = await fetchTokenPriceInUSD(
-               tokenCurve! as `0x${string}`,
-               bnbPrice
-             );
-
-             const actualPrice = Number(tokenPriceUSDVal) > 0 ? tokenPriceUSDVal : tokenPrice;
+             const bnbPrice = bnbPriceUSD || 900;
+             const actualPrice = tokenPrice;
 
              const estimatedTokens =
                (bnbAmount * bnbPrice) / Number(actualPrice);
@@ -412,7 +407,7 @@ export default function BuySellCard({
                tokenAddress: tokenCa,
                amountInChainCurrency: bnbAmount,
                amountInToken: boughtFormatted,
-               price: Number(actualPrice),
+               price: actualPrice,
                value: bnbAmount * bnbPrice,
                referredBy:
                  referralCode === "0x0000000000000000000000000000000000000000"
@@ -434,7 +429,7 @@ export default function BuySellCard({
  
              // Auto-update all token components after trade
              if (tokenCurve) {
-               await triggerTokenUpdate(tokenCa, tokenCurve, Number(actualPrice));
+               await triggerTokenUpdate(tokenCa, tokenCurve, actualPrice);
              }
            } catch (error) {
              const msg = error instanceof Error ? error.message : "Buy failed";
@@ -444,22 +439,12 @@ export default function BuySellCard({
            const toastId = toast.loading("Selling...");
            try {
              const tokenAmount = numAmount;
-             const bnbPrice = await getBNBPrice();
-             const tokenPriceUSDVal = await fetchTokenPriceInUSD(
-               tokenCurve! as `0x${string}`,
-               bnbPrice
-             );
+             const bnbPrice = bnbPriceUSD || 900;
+             const actualPrice = tokenPrice;
 
-             // Validate BNB price and token price to prevent 0 calculations
-             const validBnbPrice = (!bnbPrice || bnbPrice <= 0) ? 900 : bnbPrice;
-             const validTokenPrice = (!tokenPriceUSDVal || Number(tokenPriceUSDVal) <= 0) ? 0.01 : Number(tokenPriceUSDVal);
-
-             console.log("🔍 Price validation:", {
-               originalBnbPrice: bnbPrice,
-               validBnbPrice,
-               originalTokenPrice: tokenPriceUSDVal,
-               validTokenPrice
-             });
+             // Use cached prices
+             const validBnbPrice = bnbPrice;
+             const validTokenPrice = actualPrice;
 
              // Calculate expected and min BNB as strings with fixed decimals
              const tokenAmountHuman = parseFloat(amount) || 0;
@@ -580,7 +565,7 @@ export default function BuySellCard({
 
              await queryClient.invalidateQueries();
 
-             loadChartData(tokenCa, Number(tokenPriceUSDVal), setCandles);
+             loadChartData(tokenCa, validTokenPrice, setCandles);
 
              toast.success(`Sold ${tokenAmount.toFixed(4)} ${tokenTicker}`, {
                id: toastId,

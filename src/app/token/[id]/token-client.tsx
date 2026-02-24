@@ -25,6 +25,9 @@ import { toast } from "react-hot-toast";
 import DexScreenerEmbed from "../components/dex-screener-embed";
 import RewardsSection from "../components/RewardsSection";
 import { useTokenBalance } from "@/web3/hooks/mr-fud/useTokenBalance";
+import { useTokenEvents } from "@/web3/hooks/mr-fud/useTokenEvents";
+import { useTokenUpdate } from "@/context/TokenUpdateContext";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 
 interface TokenData {
   _id: string;
@@ -115,75 +118,67 @@ export default function TokenDetails({ token }: { token: TokenData }) {
     }
   }, [loadingGraduated]);
 
+  const { price: bnbPriceUSD } = useBNBPriceContext();
+
+  const fetchGraduationData = React.useCallback(async () => {
+    try {
+      // Use price from context if available, fallback to fetching
+      const bnbPrice = bnbPriceUSD || await getBNBPrice();
+      let latestPrice = 0;
+      let supply = 0;
+
+      // For all tokens (graduated or not), use bonding curve price for live updates
+      const [priceStr, supplyStr] = await Promise.all([
+        fetchTokenPriceInUSD(token.curveAddress as `0x${string}`, bnbPrice),
+        fetchCirculatingSupplyClient(token.curveAddress as `0x${string}`),
+      ]);
+
+      latestPrice = Number(priceStr);
+      supply = Number(supplyStr);
+      
+      // Update circulating supply
+      if (supply > 0) {
+        setCirculatingSupply(supply);
+      }
+      
+      // Calculate graduation percentage
+      const graduationPercentage = hasGraduated 
+        ? 100 
+        : token.hardcap > 0 
+          ? Math.min((raisedEth / token.hardcap) * 100, 100)
+          : 0;
+      
+      // Calculate market cap
+      const marketCapValue = latestPrice * (supply > 0 ? supply : circulatingSupply);
+      
+      // Update graduation data state
+      setGraduationData({
+        isGraduated: hasGraduated || false,
+        percentage: graduationPercentage,
+        price: latestPrice,
+      });
+      
+      // Update market cap and token price
+      if (latestPrice > 0) {
+        setTokenPrice(latestPrice);
+        setMarketCap(marketCapValue);
+      }
+    } catch (error) {
+      console.error("❌ Failed to fetch token data:", error);
+    }
+  }, [bnbPriceUSD, token.curveAddress, hasGraduated, token.hardcap, raisedEth, circulatingSupply]);
+
+  // Listen for real-time events
+  useTokenEvents(token.contractAddress, token.curveAddress, tokenPrice, fetchGraduationData);
   useEffect(() => {
     // Skip if graduation check is still pending
     if (loadingGraduated || hasGraduated === null) return;
 
-    const fetchGraduationData = async () => {
-      try {
-        const bnbPrice = await getBNBPrice();
-        let latestPrice = 0;
-        let supply = 0;
-
-        // For all tokens (graduated or not), use bonding curve price for live updates
-        // Server-side already handled DEX price for graduated tokens on initial load
-        const [priceStr, supplyStr] = await Promise.all([
-          fetchTokenPriceInUSD(token.curveAddress as `0x${string}`, bnbPrice),
-          fetchCirculatingSupplyClient(token.curveAddress as `0x${string}`),
-        ]);
-
-        latestPrice = Number(priceStr);
-        supply = Number(supplyStr);
-        
-        // Update circulating supply
-        if (supply > 0) {
-          setCirculatingSupply(supply);
-        }
-        
-        // Calculate graduation percentage using same logic as token card: raisedEth / hardcap * 100
-        const graduationPercentage = hasGraduated 
-          ? 100 
-          : token.hardcap > 0 
-            ? Math.min((raisedEth / token.hardcap) * 100, 100)
-            : 0;
-        
-        // Calculate market cap using same logic as token card: price * circulatingSupply
-        const marketCapValue = latestPrice * (supply > 0 ? supply : circulatingSupply);
-        
-        // Update graduation data state with calculated percentage
-        setGraduationData({
-          isGraduated: hasGraduated || false,
-          percentage: graduationPercentage,
-          price: latestPrice,
-        });
-        
-        // Update market cap and token price
-        if (latestPrice > 0) {
-          setTokenPrice(latestPrice);
-          setMarketCap(marketCapValue);
-        }
-        
-        console.log("✅ Token data updated:", {
-          isGraduated: hasGraduated,
-          percentage: graduationPercentage,
-          raisedEth,
-          hardcap: token.hardcap,
-          price: latestPrice,
-          circulatingSupply: supply > 0 ? supply : circulatingSupply,
-          marketCapValue,
-          calculation: `(price * circulatingSupply) = (${latestPrice} * ${supply > 0 ? supply : circulatingSupply}) = ${marketCapValue}`,
-          priceSource: hasGraduated ? "Server DEX Price (Initial)" : "Bonding Curve (Live)",
-        });
-      } catch (error) {
-        console.error("❌ Failed to fetch token data:", error);
-      }
-    };
-
     fetchGraduationData();
-    const interval = setInterval(fetchGraduationData, 10000); // 10 seconds
+    const interval = setInterval(fetchGraduationData, 30000); // 30 seconds is enough with events
 
     return () => clearInterval(interval);
-  }, [hasGraduated, loadingGraduated, token.contractAddress, token.curveAddress, token.hardcap, raisedEth, circulatingSupply]);
+  }, [hasGraduated, loadingGraduated, fetchGraduationData]);
 
   const change = tokenPrice
     ? ((tokenPrice - token.initialPrice) / token.initialPrice) * 100
