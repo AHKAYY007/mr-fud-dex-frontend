@@ -16,6 +16,12 @@ export default function Socials({ theme = "dark-blue" }: Props) {
     },
     { title: "Github", url: "/", icon: "/githab.png", whiteIcon: "/githab-blue.png" },
     { title: "X", url: "https://x.com/mrfudfun", icon: "/Logo.png", whiteIcon: "/x-blue.png" },
+    {
+      title: "Docs",
+      url: "https://mrfud.gitbook.io/docs/", 
+      icon: "/gitbook.png",
+      whiteIcon: "/gitbook-blue.png", 
+    },
   ];
 
   const bgColor =
