@@ -42,9 +42,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
           ...data,
           tradingStats: {
             ...data.tradingStats,
-            totalVolume: parseFloat(data.tradingStats.totalVolume.toFixed(2)),
-            buyVolume: parseFloat(data.tradingStats.buyVolume.toFixed(2)),
-            sellVolume: parseFloat(data.tradingStats.sellVolume.toFixed(2)),
+            totalVolume: parseFloat((data.tradingStats?.totalVolume || 0).toFixed(2)),
+            buyVolume: parseFloat((data.tradingStats?.buyVolume || 0).toFixed(2)),
+            sellVolume: parseFloat((data.tradingStats?.sellVolume || 0).toFixed(2)),
           },
           totalRewards: data.totalRewards,
           referralRewards: data.referralRewards,
