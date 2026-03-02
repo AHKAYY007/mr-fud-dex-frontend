@@ -15,7 +15,7 @@ export async function checkHasGraduated(
   const client = createPublicClient({
     chain: bsc,
     transport: http(
-      "https://misty-muddy-card.bsc.quiknode.pro/391201fa16c9c1f77f301098860acbe3858110df"
+      "https://bsc-mainnet.nodereal.io/v1/bb044d1bf71048a1b5c027868de7d74c"
     ),
       });
   try {
