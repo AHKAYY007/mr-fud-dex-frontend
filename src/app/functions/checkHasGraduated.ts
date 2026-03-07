@@ -6,6 +6,8 @@ const LP_MIGRATED_ABI = parseAbiItem(
   "function lpMigrated() external view returns (bool)"
 );
 
+const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL;
+
   // uses default RPC
     // "https://bsc-mainnet.nodereal.io/v1/76fe10d22ab94317bceaa64fa2974ee0"
 
@@ -15,7 +17,7 @@ export async function checkHasGraduated(
   const client = createPublicClient({
     chain: bsc,
     transport: http(
-      "https://bsc-mainnet.nodereal.io/v1/bb044d1bf71048a1b5c027868de7d74c"
+      `${RPC_URL}`
     ),
       });
   try {
