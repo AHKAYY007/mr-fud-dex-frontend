@@ -102,8 +102,8 @@ function Header() {
                   href={path}
                   className={`${
                     pathName === path
-                      ? "font-bold bg-gradient-to-r from-[#F7E436] to-[#05E02B] bg-clip-text text-transparent"
-                      : "text-[#E3E3E3] hover:font-bold hover:bg-gradient-to-r hover:from-[#F7E436] hover:to-[#05E02B] hover:bg-clip-text hover:text-transparent"
+                      ? "bg-gradient-to-r from-[#F7E436] to-[#05E02B] bg-clip-text text-transparent"
+                      : "text-[#E3E3E3]  hover:bg-gradient-to-r hover:from-[#F7E436] hover:to-[#05E02B] hover:bg-clip-text hover:text-transparent"
                   }`}
                 >
                   {label}
