@@ -209,10 +209,10 @@ export default function CreateCoinModal({
             console.log("✅ Buy API success:", buyResult.data);
           }
 
-          refetchTokens();
           resetPayload();
-          onClose();
+          refetchTokens();
           router.push(`/token/${finalPayload.contractAddress}`);
+          onClose();
         })(),
         {
           loading: "Creating token...",
