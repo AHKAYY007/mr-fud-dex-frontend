@@ -18,10 +18,10 @@ if (!projectId) {
 const metadata = {
   title: "MrFud.fun",
   name: "MrFud.fun",
-  url: "https://mrfud.fun",
+  url: "https://mrfud.meme",
   description:
     "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
-  icons: ["https://mrfud.fun/public/mrfud logo2.png"],
+  icons: ["https://mrfud.meme/public/mrfud logo2.png"],
 };
 
 // Create the modal

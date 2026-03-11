@@ -47,11 +47,11 @@ export const metadata: Metadata = {
     title: "Mrfud",
     description:
       "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
-    url: "https://mrfud.fun",
+    url: "https://mrfud.meme",
     siteName: "Mrfud-dotfun",
     images: [
       {
-        url: "https://mrfud.fun/mrfud logo2.png",
+        url: "https://mrfud.meme/mrfud logo2.png",
         width: 800,
         height: 600,
         alt: "mrfud",
