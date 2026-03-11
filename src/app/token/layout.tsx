@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     siteName: "Ocicat coin",
     images: [
       {
-        url: "https://mrfud.fun/cat_bg.jpg",
+        url: "https://mrfud.meme/cat_bg.jpg",
         width: 800,
         height: 600,
         alt: "Ocicat image Alt",
