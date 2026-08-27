@@ -23,7 +23,10 @@ const ProjectProfileCard: React.FC<ProjectProfileCardProps> = ({
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
-  const bannerSrc = `${imageUrl}${cacheBuster}`;
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const bannerSrc = imageUrl
+    ? `${imageUrl}${cacheBuster ? (imageUrl.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
 
   return (
     <div className="w-48 h-48 aspect-square rounded-[12px] bg-linear-to-r from-[#F7E436] to-[#05E02B] flex items-center justify-center p-[6px]">

@@ -49,6 +49,33 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
+  /* MrFUD Theme Colors */
+  --color-primary-blue: #00C3FE;
+  --color-brand-blue: #0077D3;
+  --color-nav-blue: #00416D;
+  --color-card-blue: #154A7E;
+  --color-box-blue: #004A7C;
+  --color-input-blue: #031C32;
+  --color-tab-active-blue: #1370C2;
+  --color-pill-blue: #174975;
+  --color-ticker-blue: #1D5C96;
+  --color-stroke-blue: #2582C9;
+  --color-light-stroke: #38B9FF;
+  --color-disabled-blue: #87DDFF;
+  --color-light-blue: #A2DAEC;
+  --color-sec-text: #C3C5D9;
+  --color-buy-green: #67C94D;
+  --color-sell-red: #FA3C39;
+  --color-bnb-yellow: #F3BA2F;
+  --color-usdc-blue: #2775CA;
+  --color-wallet-card: #0D3256;
+  --color-wallet-text: #717A8C;
+  --color-swap-btn-dark: #013253;
+  --color-swap-btn-text: #2F6786;
+  --color-search-blue: #297DAB;
+  --color-limit-text-muted: #2E6C85;
+  --color-limit-pill-text: #489ECC;
+
   --animate-ripple: ripple 600ms ease-out;
   --animate-blink: blinkBackground 3s infinite;
 

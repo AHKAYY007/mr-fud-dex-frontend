@@ -2,18 +2,27 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-
-  async redirects() {
-    return [
+  typescript: {
+    ignoreBuildErrors: false,
+    tsconfigPath: "tsconfig.json",
+  },
+  redirects() {
+    return Promise.resolve([
       {
         source: "/",
         destination: "/home",
         permanent: true,
-        
       },
-    ];
+    ]);
   },
-
+  serverExternalPackages: [
+    "@reown/appkit",
+    "@reown/appkit-adapter-wagmi",
+    "@reown/appkit-wallet-button",
+    "@coinbase/cdp-sdk",
+    "@base-org/account",
+    "pino-pretty",
+  ],
   images: {
     remotePatterns: [
       {

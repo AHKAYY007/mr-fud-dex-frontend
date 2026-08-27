@@ -8,7 +8,7 @@ import { useState } from "react";
 import { formatWalletAddress } from "@/lib/utils";
 
 // Helper to determine background color based on index
-const getGradientColor = (index: number): string => {
+const getGradientColor = (index: number) => {
   switch (index) {
     case 0:
       return "#19367C";
@@ -26,7 +26,7 @@ const CreatorsCard = ({
   imageUrl,
   username,
   earnedPercent,
-  joinedAt,
+  joinedAt: _joinedAt,
   walletAddress,
   referralCount,
 }: {
@@ -54,8 +54,10 @@ const CreatorsCard = ({
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
-
-  // const formattedCap = formatMarketCap(Number(randomMarketCap));
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const imageSrc = imageUrl
+    ? `${imageUrl}${cacheBuster ? (imageUrl.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
 
   return (
     <div className="relative py-6 rounded-[14px] bg-[#0A0A0A] shadow-lg min-w-fit text-white w-full max-w-sm md:max-w-lg mx-auto z-10 overflow-hidden">
@@ -105,7 +107,7 @@ const CreatorsCard = ({
         <div className="flex aspect-square w-[70%] rounded-[10px] bg-[#1a1a23] relative overflow-hidden">
           <Image
             alt=""
-            src={`${imageUrl}${cacheBuster}`}
+            src={imageSrc}
             layout="fill"
             objectPosition="center"
             objectFit="cover"

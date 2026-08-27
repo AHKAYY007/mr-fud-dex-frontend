@@ -17,7 +17,7 @@ type FeaturedCardProps = {
 };
 
 export default function FeaturedCard({
-  title,
+  title: _title,
   price,
   ticker,
   ca,
@@ -35,6 +35,10 @@ export default function FeaturedCard({
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const imageSrc = image
+    ? `${image}${cacheBuster ? (image.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
 
   return (
     <Link
@@ -46,7 +50,7 @@ export default function FeaturedCard({
         {/* Left: Image */}
         <div className="w-24 aspect-square rounded-[9px] relative overflow-hidden bg-[#1a1a236e]">
           <Image
-            src={`${image}${cacheBuster}`}
+            src={imageSrc}
             alt={""}
             layout="fill"
             objectFit="cover"

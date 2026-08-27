@@ -4,10 +4,9 @@ import { formatMarketCap } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { useTokens } from "@/context/TokensContext";
 
 // Helper to determine background color based on index
-const getGradientColor = (index: number): string => {
+const getGradientColor = (index: number) => {
   switch (index) {
     case 0:
       return "#19367C";
@@ -39,8 +38,6 @@ const LeaderboardCard = ({
   createdDate: string;
   id: string;
 }) => {
-  const { tokens } = useTokens();
-
   const formattedIndex = String(index + 1).padStart(3, "0");
 
   const gradientColor = getGradientColor(index);
@@ -55,6 +52,10 @@ const LeaderboardCard = ({
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const imageSrc = imageUrl
+    ? `${imageUrl}${cacheBuster ? (imageUrl.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
 
   const formattedCap = formatMarketCap(Number(marketCap));
 
@@ -96,7 +97,7 @@ const LeaderboardCard = ({
         <div className="flex aspect-square w-[90%] rounded-[10px] bg-[#1a1a23] relative overflow-hidden">
           <Image
             alt=""
-            src={`${imageUrl}${cacheBuster}`}
+            src={imageSrc}
             layout="fill"
             objectPosition="center"
             objectFit="cover"

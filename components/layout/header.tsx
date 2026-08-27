@@ -23,6 +23,7 @@ function Header() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const navLinks = [
+    { label: "Swap", path: "/swap" },
     { label: "FOMO Feed", path: "/home" },
     { label: "Pools", path: "#" },
     { label: "Countdown", path: "/campaigns" },

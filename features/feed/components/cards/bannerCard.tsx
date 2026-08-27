@@ -53,12 +53,10 @@ export default function BannerTokenCard({
   const isTopThree = lastThreeIds.includes(id);
   const displayRating = isTopThree ? 100 : rating;
 
-  //market cap between $1k and $60k
-  const notGraduated =
-    Math.floor(Math.random() * (500_000 - 440_000 + 1)) + 1_000;
-  const graduated =
-    Math.floor(Math.random() * (200_000 - 100_000 + 1)) + 60_000;
-  const randomMarketCap = isTopThree ? graduated : notGraduated;
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const imageSrc = image
+    ? `${image}${cacheBuster ? (image.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
 
   return (
     <div
@@ -83,7 +81,7 @@ export default function BannerTokenCard({
       <div className="flex flex-col w-full gap-3 items-center justify-start">
         <div className="flex w-full h-56 rounded-[10px] bg-[#1a1a236f] relative overflow-hidden aspect-square">
           <Image
-            src={`${image}${cacheBuster}`}
+            src={imageSrc}
             alt=""
             layout="fill"
             objectFit="cover"
@@ -128,7 +126,7 @@ export default function BannerTokenCard({
 
           <p className="text-sm w-full flex justify-between items-center">
             <span className="font-normal text-[#00C3FE]">Market Cap:</span>{" "}
-            {formatMarketCap(randomMarketCap)}
+            {formatMarketCap(marketCap)}
           </p>
 
           <p className="text-xs w-full flex justify-between items-center">

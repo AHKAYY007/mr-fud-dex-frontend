@@ -1,0 +1,1086 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useAccount } from "wagmi";
+import { useRouter } from "next/navigation";
+import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
+import { formatWalletAddress, copyToClipboard } from "@/lib/utils";
+import {
+  BNB as BNBSvg,
+  USDC as USDCSvg,
+  ETH as ETHSvg,
+  Eye as EyeSvg,
+} from "@/components/svgs";
+import TokenSelectorModal, {
+  TokenItem,
+  TOKEN_LIST,
+} from "./TokenSelectorModal";
+import toast from "react-hot-toast";
+
+// Imported image variable as per requirement
+import bitcoinHeroImg from "@/assets/bitcoin-image.png";
+
+export default function SwapPage() {
+  const { isConnected } = useAccount();
+  const { price: bnbPriceUSD } = useBNBPriceContext();
+  const router = useRouter();
+
+  const [activeTab, setActiveTab] = useState<"swap" | "limit" | "chart">(
+    "swap",
+  );
+  const [activeView, setActiveView] = useState<"chart" | "history" | null>(
+    null,
+  );
+  const [sellToken, setSellToken] = useState<TokenItem>(TOKEN_LIST[0]); // BNB
+  const [buyToken, setBuyToken] = useState<TokenItem>(TOKEN_LIST[2]); // USDC
+  const [sellAmount, setSellAmount] = useState<string>("");
+  const [limitPrice, setLimitPrice] = useState<string>("");
+  const [isSwapping, setIsSwapping] = useState<boolean>(false);
+
+  // Limit specific options
+  const [addSL, setAddSL] = useState<boolean>(false);
+  const [addTP, setAddTP] = useState<boolean>(false);
+  const [expiry, setExpiry] = useState<string>("7 days");
+  const [isExpiryDropdownOpen, setIsExpiryDropdownOpen] =
+    useState<boolean>(false);
+  const [isLimitSummaryOpen, setIsLimitSummaryOpen] = useState<boolean>(false);
+  const [isYourLimitOrdersOpen, setIsYourLimitOrdersOpen] =
+    useState<boolean>(false);
+
+  // Token Selector Modal State
+  const [modalMode, setModalMode] = useState<"sell" | "buy" | null>(null);
+
+  const effectiveBnbPrice = bnbPriceUSD && bnbPriceUSD > 0 ? bnbPriceUSD : 550;
+
+  // Rate calculation
+  const exchangeRate = useMemo(() => {
+    const sellPrice =
+      sellToken.symbol === "BNB" ? effectiveBnbPrice : sellToken.priceUSD;
+    const buyPrice =
+      buyToken.symbol === "BNB" ? effectiveBnbPrice : buyToken.priceUSD;
+    return buyPrice > 0 ? sellPrice / buyPrice : 0;
+  }, [sellToken, buyToken, effectiveBnbPrice]);
+
+  // Estimated Receive Amount
+  const estimatedReceive = useMemo(() => {
+    const parsed = parseFloat(sellAmount);
+    if (isNaN(parsed) || parsed <= 0) return "";
+    if (activeTab === "limit" && limitPrice && parseFloat(limitPrice) > 0) {
+      return (parsed * parseFloat(limitPrice)).toFixed(4);
+    }
+    return (parsed * exchangeRate).toFixed(4);
+  }, [sellAmount, exchangeRate, activeTab, limitPrice]);
+
+  // Value in USD
+  const sellValueUSD = useMemo(() => {
+    const parsed = parseFloat(sellAmount);
+    if (isNaN(parsed) || parsed <= 0) return "0.00";
+    const sellPrice =
+      sellToken.symbol === "BNB" ? effectiveBnbPrice : sellToken.priceUSD;
+    return (parsed * sellPrice).toFixed(2);
+  }, [sellAmount, sellToken, effectiveBnbPrice]);
+
+  const buyValueUSD = useMemo(() => {
+    const parsed = parseFloat(estimatedReceive);
+    if (isNaN(parsed) || parsed <= 0) return "0.00";
+    const buyPrice =
+      buyToken.symbol === "BNB" ? effectiveBnbPrice : buyToken.priceUSD;
+    return (parsed * buyPrice).toFixed(2);
+  }, [estimatedReceive, buyToken, effectiveBnbPrice]);
+
+  const limitPriceUSD = useMemo(() => {
+    const parsed = parseFloat(limitPrice);
+    if (isNaN(parsed) || parsed <= 0) return "0.00";
+    return parsed.toFixed(2);
+  }, [limitPrice]);
+
+  // Flip sell and buy tokens
+  const handleReverseTokens = () => {
+    setSellToken(buyToken);
+    setBuyToken(sellToken);
+    if (estimatedReceive) {
+      setSellAmount(estimatedReceive);
+    }
+  };
+
+  const handleTokenSelect = (token: TokenItem) => {
+    if (modalMode === "sell") {
+      if (token.symbol === buyToken.symbol) {
+        setBuyToken(sellToken);
+      }
+      setSellToken(token);
+    } else if (modalMode === "buy") {
+      if (token.symbol === sellToken.symbol) {
+        setSellToken(buyToken);
+      }
+      setBuyToken(token);
+    }
+    setModalMode(null);
+  };
+
+  const handleAction = () => {
+    if (!isConnected) {
+      router.push("/connect");
+      return;
+    }
+
+    if (!sellAmount || parseFloat(sellAmount) <= 0) {
+      toast.error("Please enter a valid amount");
+      return;
+    }
+
+    setIsSwapping(true);
+    setTimeout(() => {
+      setIsSwapping(false);
+      toast.success(
+        activeTab === "limit"
+          ? `Limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}`
+          : `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
+      );
+      setSellAmount("");
+      setLimitPrice("");
+    }, 1500);
+  };
+
+  // Percentage adjust helper for limit order target price
+  const handleApplyPercentage = (pct: number) => {
+    const baseRate = exchangeRate > 0 ? exchangeRate : 550;
+    const adjusted = baseRate * (1 + pct / 100);
+    setLimitPrice(adjusted.toFixed(2));
+  };
+
+  // Ticker items
+  const tickerItems = [
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+    {
+      symbol: "BNB",
+      price: `$${Math.round(effectiveBnbPrice)}`,
+      change: "+8.9%",
+      Icon: BNBSvg,
+    },
+    { symbol: "ETH", price: "$450", change: "+8.9%", Icon: ETHSvg },
+  ];
+
+  return (
+    <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center select-none pb-24 overflow-x-hidden">
+      {/* 1. Market Ticker Row */}
+      <div className="w-full border-y border-[#38B9FF] py-2 flex justify-center overflow-x-auto scrollbar-none px-4 mt-2">
+        <div className="flex items-center gap-[18px] bg-[#1D5C96] px-7 py-2.5 rounded-[90px] min-w-max max-w-[1206px]">
+          {tickerItems.map((item, idx) => (
+            <div key={idx} className="flex items-center gap-[42px]">
+              <div className="flex items-center gap-1.5">
+                <div className="w-[21px] h-[21px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
+                  <item.Icon className="w-[21px] h-[21px] rounded-full" />
+                </div>
+                <span className="text-xs font-semibold text-white leading-4">
+                  {item.symbol}
+                </span>
+                <span className="text-xs font-normal text-white leading-4">
+                  {item.price}
+                </span>
+                <span className="text-xs font-normal text-[#67C94D] leading-4">
+                  {item.change}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 2. Hero Promotional Banners (Desktop only / Hidden on mobile) */}
+      <div className="hidden lg:grid w-full max-w-[1268px] px-4 mt-6 grid-cols-2 gap-5 justify-items-center">
+        {[1, 2].map((bannerIdx) => (
+          <div
+            key={bannerIdx}
+            className="relative w-full max-w-[624px] h-[170px] bg-black border-[3px] border-[#2582C9] rounded-[15px] overflow-hidden flex items-center justify-between px-7 shadow-xl"
+          >
+            {/* Perspective Grid Background */}
+            <div className="absolute inset-0 pointer-events-none opacity-30 bg-[linear-gradient(to_right,rgba(142,197,255,0.13)_1px,transparent_1px),linear-gradient(to_bottom,rgba(142,197,255,0.13)_1px,transparent_1px)] bg-[size:21px_21px]" />
+            {/* Glow Orbs */}
+            <div className="absolute -left-12 -top-12 w-48 h-48 rounded-full bg-[#0575FF] blur-[50px] opacity-40 pointer-events-none" />
+            <div className="absolute right-0 top-0 w-52 h-52 rounded-full bg-[#0575FF] blur-[45px] opacity-50 pointer-events-none" />
+
+            {/* Left Content */}
+            <div className="relative z-10 flex flex-col items-start gap-2 max-w-[280px]">
+              <h2 className="text-lg sm:text-xl font-bold text-white leading-tight">
+                Trade, Swap, and Predict — All Onchain
+              </h2>
+              <p className="text-[10px] text-white/90 leading-tight">
+                One platform for assets, swaps, and prediction markets. Fast,
+                secure, and built for control.
+              </p>
+              <Link
+                href="/campaigns"
+                className="mt-1 px-5 py-1.5 bg-white text-[#121212] text-[10px] font-bold rounded-[19px] hover:bg-white/90 active:scale-95 transition-all shadow-md"
+              >
+                Predict Now
+              </Link>
+            </div>
+
+            {/* Right Bitcoin Coin Graphic scaled up to 1.2 */}
+            <div className="relative z-10 w-[170px] h-[170px] flex items-center justify-center shrink-0 -mr-1">
+              <Image
+                src={bitcoinHeroImg}
+                alt="Bitcoin Mascot"
+                width={220}
+                height={220}
+                priority
+                className="w-full h-full object-contain scale-[1.2] drop-shadow-[0_0_20px_rgba(243,186,47,0.4)]"
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* 3. Main Swap Section (433px Figma Spec Container) */}
+      <div className="w-full max-w-[433px] px-2 sm:px-0 flex flex-col items-center gap-3 mt-6">
+        {/* Swap Card Container */}
+        <div className="w-full rounded-[20px] bg-[#154A7E] border border-[#424656]/10 shadow-[0px_25px_40.9px_-12px_rgba(0,0,0,0.16)] backdrop-blur-[20px] p-[17px] flex flex-col gap-4">
+          {/* Header Tab Bar */}
+          <div className="w-full flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setActiveTab("swap")}
+                className={`px-3.5 py-1 rounded-[101px] text-[10px] font-medium leading-4 transition-colors ${
+                  activeTab === "swap"
+                    ? "bg-[#1370C2] text-[#00C3FE]"
+                    : "text-[#A2DAEC] hover:text-white"
+                }`}
+              >
+                Swap
+              </button>
+              <button
+                onClick={() => setActiveTab("limit")}
+                className={`px-3.5 py-1 rounded-[101px] text-[10px] font-medium leading-4 transition-colors ${
+                  activeTab === "limit"
+                    ? "bg-[#1370C2] text-[#00C3FE]"
+                    : "text-[#A2DAEC] hover:text-white"
+                }`}
+              >
+                Limit
+              </button>
+            </div>
+
+            <span className="text-[10px] font-medium bg-gradient-to-r from-[#F7E436] to-[#05E02B] bg-clip-text text-transparent">
+              Limit V1
+            </span>
+          </div>
+
+          {/* Swap Inputs Wrapper */}
+          <div className="w-full relative flex flex-col gap-2.5">
+            {/* "You Pay" (Sell) Section */}
+            <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2">
+              <span className="text-[9px] font-bold text-[#FA3C39] tracking-[1.2px] uppercase leading-4">
+                SELL
+              </span>
+
+              <div className="w-full flex items-center justify-between gap-4">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={sellAmount}
+                  onChange={(e) => setSellAmount(e.target.value)}
+                  className="w-full bg-transparent text-[30px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px]"
+                />
+
+                <button
+                  onClick={() => setModalMode("sell")}
+                  className="flex items-center gap-1.5 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1.5 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
+                >
+                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
+                    <sellToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                  </div>
+                  <span className="text-xs font-medium text-[#DFE2F2] leading-6">
+                    {sellToken.symbol}
+                  </span>
+                  <svg
+                    width="10"
+                    height="6"
+                    viewBox="0 0 10 6"
+                    fill="none"
+                    className="text-[#C3C5D9]"
+                  >
+                    <path
+                      d="M1 1L5 5L9 1"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <span className="text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5">
+                ${sellValueUSD}
+              </span>
+            </div>
+
+            {/* Middle Direction Reverse Button */}
+            <div className="absolute left-1/2 top-[132px] -translate-x-1/2 -translate-y-1/2 z-10">
+              <button
+                onClick={handleReverseTokens}
+                className="w-12 h-12 rounded-full bg-[#174975] border-4 border-[#0A0E19] flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-transform"
+              >
+                <svg width="16" height="20" viewBox="0 0 16 20" fill="none">
+                  <path
+                    d="M5 15V4M5 4L2 7M5 4L8 7M11 5V16M11 16L8 13M11 16L14 13"
+                    stroke="#B5C4FF"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            {/* "You Receive" (Buy) Section */}
+            <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2">
+              <span className="text-[9px] font-bold text-[#67C94D] tracking-[1.2px] uppercase leading-4">
+                BUY
+              </span>
+
+              <div className="w-full flex items-center justify-between gap-4">
+                <input
+                  type="text"
+                  readOnly
+                  placeholder="0.00"
+                  value={estimatedReceive}
+                  className="w-full bg-transparent text-[30px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px]"
+                />
+
+                <button
+                  onClick={() => setModalMode("buy")}
+                  className="flex items-center gap-1.5 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1.5 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
+                >
+                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
+                    <buyToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                  </div>
+                  <span className="text-xs font-medium text-[#DFE2F2] leading-6">
+                    {buyToken.symbol}
+                  </span>
+                  <svg
+                    width="10"
+                    height="6"
+                    viewBox="0 0 10 6"
+                    fill="none"
+                    className="text-[#C3C5D9]"
+                  >
+                    <path
+                      d="M1 1L5 5L9 1"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <span className="text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5">
+                ${buyValueUSD}
+              </span>
+            </div>
+
+            {/* Limit Order Specific Controls */}
+            {activeTab === "limit" && (
+              <div className="w-full flex flex-col gap-3 pt-1 animate-in fade-in duration-200">
+                <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2">
+                  <div className="w-full flex items-center justify-between">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-bold text-[#A2DAEC] uppercase tracking-wider">
+                        SELL HIGHER
+                      </span>
+                      <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[7px] text-white">
+                        $
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-bold text-[#A2DAEC] uppercase">
+                        SLIPPAGE : AUTO
+                      </span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="text-[#A2DAEC]"
+                      >
+                        <path
+                          d="M4 21V14M4 10V3M12 21V12M12 8V3M20 21V16M20 12V3M1 14H7M9 8H15M17 16H23"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div className="w-full flex items-center justify-between gap-4">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={limitPrice}
+                      onChange={(e) => setLimitPrice(e.target.value)}
+                      className="w-full bg-transparent text-[30px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px]"
+                    />
+
+                    <button
+                      onClick={() => setLimitPrice(exchangeRate.toFixed(2))}
+                      className="flex items-center gap-1 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
+                    >
+                      <span className="text-xs font-medium text-[#DFE2F2]">
+                        Price
+                      </span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="text-[#C3C5D9]"
+                      >
+                        <path
+                          d="M7 16L3 12M3 12L7 8M3 12H21M17 8L21 12M21 12L17 16"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="w-full flex items-center justify-between">
+                    <span className="text-sm font-normal text-[rgba(195,197,217,0.6)]">
+                      ${limitPriceUSD}
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleApplyPercentage(50)}
+                        className="h-6 px-2.5 bg-[#174975] rounded-[5px] text-xs font-medium text-[#DFE2F2] hover:opacity-90 active:scale-95 transition-all"
+                      >
+                        +50%
+                      </button>
+                      <button
+                        onClick={() => handleApplyPercentage(20)}
+                        className="h-6 px-2.5 bg-[#174975] rounded-[5px] text-xs font-medium text-[#DFE2F2] hover:opacity-90 active:scale-95 transition-all"
+                      >
+                        +20%
+                      </button>
+                      <button
+                        onClick={() => handleApplyPercentage(10)}
+                        className="h-6 px-2 bg-[#174975] rounded-[5px] text-xs font-medium text-white hover:opacity-90 active:scale-95 transition-all"
+                      >
+                        +10%
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Add SL & Add TP */}
+                <div className="flex items-center gap-4 px-1">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={addSL}
+                      onChange={(e) => setAddSL(e.target.checked)}
+                      className="hidden"
+                    />
+                    <div
+                      className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addSL ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
+                    >
+                      {addSL && (
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="white"
+                          strokeWidth="3"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
+                    </div>
+                    <span className="text-[9px] font-bold text-white uppercase">
+                      ADD SL
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={addTP}
+                      onChange={(e) => setAddTP(e.target.checked)}
+                      className="hidden"
+                    />
+                    <div
+                      className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addTP ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
+                    >
+                      {addTP && (
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="white"
+                          strokeWidth="3"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      )}
+                    </div>
+                    <span className="text-[9px] font-bold text-white uppercase">
+                      ADD TP
+                    </span>
+                  </label>
+                </div>
+
+                {/* Expiry Selector */}
+                <div className="w-full flex items-center justify-between px-1 relative">
+                  <span className="text-sm font-medium text-white">Expiry</span>
+
+                  <div className="relative">
+                    <button
+                      onClick={() =>
+                        setIsExpiryDropdownOpen(!isExpiryDropdownOpen)
+                      }
+                      className="h-7 bg-[#0077D3] border border-[#2582C9] rounded-[8px] px-3 flex items-center gap-1 text-[10px] text-white hover:opacity-90"
+                    >
+                      <span>{expiry}</span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="text-[#38B9FF]"
+                      >
+                        <path
+                          d="M6 9L12 15L18 9"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+
+                    {isExpiryDropdownOpen && (
+                      <div className="absolute right-0 top-8 z-30 w-24 bg-[#154A7E] border border-[#38B9FF] rounded-[8px] shadow-xl py-1 flex flex-col overflow-hidden">
+                        {["1 day", "7 days", "14 days", "30 days"].map(
+                          (opt) => (
+                            <button
+                              key={opt}
+                              onClick={() => {
+                                setExpiry(opt);
+                                setIsExpiryDropdownOpen(false);
+                              }}
+                              className={`px-3 py-1.5 text-[11px] text-left hover:bg-white/10 ${expiry === opt ? "text-[#00C3FE] font-bold" : "text-white"}`}
+                            >
+                              {opt}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Swap CTA / Connect Wallet Button */}
+          {isConnected ? (
+            <button
+              onClick={handleAction}
+              disabled={isSwapping}
+              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden"
+            >
+              <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
+                    stroke="#00C3FE"
+                    strokeWidth="1.5"
+                    strokeMiterlimit="10"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
+                {isSwapping ? "Placing Order..." : "Swap"}
+              </span>
+            </button>
+          ) : (
+            <button
+              onClick={handleAction}
+              className="w-full h-[45px] rounded-[29px] bg-white text-[#00C3FE] font-medium text-lg flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-90 active:scale-[0.98] transition-all"
+            >
+              Connect Wallet
+            </button>
+          )}
+
+          {/* Rate & Route Stats Section */}
+          <div className="w-full flex flex-col gap-2.5 px-1 pt-1">
+            <div className="flex items-center gap-2.5 text-sm leading-5">
+              <span className="text-white font-normal">Rate</span>
+              <span className="text-[#38B9FF] font-semibold">
+                1 {sellToken.symbol} ≈{" "}
+                {exchangeRate > 0 ? exchangeRate.toFixed(2) : "550"}{" "}
+                {buyToken.symbol}
+              </span>
+            </div>
+
+            {activeTab === "limit" ? (
+              <div className="w-full flex flex-col border-t border-white/5 pt-2">
+                <button
+                  onClick={() => setIsLimitSummaryOpen(!isLimitSummaryOpen)}
+                  className="w-full flex items-center justify-between text-sm text-white hover:opacity-90"
+                >
+                  <span className="font-normal text-sm">Limit Summary</span>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    className={`text-[#38B9FF] transition-transform ${isLimitSummaryOpen ? "rotate-180" : ""}`}
+                  >
+                    <path
+                      d="M6 9L12 15L18 9"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+
+                {isLimitSummaryOpen && (
+                  <div className="flex flex-col gap-2 pt-2 text-xs text-[#C3C5D9] animate-in fade-in duration-150">
+                    <div className="flex justify-between">
+                      <span>Order Type</span>
+                      <span className="text-white">Limit Sell</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Target Price</span>
+                      <span className="text-white">
+                        {limitPrice || exchangeRate.toFixed(2)}{" "}
+                        {buyToken.symbol}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Expires</span>
+                      <span className="text-white">{expiry}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Platform Fee</span>
+                      <span className="text-white">$0.01</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="w-full flex items-center justify-between border-t border-white/5 pt-2 text-sm">
+                  <span className="text-[#C3C5D9] font-normal leading-5">
+                    Route
+                  </span>
+                  <div className="flex items-center gap-1.5 text-xs text-white">
+                    <span className="font-normal">{sellToken.symbol}</span>
+                    <span className="text-[#C3C5D9] text-[10px]">&gt;</span>
+                    <span className="font-normal">{buyToken.symbol}</span>
+                  </div>
+                </div>
+
+                <div className="w-full flex items-center justify-between text-sm">
+                  <span className="text-[#C3C5D9] font-normal leading-5">
+                    Network Fee
+                  </span>
+                  <div className="flex items-center gap-1 text-xs text-white">
+                    <span className="font-normal">&lt; $0.01</span>
+                    <span className="text-[#B5C4FF]">⚡</span>
+                  </div>
+                </div>
+
+                <div className="w-full flex items-center justify-between text-sm">
+                  <span className="text-[#C3C5D9] font-normal leading-5">
+                    Platform Fee
+                  </span>
+                  <span className="text-xs font-semibold text-white">
+                    $0.01
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Chart & History Action Toggles */}
+        <div className="w-full flex items-center gap-2 justify-start px-1 mt-1">
+          <button
+            onClick={() =>
+              setActiveView(activeView === "chart" ? null : "chart")
+            }
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-[900px] text-xs transition-all ${
+              activeView === "chart"
+                ? "bg-[#00C3FE] text-white"
+                : "bg-[#013253] text-white hover:bg-[#013253]/80"
+            }`}
+          >
+            <span>Chart</span>
+            <EyeSvg className="w-[15px] h-[15px]" />
+          </button>
+
+          <button
+            onClick={() =>
+              setActiveView(activeView === "history" ? null : "history")
+            }
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-[900px] text-xs transition-all ${
+              activeView === "history"
+                ? "bg-[#00C3FE] text-white"
+                : "bg-[#013253] text-white hover:bg-[#013253]/80"
+            }`}
+          >
+            <span>History</span>
+            <EyeSvg className="w-[15px] h-[15px]" />
+          </button>
+        </div>
+
+        {/* 4. Token Price Cards (BNB & USDC) - Sparkline charts only visible on desktop */}
+        <div className="w-full grid grid-cols-2 gap-2.5 mt-1">
+          {/* BNB Card */}
+          <div className="w-full min-h-[56px] lg:h-[108px] bg-[#004A7C] rounded-[11px] p-3 flex flex-col justify-between relative overflow-hidden">
+            <div className="flex items-center justify-between w-full z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-[27px] h-[27px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
+                  <BNBSvg className="w-[27px] h-[27px] rounded-full" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-sm font-bold text-white leading-tight">
+                    BNB
+                  </span>
+                  <span className="text-[9px] text-[#C3C5D9] font-medium leading-tight">
+                    {formatWalletAddress(TOKEN_LIST[0].address)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-end">
+                <span className="text-sm font-medium text-white leading-tight">
+                  ${Math.round(effectiveBnbPrice)}
+                </span>
+                <span className="text-[9px] font-medium text-[#67C94D] leading-tight">
+                  +0.34%
+                </span>
+              </div>
+            </div>
+
+            {/* Sparkline Graph (Desktop only) */}
+            <div className="hidden lg:block w-full h-8 z-10 mt-auto">
+              <svg
+                className="w-full h-full"
+                viewBox="0 0 180 40"
+                fill="none"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 25 Q 15 35, 30 20 T 60 28 T 90 15 T 120 22 T 150 10 T 180 18"
+                  stroke="#67C94D"
+                  strokeWidth="2"
+                  fill="none"
+                />
+              </svg>
+            </div>
+          </div>
+
+          {/* USDC / Alt Token Card */}
+          <div className="w-full min-h-[56px] lg:h-[108px] bg-[#004A7C] rounded-[11px] p-3 flex flex-col justify-between relative overflow-hidden">
+            <div className="flex items-center justify-between w-full z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-[27px] h-[27px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
+                  <USDCSvg className="w-[27px] h-[27px] rounded-full" />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-sm font-bold text-white leading-tight">
+                    USDC
+                  </span>
+                  <span className="text-[9px] text-[#C3C5D9] font-medium leading-tight">
+                    {formatWalletAddress(TOKEN_LIST[2].address)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-end">
+                <span className="text-sm font-medium text-white leading-tight">
+                  $1.00
+                </span>
+                <span className="text-[9px] font-medium text-[#67C94D] leading-tight">
+                  +0.01%
+                </span>
+              </div>
+            </div>
+
+            {/* Sparkline Graph (Desktop only) */}
+            <div className="hidden lg:block w-full h-8 z-10 mt-auto">
+              <svg
+                className="w-full h-full"
+                viewBox="0 0 180 40"
+                fill="none"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 20 Q 20 10, 40 25 T 80 18 T 120 22 T 150 12 T 180 20"
+                  stroke="#67C94D"
+                  strokeWidth="2"
+                  fill="none"
+                />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Your Limit orders Accordion Toggle */}
+        <div className="w-full max-w-[347px] flex flex-col gap-[15px] mt-3">
+          <button
+            onClick={() => setIsYourLimitOrdersOpen(!isYourLimitOrdersOpen)}
+            className="w-full flex items-center justify-between py-1 cursor-pointer group"
+          >
+            <span className="text-base font-normal text-white leading-4">
+              Your Limit orders
+            </span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              className={`text-[#38B9FF] transition-transform duration-200 ${
+                isYourLimitOrdersOpen ? "rotate-180" : ""
+              }`}
+            >
+              <path
+                d="M6 9L12 15L18 9"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        {/* 6. History & Orders Section (345px Container) */}
+        <div className="w-full max-w-[345px] flex flex-col gap-2.5 mt-1">
+          <span className="text-xs font-medium text-white leading-7">
+            History
+          </span>
+
+          {/* 1. Swap History Item */}
+          <div className="w-full bg-[#004A7C] rounded-[15px] p-[20px_26px] flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              {/* Overlapping token badges (SOL/BNB + USDC) */}
+              <div className="relative w-[61px] h-[35px] shrink-0">
+                <div className="w-[35px] h-[35px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
+                  <BNBSvg className="w-[35px] h-[35px] rounded-full" />
+                </div>
+                <div className="w-[35px] h-[35px] rounded-full overflow-hidden absolute left-[26px] top-0 z-10 border-2 border-[#004A7C]">
+                  <USDCSvg className="w-[35px] h-[35px] rounded-full" />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-white leading-tight">
+                  20 BNB &rarr; 12,340 USDC
+                </span>
+                <span className="text-[9px] font-medium text-[#38B9FF] leading-tight">
+                  1 BNB &asymp; 617 USDC
+                </span>
+              </div>
+            </div>
+
+            <span className="text-[10px] font-normal text-[#87DDFF] shrink-0">
+              3 mths ago
+            </span>
+          </div>
+
+          {/* 2. Open Order Card */}
+          <div className="w-full bg-[#154A7E] rounded-[11px] p-[14px_13px] flex flex-col gap-2">
+            <div className="w-full flex items-center justify-between">
+              <div className="flex items-center gap-1 border border-[#008C3B] rounded-[90px] px-2 py-0.5">
+                <span className="w-1 h-1 rounded-full bg-[#00FF6C]" />
+                <span className="text-[9px] font-normal text-[#00FF6C]">
+                  Open
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => {
+                    copyToClipboard("878.7898 BNB");
+                    toast.success("Order copied");
+                  }}
+                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
+                  aria-label="Copy order"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => toast.success("Order link shared")}
+                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
+                  aria-label="Share order"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                    <polyline points="16 6 12 2 8 6" />
+                    <line x1="12" y1="2" x2="12" y2="15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-[9px]">
+              <div className="relative w-[51px] h-[29px] shrink-0">
+                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
+                  <BNBSvg className="w-[29px] h-[29px] rounded-full" />
+                </div>
+                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-[22px] top-0 z-10">
+                  <USDCSvg className="w-[29px] h-[29px] rounded-full" />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-normal text-white leading-tight">
+                  878.7898 BNB
+                </span>
+                <span className="text-[11px] font-normal text-white leading-tight">
+                  878,898.7898 USDC
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Filled Order Card */}
+          <div className="w-full bg-[#154A7E] rounded-[11px] p-[14px_13px] flex flex-col gap-2">
+            <div className="w-full flex items-center justify-between">
+              <div className="flex items-center gap-1 border border-[#777777] rounded-[90px] px-2 py-0.5">
+                <span className="w-1 h-1 rounded-full bg-[#F0F0F0]" />
+                <span className="text-[9px] font-normal text-[#F0F0F0]">
+                  Filled
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => {
+                    copyToClipboard("878.7898 BNB");
+                    toast.success("Order copied");
+                  }}
+                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
+                  aria-label="Copy order"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => toast.success("Order link shared")}
+                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
+                  aria-label="Share order"
+                >
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                    <polyline points="16 6 12 2 8 6" />
+                    <line x1="12" y1="2" x2="12" y2="15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-[9px]">
+              <div className="relative w-[51px] h-[29px] shrink-0">
+                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
+                  <BNBSvg className="w-[29px] h-[29px] rounded-full" />
+                </div>
+                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-[22px] top-0 z-10">
+                  <USDCSvg className="w-[29px] h-[29px] rounded-full" />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-normal text-white leading-tight">
+                  878.7898 BNB
+                </span>
+                <span className="text-[11px] font-normal text-white leading-tight">
+                  878,898.7898 USDC
+                </span>
+              </div>
+            </div>
+
+            {/* Price & Date footer */}
+            <div className="flex flex-col gap-1 pt-1">
+              <span className="text-[10px] font-semibold text-[#38B9FF] leading-5">
+                1 BNB &asymp; 550 USDC
+              </span>
+              <span className="text-[10px] font-semibold text-[#38B9FF] leading-5">
+                30 May, 2026 . 08:34:22 (+01)
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Token Selector Modal */}
+      <TokenSelectorModal
+        isOpen={modalMode !== null}
+        onClose={() => setModalMode(null)}
+        onSelect={handleTokenSelect}
+        selectedToken={modalMode === "sell" ? sellToken : buyToken}
+      />
+    </div>
+  );
+}

@@ -19,6 +19,10 @@ const TokenAvatar = ({ index, imageUrl, ticker, name }: TokenAvatarProps) => {
   };
 
   const cacheBuster = retryCount ? `?retry=${retryCount}` : "";
+  const fallbackImage = "/mrfud placeholder.jpg";
+  const imageSrc = imageUrl
+    ? `${imageUrl}${cacheBuster ? (imageUrl.includes("?") ? `&retry=${retryCount}` : cacheBuster) : ""}`
+    : fallbackImage;
   const formattedIndex = String(index + 1).padStart(3, "0");
 
   return (
@@ -43,7 +47,7 @@ const TokenAvatar = ({ index, imageUrl, ticker, name }: TokenAvatarProps) => {
             <div className="relative w-8 h-8 rounded-full overflow-hidden bg-black">
               <Image
                 alt={`${name} image`}
-                src={`${imageUrl}${cacheBuster}`}
+                src={imageSrc}
                 layout="fill"
                 objectFit="cover"
                 objectPosition="center"
