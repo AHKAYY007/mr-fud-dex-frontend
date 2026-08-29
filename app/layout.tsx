@@ -7,6 +7,7 @@ import WalletAuthGuard from "@/auth/wallet-auth";
 import { TokensProvider } from "@/context/TokensContext";
 import { UserProvider } from "@/context/userContext";
 import NetworkStatusToast from "@/components/feedback/NetworkStatusToast";
+import Web3NetworkWatcher from "@/components/feedback/Web3NetworkWatcher";
 import { ErrorBoundary } from "@/components/feedback/ErrorBoundary";
 import OcicatTradesFetcher from "@/features/token/components/ocicatTradesFetcher";
 import { CampaignProvider } from "@/context/campaignsContext";
@@ -61,17 +62,17 @@ export const metadata: Metadata = {
   },
 };
 
+// Suppress console.log in production at module level (before component render)
+if (process.env.NODE_ENV === "production") {
+  // eslint-disable-next-line no-console
+  console.log = () => {};
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  if (process.env.NODE_ENV === "production") {
-    console.log = function () {};
-    console.error = console.error; // keep errors visible
-    console.warn = console.warn; // keep warnings visible
-  }
-
   return (
     <html lang="en">
       <body
@@ -81,6 +82,7 @@ export default function RootLayout({
           <ContextProvider>
             <TokenUpdateProvider>
               <NetworkStatusToast />
+              <Web3NetworkWatcher />
               <Toaster
                 position="top-right"
                 reverseOrder={false}
