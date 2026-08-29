@@ -23,19 +23,15 @@ import toast from "react-hot-toast";
 // Imported image variable as per requirement
 import bitcoinHeroImg from "@/assets/bitcoin-image.png";
 
+import { useSwapQuote } from "@/web3/hooks/useSwapQuote";
+
 export default function SwapPage() {
   const { isConnected } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const router = useRouter();
 
-  const {
-    sellToken,
-    buyToken,
-    isBondingCurveRoute,
-    setSellToken,
-    setBuyToken,
-    reverseTokens,
-  } = useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1]);
+  const { sellToken, buyToken, setSellToken, setBuyToken, reverseTokens } =
+    useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1]);
 
   const [activeTab, setActiveTab] = useState<"swap" | "limit" | "chart">(
     "swap",
@@ -46,6 +42,17 @@ export default function SwapPage() {
   const [sellAmount, setSellAmount] = useState<string>("");
   const [limitPrice, setLimitPrice] = useState<string>("");
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
+
+  // Live on-chain routing & quotes
+  const {
+    estimatedReceive: liveEstimatedReceive,
+    priceImpact,
+    exchangeRate: liveExchangeRate,
+    routePath,
+    routeType,
+    isLoading: isQuoteLoading,
+    error: quoteError,
+  } = useSwapQuote(sellToken, buyToken, sellAmount);
 
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
@@ -62,24 +69,25 @@ export default function SwapPage() {
 
   const effectiveBnbPrice = bnbPriceUSD && bnbPriceUSD > 0 ? bnbPriceUSD : 550;
 
-  // Rate calculation
+  // Rate calculation (fallback to USD ratio if quote is not loaded yet)
   const exchangeRate = useMemo(() => {
+    if (liveExchangeRate > 0) return liveExchangeRate;
     const sellPrice =
       sellToken.symbol === "BNB" ? effectiveBnbPrice : sellToken.priceUSD;
     const buyPrice =
       buyToken.symbol === "BNB" ? effectiveBnbPrice : buyToken.priceUSD;
     return buyPrice > 0 ? sellPrice / buyPrice : 0;
-  }, [sellToken, buyToken, effectiveBnbPrice]);
+  }, [liveExchangeRate, sellToken, buyToken, effectiveBnbPrice]);
 
-  // Estimated Receive Amount
+  // Estimated Receive Amount (Uses live quote for swap, limit multiplier for limit)
   const estimatedReceive = useMemo(() => {
     const parsed = parseFloat(sellAmount);
     if (isNaN(parsed) || parsed <= 0) return "";
     if (activeTab === "limit" && limitPrice && parseFloat(limitPrice) > 0) {
       return (parsed * parseFloat(limitPrice)).toFixed(4);
     }
-    return (parsed * exchangeRate).toFixed(4);
-  }, [sellAmount, exchangeRate, activeTab, limitPrice]);
+    return liveEstimatedReceive || (parsed * exchangeRate).toFixed(4);
+  }, [sellAmount, activeTab, limitPrice, liveEstimatedReceive, exchangeRate]);
 
   // Value in USD
   const sellValueUSD = useMemo(() => {
@@ -634,8 +642,12 @@ export default function SwapPage() {
           {isConnected ? (
             <button
               onClick={handleAction}
-              disabled={isSwapping}
-              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden"
+              disabled={
+                isSwapping ||
+                isQuoteLoading ||
+                Boolean(quoteError && sellAmount)
+              }
+              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -651,7 +663,13 @@ export default function SwapPage() {
               </div>
 
               <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
-                {isSwapping ? "Placing Order..." : "Swap"}
+                {isSwapping
+                  ? "Placing Order..."
+                  : isQuoteLoading
+                    ? "Fetching Quote..."
+                    : quoteError && sellAmount
+                      ? "Insufficient Liquidity"
+                      : "Swap"}
               </span>
             </button>
           ) : (
@@ -729,30 +747,62 @@ export default function SwapPage() {
                     Route
                   </span>
                   <div className="flex items-center gap-1.5 text-xs text-white">
-                    <span className="font-normal">{sellToken.symbol}</span>
-                    <span className="text-[#C3C5D9] text-[10px]">&gt;</span>
-                    {sellToken.symbol !== "BNB" &&
-                      buyToken.symbol !== "BNB" && (
-                        <>
-                          <span className="font-normal text-gray-400">
-                            WBNB
+                    {routePath.length > 0 ? (
+                      routePath.map((sym, i) => (
+                        <React.Fragment key={i}>
+                          <span
+                            className={
+                              sym === "WBNB"
+                                ? "text-gray-400 font-normal"
+                                : "font-normal"
+                            }
+                          >
+                            {sym}
                           </span>
-                          <span className="text-[#C3C5D9] text-[10px]">
-                            &gt;
-                          </span>
-                        </>
-                      )}
-                    <span className="font-normal">{buyToken.symbol}</span>
+                          {i < routePath.length - 1 && (
+                            <span className="text-[#C3C5D9] text-[10px]">
+                              &gt;
+                            </span>
+                          )}
+                        </React.Fragment>
+                      ))
+                    ) : (
+                      <>
+                        <span className="font-normal">{sellToken.symbol}</span>
+                        <span className="text-[#C3C5D9] text-[10px]">&gt;</span>
+                        <span className="font-normal">{buyToken.symbol}</span>
+                      </>
+                    )}
                     <span
                       className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                        isBondingCurveRoute
+                        routeType === "Bonding Curve"
                           ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
                           : "bg-[#00C3FE]/20 text-[#00C3FE] border border-[#00C3FE]/30"
                       }`}
                     >
-                      {isBondingCurveRoute ? "Bonding Curve" : "PancakeSwap V2"}
+                      {routeType}
                     </span>
                   </div>
+                </div>
+
+                {/* Price Impact Indicator (warns amber/red according to spec) */}
+                <div className="w-full flex items-center justify-between text-sm">
+                  <span className="text-[#C3C5D9] font-normal leading-5">
+                    Price Impact
+                  </span>
+                  <span
+                    className={`text-xs font-semibold ${
+                      priceImpact > 5
+                        ? "text-red-400"
+                        : priceImpact > 2
+                          ? "text-amber-400"
+                          : "text-[#00C950]"
+                    }`}
+                  >
+                    {priceImpact < 0.01
+                      ? "<0.01%"
+                      : `${priceImpact.toFixed(2)}%`}
+                  </span>
                 </div>
 
                 <div className="w-full flex items-center justify-between text-sm">
