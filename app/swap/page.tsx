@@ -19,6 +19,10 @@ import TokenSelectorModal, {
   TOKEN_LIST,
 } from "./TokenSelectorModal";
 import SlippageSettingsModal from "./SlippageSettingsModal";
+import SwapPriceChart from "./SwapPriceChart";
+import LimitOrdersTable from "./LimitOrdersTable";
+import TokenWarningModal from "./TokenWarningModal";
+import { useLimitOrderStore } from "@/store/limitOrderStore";
 import toast from "react-hot-toast";
 
 // Imported image variable as per requirement
@@ -26,14 +30,31 @@ import bitcoinHeroImg from "@/assets/bitcoin-image.png";
 
 import { useSwapQuote } from "@/web3/hooks/useSwapQuote";
 import { useTokenAllowance } from "@/web3/hooks/useTokenAllowance";
+import { useNetworkManager } from "@/web3/hooks/useNetworkManager";
 import TransactionLifecycleModal, {
   TxLifecycleStatus,
 } from "@/components/feedback/TransactionLifecycleModal";
+import { useBalance } from "wagmi";
 
 export default function SwapPage() {
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const router = useRouter();
+
+  // Rule 2: Supported Network Manager (BSC 56)
+  const { isCorrectNetwork, isSwitching, switchToBsc } = useNetworkManager();
+
+  // Rule 7: Native BNB Gas Balance Validation
+  const { data: bnbGasBalanceData } = useBalance({
+    address: isConnected ? address : undefined,
+    chainId: 56,
+  });
+
+  const bnbGasBalance = bnbGasBalanceData
+    ? parseFloat(bnbGasBalanceData.formatted)
+    : 0;
+  const isInsufficientGas =
+    isConnected && isCorrectNetwork && bnbGasBalance < 0.0003;
 
   const { sellToken, buyToken, setSellToken, setBuyToken, reverseTokens } =
     useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1]);
@@ -87,6 +108,8 @@ export default function SwapPage() {
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
   const [addTP, setAddTP] = useState<boolean>(false);
+  const [stopLossPrice, setStopLossPrice] = useState<string>("");
+  const [takeProfitPrice, setTakeProfitPrice] = useState<string>("");
   const [expiry, setExpiry] = useState<string>("7 days");
   const [isExpiryDropdownOpen, setIsExpiryDropdownOpen] =
     useState<boolean>(false);
@@ -150,13 +173,57 @@ export default function SwapPage() {
     }
   };
 
+  // Token Warning Modal State (Unverified / Low Liquidity)
+  const [warningToken, setWarningToken] = useState<TokenItem | null>(null);
+  const [warningMode, setWarningMode] = useState<"sell" | "buy">("sell");
+  const [warningReason, setWarningReason] = useState<
+    "unverified" | "low_liquidity" | "both"
+  >("unverified");
+
   const handleTokenSelect = (token: TokenItem) => {
+    // Check if token is custom / unverified or low liquidity
+    const isUnverified =
+      token.isCustom ||
+      !TOKEN_LIST.some(
+        (t) => t.address.toLowerCase() === token.address.toLowerCase(),
+      );
+    const isLowLiquidity =
+      token.priceUSD === 0 ||
+      (token.symbol !== "BNB" &&
+        token.symbol !== "USDT" &&
+        token.symbol !== "USDC" &&
+        !token.curveAddress &&
+        !token.priceUSD);
+
+    if (isUnverified || isLowLiquidity) {
+      setWarningToken(token);
+      setWarningMode(modalMode === "buy" ? "buy" : "sell");
+      setWarningReason(
+        isUnverified && isLowLiquidity
+          ? "both"
+          : isUnverified
+            ? "unverified"
+            : "low_liquidity",
+      );
+      setModalMode(null);
+      return;
+    }
+
     if (modalMode === "sell") {
       setSellToken(token);
     } else if (modalMode === "buy") {
       setBuyToken(token);
     }
     setModalMode(null);
+  };
+
+  const handleConfirmWarningToken = (token: TokenItem) => {
+    if (warningMode === "sell") {
+      setSellToken(token);
+    } else {
+      setBuyToken(token);
+    }
+    setWarningToken(null);
   };
 
   const handleAction = () => {
@@ -192,6 +259,27 @@ export default function SwapPage() {
         setIsSwapping(false);
         setTxModalStatus("confirmed");
         refetchBalances();
+
+        if (activeTab === "limit") {
+          useLimitOrderStore.getState().addOrder({
+            walletAddress: address || "all",
+            orderType: "Limit Sell",
+            sellTokenSymbol: sellToken.symbol,
+            buyTokenSymbol: buyToken.symbol,
+            sellAmount: sellAmount,
+            buyAmount:
+              estimatedReceive ||
+              (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(
+                4,
+              ),
+            targetPrice: limitPrice || exchangeRate.toFixed(2),
+            stopLossPrice: addSL ? stopLossPrice : undefined,
+            takeProfitPrice: addTP ? takeProfitPrice : undefined,
+            expiry: expiry,
+            txHash: fakeHash,
+          });
+        }
+
         toast.success(
           activeTab === "limit"
             ? `Limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}`
@@ -356,11 +444,24 @@ export default function SwapPage() {
 
           {/* Swap Inputs Wrapper */}
           <div className="w-full relative flex flex-col gap-2.5">
-            {/* "You Pay" (Sell) Section */}
-            <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2">
-              <span className="text-[9px] font-bold text-[#FA3C39] tracking-[1.2px] uppercase leading-4">
-                SELL
-              </span>
+            {/* "You Pay" (Sell) Section with Insufficient Balance Error Styling */}
+            <div
+              className={`w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2 transition-all border ${
+                isInsufficientBalance
+                  ? "border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.15)]"
+                  : "border-transparent"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[9px] font-bold text-[#FA3C39] tracking-[1.2px] uppercase leading-4">
+                  SELL
+                </span>
+                {isInsufficientBalance && (
+                  <span className="text-[10px] text-red-400 font-semibold animate-pulse">
+                    Insufficient Balance
+                  </span>
+                )}
+              </div>
 
               <div className="w-full flex items-center justify-between gap-4">
                 <input
@@ -638,63 +739,107 @@ export default function SwapPage() {
                   </div>
                 </div>
 
-                {/* Add SL & Add TP */}
-                <div className="flex items-center gap-4 px-1">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={addSL}
-                      onChange={(e) => setAddSL(e.target.checked)}
-                      className="hidden"
-                    />
-                    <div
-                      className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addSL ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
-                    >
-                      {addSL && (
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="3"
-                        >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      )}
-                    </div>
-                    <span className="text-[9px] font-bold text-white uppercase">
-                      ADD SL
-                    </span>
-                  </label>
+                {/* Add SL & Add TP Toggles */}
+                <div className="flex flex-col gap-2 px-1">
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={addSL}
+                        onChange={(e) => setAddSL(e.target.checked)}
+                        className="hidden"
+                      />
+                      <div
+                        className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addSL ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
+                      >
+                        {addSL && (
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="white"
+                            strokeWidth="3"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </div>
+                      <span className="text-[9px] font-bold text-white uppercase">
+                        ADD SL (Stop Loss)
+                      </span>
+                    </label>
 
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={addTP}
-                      onChange={(e) => setAddTP(e.target.checked)}
-                      className="hidden"
-                    />
-                    <div
-                      className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addTP ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
-                    >
-                      {addTP && (
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="white"
-                          strokeWidth="3"
-                        >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      )}
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={addTP}
+                        onChange={(e) => setAddTP(e.target.checked)}
+                        className="hidden"
+                      />
+                      <div
+                        className={`w-[15px] h-[15px] border rounded-[2px] flex items-center justify-center ${addTP ? "bg-[#00C3FE] border-[#00C3FE]" : "border-[#2E6C85]"}`}
+                      >
+                        {addTP && (
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="white"
+                            strokeWidth="3"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </div>
+                      <span className="text-[9px] font-bold text-white uppercase">
+                        ADD TP (Take Profit)
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Expandable SL Input */}
+                  {addSL && (
+                    <div className="flex items-center justify-between bg-[#02183C] border border-white/10 rounded-xl px-3 py-2 animate-in fade-in duration-150">
+                      <span className="text-xs text-red-400 font-semibold">
+                        Stop Loss Price:
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          placeholder="0.00"
+                          value={stopLossPrice}
+                          onChange={(e) => setStopLossPrice(e.target.value)}
+                          className="w-24 bg-transparent text-right text-xs text-white placeholder-gray-500 outline-none"
+                        />
+                        <span className="text-[10px] text-gray-400">
+                          {buyToken.symbol}
+                        </span>
+                      </div>
                     </div>
-                    <span className="text-[9px] font-bold text-white uppercase">
-                      ADD TP
-                    </span>
-                  </label>
+                  )}
+
+                  {/* Expandable TP Input */}
+                  {addTP && (
+                    <div className="flex items-center justify-between bg-[#02183C] border border-white/10 rounded-xl px-3 py-2 animate-in fade-in duration-150">
+                      <span className="text-xs text-[#00C950] font-semibold">
+                        Take Profit Price:
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          placeholder="0.00"
+                          value={takeProfitPrice}
+                          onChange={(e) => setTakeProfitPrice(e.target.value)}
+                          className="w-24 bg-transparent text-right text-xs text-white placeholder-gray-500 outline-none"
+                        />
+                        <span className="text-[10px] text-gray-400">
+                          {buyToken.symbol}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Expiry Selector */}
@@ -750,6 +895,20 @@ export default function SwapPage() {
             )}
           </div>
 
+          {/* Insufficient Liquidity Alert Box */}
+          {quoteError && sellAmount && parseFloat(sellAmount) > 0 && (
+            <div className="w-full rounded-xl p-3 text-xs flex flex-col gap-1.5 bg-red-500/15 border border-red-500/30 text-red-300">
+              <div className="flex items-center gap-2 font-semibold">
+                <span>⚠️ Insufficient Liquidity</span>
+              </div>
+              <p className="text-[11px] opacity-90 leading-tight">
+                No active liquidity route found for {sellToken.symbol}/
+                {buyToken.symbol}. Try reducing the swap amount or selecting a
+                different pair.
+              </p>
+            </div>
+          )}
+
           {/* High / Extreme Price Impact Alert Box */}
           {priceImpact > 5 && sellAmount && (
             <div
@@ -794,80 +953,130 @@ export default function SwapPage() {
             </div>
           )}
 
-          {/* Swap CTA / Connect Wallet Button */}
-          {isConnected ? (
-            needsApproval ? (
-              <button
-                onClick={async () => {
-                  try {
-                    setTxModalStatus("awaiting_wallet");
-                    const hash = await approveToken();
-                    if (hash) {
-                      setTxHash(hash);
-                      setTxModalStatus("pending");
-                      setTimeout(() => {
-                        setTxModalStatus("confirmed");
-                        refetchBalances();
-                      }, 2000);
-                    }
-                  } catch (err: unknown) {
-                    const msg =
-                      err instanceof Error ? err.message : String(err);
-                    setTxErrorMessage(msg);
-                    setTxModalStatus("failed");
-                  }
-                }}
-                disabled={isApproving || isInsufficientBalance}
-                className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isApproving ? "Approving..." : `Approve ${sellToken.symbol}`}
-              </button>
-            ) : (
-              <button
-                onClick={handleAction}
-                disabled={
-                  isSwapping ||
-                  isQuoteLoading ||
-                  isInsufficientBalance ||
-                  Boolean(quoteError && sellAmount) ||
-                  (priceImpact > 15 && !isHighImpactAcknowledged)
-                }
-                className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                      stroke="#00C3FE"
-                      strokeWidth="1.5"
-                      strokeMiterlimit="10"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-
-                <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
-                  {isInsufficientBalance
-                    ? `Insufficient ${sellToken.symbol} Balance`
-                    : isSwapping
-                      ? "Placing Order..."
-                      : isQuoteLoading
-                        ? "Fetching Quote..."
-                        : quoteError && sellAmount
-                          ? "Insufficient Liquidity"
-                          : activeTab === "limit"
-                            ? "Create Limit Order"
-                            : "Swap"}
-                </span>
-              </button>
-            )
-          ) : (
+          {/* All 7 Validation Rules mapped directly to CTA Button */}
+          {!isConnected ? (
+            /* Rule 1: Wallet connected */
             <button
               onClick={handleAction}
               className="w-full h-[45px] rounded-[29px] bg-white text-[#00C3FE] font-medium text-lg flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-90 active:scale-[0.98] transition-all"
             >
               Connect Wallet
+            </button>
+          ) : !isCorrectNetwork ? (
+            /* Rule 2: Supported network */
+            <button
+              onClick={switchToBsc}
+              disabled={isSwitching}
+              className="w-full h-[45px] rounded-[29px] bg-amber-500 hover:bg-amber-600 text-black font-semibold text-base flex items-center justify-center shadow-lg transition-all"
+            >
+              {isSwitching
+                ? "Switching Network..."
+                : "Switch to BNB Smart Chain"}
+            </button>
+          ) : sellToken.address.toLowerCase() ===
+            buyToken.address.toLowerCase() ? (
+            /* Rule 3: Different sell and buy tokens */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-white/20 text-gray-400 font-medium text-base flex items-center justify-center cursor-not-allowed"
+            >
+              Select Different Tokens
+            </button>
+          ) : !sellAmount || parseFloat(sellAmount) <= 0 ? (
+            /* Rule 4: Amount > 0 */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-white/20 text-gray-400 font-medium text-base flex items-center justify-center cursor-not-allowed"
+            >
+              Enter an Amount
+            </button>
+          ) : isInsufficientBalance ? (
+            /* Rule 5: Balance sufficient */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-white/20 text-gray-400 font-medium text-base flex items-center justify-center cursor-not-allowed"
+            >
+              Insufficient {sellToken.symbol} Balance
+            </button>
+          ) : needsApproval ? (
+            /* ERC-20 Allowance Flow */
+            <button
+              onClick={async () => {
+                try {
+                  setTxModalStatus("awaiting_wallet");
+                  const hash = await approveToken();
+                  if (hash) {
+                    setTxHash(hash);
+                    setTxModalStatus("pending");
+                    setTimeout(() => {
+                      setTxModalStatus("confirmed");
+                      refetchBalances();
+                    }, 2000);
+                  }
+                } catch (err: unknown) {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  setTxErrorMessage(msg);
+                  setTxModalStatus("failed");
+                }
+              }}
+              disabled={isApproving}
+              className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isApproving ? "Approving..." : `Approve ${sellToken.symbol}`}
+            </button>
+          ) : isQuoteLoading ? (
+            /* Rule 6: Quote available (loading state) */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-white/20 text-gray-400 font-medium text-base flex items-center justify-center cursor-not-allowed"
+            >
+              Fetching Quote...
+            </button>
+          ) : quoteError ? (
+            /* Rule 6: Quote available (error / no liquidity state) */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-white/20 text-gray-400 font-medium text-base flex items-center justify-center cursor-not-allowed"
+            >
+              Insufficient Liquidity
+            </button>
+          ) : isInsufficientGas ? (
+            /* Rule 7: Gas estimation / Sufficient BNB gas balance */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-amber-500/20 border border-amber-500/40 text-amber-300 font-medium text-sm flex items-center justify-center cursor-not-allowed px-3"
+            >
+              Insufficient BNB for Gas
+            </button>
+          ) : (
+            /* All Validation Passed */
+            <button
+              onClick={handleAction}
+              disabled={
+                isSwapping || (priceImpact > 15 && !isHighImpactAcknowledged)
+              }
+              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
+                    stroke="#00C3FE"
+                    strokeWidth="1.5"
+                    strokeMiterlimit="10"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
+                {isSwapping
+                  ? "Placing Order..."
+                  : activeTab === "limit"
+                    ? "Create Limit Order"
+                    : "Swap"}
+              </span>
             </button>
           )}
 
@@ -919,6 +1128,22 @@ export default function SwapPage() {
                         {buyToken.symbol}
                       </span>
                     </div>
+                    {addSL && stopLossPrice && (
+                      <div className="flex justify-between text-red-300">
+                        <span>Stop Loss Trigger</span>
+                        <span>
+                          {stopLossPrice} {buyToken.symbol}
+                        </span>
+                      </div>
+                    )}
+                    {addTP && takeProfitPrice && (
+                      <div className="flex justify-between text-emerald-300">
+                        <span>Take Profit Trigger</span>
+                        <span>
+                          {takeProfitPrice} {buyToken.symbol}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span>Expires</span>
                       <span className="text-white">{expiry}</span>
@@ -1054,6 +1279,15 @@ export default function SwapPage() {
           onRetry={handleAction}
         />
 
+        {/* Unverified / Low Liquidity Token Warning Modal */}
+        <TokenWarningModal
+          isOpen={Boolean(warningToken)}
+          onClose={() => setWarningToken(null)}
+          onConfirm={handleConfirmWarningToken}
+          token={warningToken}
+          reason={warningReason}
+        />
+
         {/* Chart & History Action Toggles */}
         <div className="w-full flex items-center gap-2 justify-start px-1 mt-1">
           <button
@@ -1084,6 +1318,25 @@ export default function SwapPage() {
             <EyeSvg className="w-[15px] h-[15px]" />
           </button>
         </div>
+
+        {/* Live Interactive Price Chart */}
+        {activeView === "chart" && (
+          <div className="w-full mt-2">
+            <SwapPriceChart
+              sellToken={sellToken}
+              buyToken={buyToken}
+              currentRate={exchangeRate}
+              onClose={() => setActiveView(null)}
+            />
+          </div>
+        )}
+
+        {/* Limit Orders Management & History Table */}
+        {activeView === "history" && (
+          <div className="w-full mt-2">
+            <LimitOrdersTable onClose={() => setActiveView(null)} />
+          </div>
+        )}
 
         {/* 4. Token Price Cards (BNB & USDC) - Sparkline charts only visible on desktop */}
         <div className="w-full grid grid-cols-2 gap-2.5 mt-1">

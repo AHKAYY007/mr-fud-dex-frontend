@@ -1,0 +1,211 @@
+"use client";
+
+import React, { useState } from "react";
+import { useAccount } from "wagmi";
+import { useLimitOrderStore, LimitOrder } from "@/store/limitOrderStore";
+import toast from "react-hot-toast";
+
+interface LimitOrdersTableProps {
+  onClose?: () => void;
+}
+
+export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
+  const { address, isConnected } = useAccount();
+  const [activeTab, setActiveTab] = useState<"open" | "history">("open");
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState<string>("");
+
+  const orders = useLimitOrderStore((state) =>
+    state.getOrdersByWallet(address),
+  );
+  const cancelOrder = useLimitOrderStore((state) => state.cancelOrder);
+  const updateOrderPrice = useLimitOrderStore(
+    (state) => state.updateOrderPrice,
+  );
+
+  const openOrders = orders.filter((o) => o.status === "open");
+  const historyOrders = orders.filter((o) => o.status !== "open");
+
+  const displayedOrders = activeTab === "open" ? openOrders : historyOrders;
+
+  const handleCancel = (order: LimitOrder) => {
+    cancelOrder(order.id);
+    toast.success(
+      `Cancelled limit order for ${order.sellTokenSymbol}/${order.buyTokenSymbol}`,
+    );
+  };
+
+  const handleStartEdit = (order: LimitOrder) => {
+    setEditingOrderId(order.id);
+    setEditPrice(order.targetPrice);
+  };
+
+  const handleSaveEdit = (orderId: string) => {
+    if (!editPrice || parseFloat(editPrice) <= 0) {
+      toast.error("Please enter a valid target price");
+      return;
+    }
+    updateOrderPrice(orderId, editPrice);
+    setEditingOrderId(null);
+    toast.success("Updated limit order target price!");
+  };
+
+  return (
+    <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl animate-in fade-in duration-200">
+      {/* Header Bar */}
+      <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setActiveTab("open")}
+            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+              activeTab === "open"
+                ? "bg-[#00C3FE] text-black shadow-md shadow-[#00C3FE]/20"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            Open Orders ({openOrders.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("history")}
+            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+              activeTab === "history"
+                ? "bg-[#00C3FE] text-black shadow-md shadow-[#00C3FE]/20"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            Order History ({historyOrders.length})
+          </button>
+        </div>
+
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {/* Orders List / Table */}
+      {displayedOrders.length === 0 ? (
+        <div className="w-full py-8 flex flex-col items-center justify-center text-center gap-1.5">
+          <span className="text-gray-400 text-xs">
+            {activeTab === "open"
+              ? "No open limit orders found."
+              : "No past limit orders found."}
+          </span>
+          {!isConnected && (
+            <span className="text-[11px] text-gray-500">
+              Connect your wallet to see your active orders.
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="w-full flex flex-col gap-2 overflow-x-auto">
+          {displayedOrders.map((order) => {
+            const isEditing = editingOrderId === order.id;
+
+            return (
+              <div
+                key={order.id}
+                className="w-full bg-white/5 border border-white/10 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                {/* Order Information */}
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white">
+                      {order.sellTokenSymbol} → {order.buyTokenSymbol}
+                    </span>
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
+                        order.status === "open"
+                          ? "bg-[#00C3FE]/20 text-[#00C3FE] border border-[#00C3FE]/30"
+                          : order.status === "filled"
+                            ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                            : "bg-red-500/20 text-red-400 border border-red-500/30"
+                      }`}
+                    >
+                      {order.status}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
+                    <span>
+                      Selling:{" "}
+                      <strong className="text-gray-200">
+                        {order.sellAmount} {order.sellTokenSymbol}
+                      </strong>
+                    </span>
+                    <span>
+                      Est. Receive:{" "}
+                      <strong className="text-gray-200">
+                        {order.buyAmount} {order.buyTokenSymbol}
+                      </strong>
+                    </span>
+                    <span>
+                      Expires:{" "}
+                      <strong className="text-gray-300">{order.expiry}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Target Price & Action Buttons */}
+                <div className="flex items-center gap-3 self-end sm:self-center">
+                  <div className="flex flex-col items-end">
+                    <span className="text-[10px] text-gray-400">
+                      Target Price
+                    </span>
+                    {isEditing ? (
+                      <div className="flex items-center gap-1 mt-0.5">
+                        <input
+                          type="number"
+                          value={editPrice}
+                          onChange={(e) => setEditPrice(e.target.value)}
+                          className="w-20 h-7 bg-white/10 border border-[#00C3FE] rounded px-1.5 text-xs text-white outline-none text-right"
+                        />
+                        <button
+                          onClick={() => handleSaveEdit(order.id)}
+                          className="h-7 px-2 bg-[#00C3FE] text-black font-bold rounded text-[10px] hover:opacity-90"
+                        >
+                          Save
+                        </button>
+                        <button
+                          onClick={() => setEditingOrderId(null)}
+                          className="h-7 px-1.5 bg-white/10 text-gray-300 rounded text-[10px] hover:text-white"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="font-semibold text-white">
+                        {order.targetPrice} {order.buyTokenSymbol}
+                      </span>
+                    )}
+                  </div>
+
+                  {order.status === "open" && !isEditing && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleStartEdit(order)}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-[11px] font-semibold transition-colors border border-white/10"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleCancel(order)}
+                        className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[11px] font-semibold transition-colors border border-red-500/30"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
