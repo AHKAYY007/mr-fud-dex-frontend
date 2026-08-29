@@ -18,6 +18,7 @@ import TokenSelectorModal, {
   TokenItem,
   TOKEN_LIST,
 } from "./TokenSelectorModal";
+import SlippageSettingsModal from "./SlippageSettingsModal";
 import toast from "react-hot-toast";
 
 // Imported image variable as per requirement
@@ -43,16 +44,24 @@ export default function SwapPage() {
   const [limitPrice, setLimitPrice] = useState<string>("");
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
 
-  // Live on-chain routing & quotes
+  // Slippage & Transaction Settings State
+  const [slippage, setSlippage] = useState<number>(0.5);
+  const [deadlineMinutes, setDeadlineMinutes] = useState<number>(20);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isHighImpactAcknowledged, setIsHighImpactAcknowledged] =
+    useState<boolean>(false);
+
+  // Live on-chain routing & quotes with dynamic slippage
   const {
     estimatedReceive: liveEstimatedReceive,
     priceImpact,
     exchangeRate: liveExchangeRate,
+    minimumReceived,
     routePath,
     routeType,
     isLoading: isQuoteLoading,
     error: quoteError,
-  } = useSwapQuote(sellToken, buyToken, sellAmount);
+  } = useSwapQuote(sellToken, buyToken, sellAmount, slippage);
 
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
@@ -277,9 +286,31 @@ export default function SwapPage() {
               </button>
             </div>
 
-            <span className="text-[10px] font-medium bg-gradient-to-r from-[#F7E436] to-[#05E02B] bg-clip-text text-transparent">
-              Limit V1
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-medium bg-gradient-to-r from-[#F7E436] to-[#05E02B] bg-clip-text text-transparent">
+                Limit V1
+              </span>
+              <button
+                onClick={() => setIsSettingsOpen(true)}
+                title="Transaction Settings"
+                className="flex items-center gap-1 px-2 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition-all text-[10px]"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+                <span>{slippage}%</span>
+              </button>
+            </div>
           </div>
 
           {/* Swap Inputs Wrapper */}
@@ -638,6 +669,50 @@ export default function SwapPage() {
             )}
           </div>
 
+          {/* High / Extreme Price Impact Alert Box */}
+          {priceImpact > 5 && sellAmount && (
+            <div
+              className={`w-full rounded-xl p-3 text-xs flex flex-col gap-2 border ${
+                priceImpact > 15
+                  ? "bg-red-500/15 border-red-500/30 text-red-300"
+                  : "bg-amber-500/15 border-amber-500/30 text-amber-300"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <span>
+                  ⚠️{" "}
+                  {priceImpact > 15
+                    ? "Extreme Price Impact Warning"
+                    : "High Price Impact Warning"}
+                </span>
+                <span className="ml-auto font-bold">
+                  {priceImpact.toFixed(2)}%
+                </span>
+              </div>
+              <p className="text-[11px] opacity-90 leading-tight">
+                {priceImpact > 15
+                  ? "Trading this pair will cause severe slippage and loss of value. Please confirm to proceed."
+                  : "A large price impact may result in receiving significantly fewer tokens than expected."}
+              </p>
+
+              {priceImpact > 15 && (
+                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none text-[11px] text-white">
+                  <input
+                    type="checkbox"
+                    checked={isHighImpactAcknowledged}
+                    onChange={(e) =>
+                      setIsHighImpactAcknowledged(e.target.checked)
+                    }
+                    className="rounded border-red-400 text-red-500 focus:ring-0"
+                  />
+                  <span>
+                    I understand the extreme price impact and wish to proceed
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
           {/* Swap CTA / Connect Wallet Button */}
           {isConnected ? (
             <button
@@ -645,7 +720,8 @@ export default function SwapPage() {
               disabled={
                 isSwapping ||
                 isQuoteLoading ||
-                Boolean(quoteError && sellAmount)
+                Boolean(quoteError && sellAmount) ||
+                (priceImpact > 15 && !isHighImpactAcknowledged)
               }
               className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
             >
@@ -805,6 +881,18 @@ export default function SwapPage() {
                   </span>
                 </div>
 
+                {/* Minimum Received after slippage */}
+                {minimumReceived && (
+                  <div className="w-full flex items-center justify-between text-sm">
+                    <span className="text-[#C3C5D9] font-normal leading-5">
+                      Minimum Received
+                    </span>
+                    <span className="text-xs font-semibold text-white">
+                      {minimumReceived} {buyToken.symbol}
+                    </span>
+                  </div>
+                )}
+
                 <div className="w-full flex items-center justify-between text-sm">
                   <span className="text-[#C3C5D9] font-normal leading-5">
                     Network Fee
@@ -827,6 +915,16 @@ export default function SwapPage() {
             )}
           </div>
         </div>
+
+        {/* Slippage & Transaction Settings Modal */}
+        <SlippageSettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          slippage={slippage}
+          onSlippageChange={(val) => setSlippage(val)}
+          deadlineMinutes={deadlineMinutes}
+          onDeadlineChange={(val) => setDeadlineMinutes(val)}
+        />
 
         {/* Chart & History Action Toggles */}
         <div className="w-full flex items-center gap-2 justify-start px-1 mt-1">
