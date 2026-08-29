@@ -13,6 +13,7 @@ import {
   ETH as ETHSvg,
   Eye as EyeSvg,
 } from "@/components/svgs";
+import { useRouteTokenSelector } from "@/web3/hooks/useRouteTokenSelector";
 import TokenSelectorModal, {
   TokenItem,
   TOKEN_LIST,
@@ -27,14 +28,21 @@ export default function SwapPage() {
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const router = useRouter();
 
+  const {
+    sellToken,
+    buyToken,
+    isBondingCurveRoute,
+    setSellToken,
+    setBuyToken,
+    reverseTokens,
+  } = useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1]);
+
   const [activeTab, setActiveTab] = useState<"swap" | "limit" | "chart">(
     "swap",
   );
   const [activeView, setActiveView] = useState<"chart" | "history" | null>(
     null,
   );
-  const [sellToken, setSellToken] = useState<TokenItem>(TOKEN_LIST[0]); // BNB
-  const [buyToken, setBuyToken] = useState<TokenItem>(TOKEN_LIST[2]); // USDC
   const [sellAmount, setSellAmount] = useState<string>("");
   const [limitPrice, setLimitPrice] = useState<string>("");
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
@@ -98,8 +106,7 @@ export default function SwapPage() {
 
   // Flip sell and buy tokens
   const handleReverseTokens = () => {
-    setSellToken(buyToken);
-    setBuyToken(sellToken);
+    reverseTokens();
     if (estimatedReceive) {
       setSellAmount(estimatedReceive);
     }
@@ -107,14 +114,8 @@ export default function SwapPage() {
 
   const handleTokenSelect = (token: TokenItem) => {
     if (modalMode === "sell") {
-      if (token.symbol === buyToken.symbol) {
-        setBuyToken(sellToken);
-      }
       setSellToken(token);
     } else if (modalMode === "buy") {
-      if (token.symbol === sellToken.symbol) {
-        setSellToken(buyToken);
-      }
       setBuyToken(token);
     }
     setModalMode(null);
@@ -295,8 +296,22 @@ export default function SwapPage() {
                   onClick={() => setModalMode("sell")}
                   className="flex items-center gap-1.5 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1.5 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
                 >
-                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
-                    <sellToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white/10">
+                    {sellToken.SvgIcon ? (
+                      <sellToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                    ) : sellToken.image ? (
+                      <Image
+                        src={sellToken.image}
+                        alt={sellToken.symbol}
+                        width={19}
+                        height={19}
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      <span className="text-[9px] font-bold text-white uppercase">
+                        {sellToken.symbol.slice(0, 2)}
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs font-medium text-[#DFE2F2] leading-6">
                     {sellToken.symbol}
@@ -361,8 +376,22 @@ export default function SwapPage() {
                   onClick={() => setModalMode("buy")}
                   className="flex items-center gap-1.5 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1.5 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
                 >
-                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0">
-                    <buyToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                  <div className="w-[19px] h-[19px] rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white/10">
+                    {buyToken.SvgIcon ? (
+                      <buyToken.SvgIcon className="w-[19px] h-[19px] rounded-full" />
+                    ) : buyToken.image ? (
+                      <Image
+                        src={buyToken.image}
+                        alt={buyToken.symbol}
+                        width={19}
+                        height={19}
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      <span className="text-[9px] font-bold text-white uppercase">
+                        {buyToken.symbol.slice(0, 2)}
+                      </span>
+                    )}
                   </div>
                   <span className="text-xs font-medium text-[#DFE2F2] leading-6">
                     {buyToken.symbol}
@@ -702,7 +731,27 @@ export default function SwapPage() {
                   <div className="flex items-center gap-1.5 text-xs text-white">
                     <span className="font-normal">{sellToken.symbol}</span>
                     <span className="text-[#C3C5D9] text-[10px]">&gt;</span>
+                    {sellToken.symbol !== "BNB" &&
+                      buyToken.symbol !== "BNB" && (
+                        <>
+                          <span className="font-normal text-gray-400">
+                            WBNB
+                          </span>
+                          <span className="text-[#C3C5D9] text-[10px]">
+                            &gt;
+                          </span>
+                        </>
+                      )}
                     <span className="font-normal">{buyToken.symbol}</span>
+                    <span
+                      className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                        isBondingCurveRoute
+                          ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
+                          : "bg-[#00C3FE]/20 text-[#00C3FE] border border-[#00C3FE]/30"
+                      }`}
+                    >
+                      {isBondingCurveRoute ? "Bonding Curve" : "PancakeSwap V2"}
+                    </span>
                   </div>
                 </div>
 
