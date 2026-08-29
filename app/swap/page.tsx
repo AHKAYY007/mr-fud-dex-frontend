@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useAccount } from "wagmi";
@@ -36,7 +36,7 @@ import TransactionLifecycleModal, {
 } from "@/components/feedback/TransactionLifecycleModal";
 import { useBalance } from "wagmi";
 
-export default function SwapPage() {
+function SwapContent() {
   const { isConnected, address } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const router = useRouter();
@@ -1660,5 +1660,19 @@ export default function SwapPage() {
         selectedToken={modalMode === "sell" ? sellToken : buyToken}
       />
     </div>
+  );
+}
+
+export default function SwapPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="w-full min-h-screen bg-[#0077D3] flex items-center justify-center text-white text-sm">
+          Loading Swap...
+        </div>
+      }
+    >
+      <SwapContent />
+    </Suspense>
   );
 }
