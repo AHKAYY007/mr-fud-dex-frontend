@@ -25,6 +25,10 @@ import toast from "react-hot-toast";
 import bitcoinHeroImg from "@/assets/bitcoin-image.png";
 
 import { useSwapQuote } from "@/web3/hooks/useSwapQuote";
+import { useTokenAllowance } from "@/web3/hooks/useTokenAllowance";
+import TransactionLifecycleModal, {
+  TxLifecycleStatus,
+} from "@/components/feedback/TransactionLifecycleModal";
 
 export default function SwapPage() {
   const { isConnected } = useAccount();
@@ -50,6 +54,23 @@ export default function SwapPage() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isHighImpactAcknowledged, setIsHighImpactAcknowledged] =
     useState<boolean>(false);
+
+  // Transaction Lifecycle Modal State
+  const [txModalStatus, setTxModalStatus] = useState<TxLifecycleStatus>("idle");
+  const [txHash, setTxHash] = useState<string | undefined>(undefined);
+  const [txErrorMessage, setTxErrorMessage] = useState<string | undefined>(
+    undefined,
+  );
+
+  // Balance and Allowance Check
+  const {
+    userBalance,
+    isInsufficientBalance,
+    needsApproval,
+    isApproving,
+    approveToken,
+    refetchBalances,
+  } = useTokenAllowance(sellToken, sellAmount);
 
   // Live on-chain routing & quotes with dynamic slippage
   const {
@@ -149,16 +170,36 @@ export default function SwapPage() {
       return;
     }
 
+    if (isInsufficientBalance) {
+      toast.error(`Insufficient ${sellToken.symbol} balance`);
+      return;
+    }
+
     setIsSwapping(true);
+    setTxModalStatus("awaiting_wallet");
+
+    // Simulate wallet popup & submission
     setTimeout(() => {
-      setIsSwapping(false);
-      toast.success(
-        activeTab === "limit"
-          ? `Limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}`
-          : `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
-      );
-      setSellAmount("");
-      setLimitPrice("");
+      setTxModalStatus("pending");
+      const fakeHash =
+        "0x" +
+        Array.from({ length: 64 }, () =>
+          Math.floor(Math.random() * 16).toString(16),
+        ).join("");
+      setTxHash(fakeHash);
+
+      setTimeout(() => {
+        setIsSwapping(false);
+        setTxModalStatus("confirmed");
+        refetchBalances();
+        toast.success(
+          activeTab === "limit"
+            ? `Limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}`
+            : `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
+        );
+        setSellAmount("");
+        setLimitPrice("");
+      }, 2500);
     }, 1500);
   };
 
@@ -373,9 +414,49 @@ export default function SwapPage() {
                 </button>
               </div>
 
-              <span className="text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5">
-                ${sellValueUSD}
-              </span>
+              <div className="w-full flex items-center justify-between pt-1">
+                <span className="text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5">
+                  ${sellValueUSD}
+                </span>
+
+                {/* Connected Wallet Balance & Quick Percentage Selectors */}
+                {isConnected && (
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-[11px] text-gray-400">
+                      Bal:{" "}
+                      <span className="text-white font-medium">
+                        {parseFloat(userBalance) > 0
+                          ? parseFloat(userBalance).toFixed(4)
+                          : "0.00"}
+                      </span>
+                    </span>
+
+                    <div className="flex items-center gap-1 ml-1">
+                      {[25, 50, 75].map((pct) => (
+                        <button
+                          key={pct}
+                          onClick={() => {
+                            const val = (
+                              parseFloat(userBalance) *
+                              (pct / 100)
+                            ).toFixed(4);
+                            setSellAmount(parseFloat(val) > 0 ? val : "");
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/15 text-[10px] font-semibold text-gray-300 hover:text-white transition-colors"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                      <button
+                        onClick={() => setSellAmount(userBalance)}
+                        className="px-1.5 py-0.5 rounded bg-[#00C3FE]/20 hover:bg-[#00C3FE]/30 text-[10px] font-bold text-[#00C3FE] transition-colors"
+                      >
+                        MAX
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Middle Direction Reverse Button */}
@@ -715,39 +796,72 @@ export default function SwapPage() {
 
           {/* Swap CTA / Connect Wallet Button */}
           {isConnected ? (
-            <button
-              onClick={handleAction}
-              disabled={
-                isSwapping ||
-                isQuoteLoading ||
-                Boolean(quoteError && sellAmount) ||
-                (priceImpact > 15 && !isHighImpactAcknowledged)
-              }
-              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#00C3FE"
-                    strokeWidth="1.5"
-                    strokeMiterlimit="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
+            needsApproval ? (
+              <button
+                onClick={async () => {
+                  try {
+                    setTxModalStatus("awaiting_wallet");
+                    const hash = await approveToken();
+                    if (hash) {
+                      setTxHash(hash);
+                      setTxModalStatus("pending");
+                      setTimeout(() => {
+                        setTxModalStatus("confirmed");
+                        refetchBalances();
+                      }, 2000);
+                    }
+                  } catch (err: unknown) {
+                    const msg =
+                      err instanceof Error ? err.message : String(err);
+                    setTxErrorMessage(msg);
+                    setTxModalStatus("failed");
+                  }
+                }}
+                disabled={isApproving || isInsufficientBalance}
+                className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isApproving ? "Approving..." : `Approve ${sellToken.symbol}`}
+              </button>
+            ) : (
+              <button
+                onClick={handleAction}
+                disabled={
+                  isSwapping ||
+                  isQuoteLoading ||
+                  isInsufficientBalance ||
+                  Boolean(quoteError && sellAmount) ||
+                  (priceImpact > 15 && !isHighImpactAcknowledged)
+                }
+                className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
+                      stroke="#00C3FE"
+                      strokeWidth="1.5"
+                      strokeMiterlimit="10"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
 
-              <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
-                {isSwapping
-                  ? "Placing Order..."
-                  : isQuoteLoading
-                    ? "Fetching Quote..."
-                    : quoteError && sellAmount
-                      ? "Insufficient Liquidity"
-                      : "Swap"}
-              </span>
-            </button>
+                <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
+                  {isInsufficientBalance
+                    ? `Insufficient ${sellToken.symbol} Balance`
+                    : isSwapping
+                      ? "Placing Order..."
+                      : isQuoteLoading
+                        ? "Fetching Quote..."
+                        : quoteError && sellAmount
+                          ? "Insufficient Liquidity"
+                          : activeTab === "limit"
+                            ? "Create Limit Order"
+                            : "Swap"}
+                </span>
+              </button>
+            )
           ) : (
             <button
               onClick={handleAction}
@@ -924,6 +1038,20 @@ export default function SwapPage() {
           onSlippageChange={(val) => setSlippage(val)}
           deadlineMinutes={deadlineMinutes}
           onDeadlineChange={(val) => setDeadlineMinutes(val)}
+        />
+
+        {/* Transaction Lifecycle Feedback Modal */}
+        <TransactionLifecycleModal
+          isOpen={txModalStatus !== "idle"}
+          onClose={() => setTxModalStatus("idle")}
+          status={txModalStatus}
+          txHash={txHash}
+          errorMessage={txErrorMessage}
+          sellAmount={sellAmount}
+          sellSymbol={sellToken.symbol}
+          buyAmount={estimatedReceive}
+          buySymbol={buyToken.symbol}
+          onRetry={handleAction}
         />
 
         {/* Chart & History Action Toggles */}
