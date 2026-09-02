@@ -14,8 +14,10 @@ export const env = createEnv({
     NEXT_PUBLIC_RPC_URL: z.string().url(),
     NEXT_PUBLIC_SOCKET_URL: z.string().url(),
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().min(1),
+    NEXT_PUBLIC_URL: z.string().url(),
   },
   runtimeEnv: {
+    NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
     BACKEND_URL: process.env.BACKEND_URL,
     MORALIS_API_KEY: process.env.MORALIS_API_KEY,
     CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,

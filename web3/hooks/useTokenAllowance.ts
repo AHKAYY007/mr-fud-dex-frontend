@@ -35,9 +35,15 @@ export function useTokenAllowance(
   const tokenAddress = isAddress(token.address)
     ? (token.address as `0x${string}`)
     : undefined;
-  const targetSpender =
-    spenderAddress ||
-    (CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`);
+
+  const targetSpender = useMemo(() => {
+    if (spenderAddress) return spenderAddress;
+    if (token.curveAddress && isAddress(token.curveAddress)) {
+      return token.curveAddress as `0x${string}`;
+    }
+    return (CONSTANTS.OPENOCEAN_BSC_EXCHANGE_ADDRESS ||
+      CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS) as `0x${string}`;
+  }, [spenderAddress, token.curveAddress]);
 
   // 1. User Balance Check
   const { data: nativeBalanceData, refetch: refetchNativeBalance } = useBalance(

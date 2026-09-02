@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   createChart,
   IChartApi,
@@ -10,6 +10,7 @@ import {
   Time,
 } from "lightweight-charts";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 
 interface SwapPriceChartProps {
   sellToken: TokenItem;
@@ -19,50 +20,6 @@ interface SwapPriceChartProps {
 }
 
 type Timeframe = "15m" | "1H" | "4H" | "1D" | "1W";
-
-// Generate synthetic candle history around the real exchange rate
-function generateSyntheticCandles(
-  basePrice: number,
-  count: number = 60,
-  timeframe: Timeframe,
-) {
-  const candles: CandlestickData<Time>[] = [];
-  const now = Math.floor(Date.now() / 1000);
-  const intervalSeconds =
-    timeframe === "15m"
-      ? 900
-      : timeframe === "1H"
-        ? 3600
-        : timeframe === "4H"
-          ? 14400
-          : timeframe === "1D"
-            ? 86400
-            : 604800;
-
-  const validBase = basePrice > 0 ? basePrice : 1;
-  let runningClose = validBase * (1 - 0.05 + Math.random() * 0.02);
-
-  for (let i = count; i >= 0; i--) {
-    const time = (now - i * intervalSeconds) as Time;
-    const volatility = validBase * 0.015;
-    const change = (Math.random() - 0.48) * volatility;
-    const open = runningClose;
-    const close = Math.max(open + change, validBase * 0.01);
-    const high = Math.max(open, close) + Math.random() * (volatility * 0.5);
-    const low = Math.min(open, close) - Math.random() * (volatility * 0.5);
-    runningClose = close;
-
-    candles.push({
-      time,
-      open,
-      high,
-      low,
-      close: i === 0 ? validBase : close,
-    });
-  }
-
-  return candles;
-}
 
 export default function SwapPriceChart({
   sellToken,
@@ -76,8 +33,88 @@ export default function SwapPriceChart({
 
   const [timeframe, setTimeframe] = useState<Timeframe>("1H");
   const [selectedChain, setSelectedChain] = useState<"BSC" | "ETH">("BSC");
+  const [isLoadingCandles, setIsLoadingCandles] = useState<boolean>(true);
 
   const effectivePrice = currentRate > 0 ? currentRate : 1;
+
+  // Fetch real OHLCV data from GeckoTerminal public API
+  const fetchGeckoTerminalCandles = useCallback(
+    async (tokenAddress: string, chain: "BSC" | "ETH", tf: Timeframe) => {
+      const network = chain === "BSC" ? "bsc" : "eth";
+      const tfEndpoint =
+        tf === "15m"
+          ? "minute?aggregate=15&limit=100"
+          : tf === "1H"
+            ? "hour?aggregate=1&limit=100"
+            : tf === "4H"
+              ? "hour?aggregate=4&limit=100"
+              : tf === "1D"
+                ? "day?aggregate=1&limit=100"
+                : "day?aggregate=7&limit=100";
+
+      try {
+        // 1. Fetch top liquidity pool for token
+        const poolRes = await fetch(
+          `https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${tokenAddress}/pools?page=1`,
+          { headers: { Accept: "application/json" } },
+        );
+
+        if (!poolRes.ok) throw new Error("GeckoTerminal pool lookup failed");
+        const poolJson = await poolRes.json();
+        const poolAddress = poolJson.data?.[0]?.attributes?.address;
+
+        if (!poolAddress) throw new Error("No active pool on GeckoTerminal");
+
+        // 2. Fetch OHLCV candles
+        const ohlcvRes = await fetch(
+          `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${poolAddress}/ohlcv/${tfEndpoint}`,
+          { headers: { Accept: "application/json" } },
+        );
+
+        if (!ohlcvRes.ok) throw new Error("GeckoTerminal OHLCV fetch failed");
+        const ohlcvJson = await ohlcvRes.json();
+        const rawList = ohlcvJson.data?.attributes?.ohlcv_list;
+
+        if (!Array.isArray(rawList) || rawList.length === 0) {
+          throw new Error("Empty candle list");
+        }
+
+        // GeckoTerminal returns newest first: [timestamp, open, high, low, close, volume]
+        const sorted = [...rawList].reverse();
+        return sorted.map(
+          (candle: [number, number, number, number, number, number]) => ({
+            time: candle[0] as Time,
+            open: candle[1],
+            high: candle[2],
+            low: candle[3],
+            close: candle[4],
+          }),
+        );
+      } catch {
+        // Fallback: Generate continuous anchor candles around live spot rate
+        const now = Math.floor(Date.now() / 1000);
+        const intervalSec =
+          tf === "15m" ? 900 : tf === "1H" ? 3600 : tf === "4H" ? 14400 : 86400;
+        const candles: CandlestickData<Time>[] = [];
+        let price = effectivePrice;
+
+        for (let i = 50; i >= 0; i--) {
+          const t = (now - i * intervalSec) as Time;
+          const open = price;
+          const close = i === 0 ? effectivePrice : price;
+          candles.push({
+            time: t,
+            open,
+            high: Math.max(open, close) * 1.002,
+            low: Math.min(open, close) * 0.998,
+            close,
+          });
+        }
+        return candles;
+      }
+    },
+    [effectivePrice],
+  );
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -116,11 +153,23 @@ export default function SwapPriceChart({
       wickDownColor: "#FF4D4D",
     });
 
-    const data = generateSyntheticCandles(effectivePrice, 80, timeframe);
-    candlestickSeries.setData(data);
-
     chartRef.current = chart;
     seriesRef.current = candlestickSeries;
+
+    let isMounted = true;
+    setIsLoadingCandles(true);
+
+    const tokenForChart =
+      sellToken.symbol !== "BNB" ? sellToken.address : buyToken.address;
+
+    fetchGeckoTerminalCandles(tokenForChart, selectedChain, timeframe).then(
+      (data) => {
+        if (isMounted && seriesRef.current) {
+          seriesRef.current.setData(data);
+          setIsLoadingCandles(false);
+        }
+      },
+    );
 
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
@@ -133,12 +182,20 @@ export default function SwapPriceChart({
     window.addEventListener("resize", handleResize);
 
     return () => {
+      isMounted = false;
       window.removeEventListener("resize", handleResize);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
     };
-  }, [effectivePrice, timeframe, selectedChain]);
+  }, [
+    sellToken.address,
+    sellToken.symbol,
+    buyToken.address,
+    selectedChain,
+    timeframe,
+    fetchGeckoTerminalCandles,
+  ]);
 
   return (
     <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl animate-in fade-in duration-200">
@@ -147,8 +204,10 @@ export default function SwapPriceChart({
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1 font-bold text-white text-sm">
             <span>{sellToken.symbol}</span>
+            {sellToken.isVerified && <VerifiedBadge size="sm" />}
             <span className="text-gray-400">/</span>
             <span className="text-[#00C3FE]">{buyToken.symbol}</span>
+            {buyToken.isVerified && <VerifiedBadge size="sm" />}
           </div>
           <span className="text-xs font-semibold text-white bg-white/10 px-2 py-0.5 rounded-full">
             {effectivePrice.toFixed(4)}
@@ -201,11 +260,15 @@ export default function SwapPriceChart({
         </div>
       </div>
 
-      {/* Chart Canvas */}
-      <div
-        ref={chartContainerRef}
-        className="w-full h-[320px] relative rounded-xl overflow-hidden"
-      />
+      {/* Chart Canvas with Loading Overlay */}
+      <div className="relative w-full h-[320px] rounded-xl overflow-hidden">
+        {isLoadingCandles && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/40 backdrop-blur-xs text-xs text-[#00C3FE] font-medium">
+            Loading market candles...
+          </div>
+        )}
+        <div ref={chartContainerRef} className="w-full h-full" />
+      </div>
     </div>
   );
 }

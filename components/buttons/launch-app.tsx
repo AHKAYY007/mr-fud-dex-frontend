@@ -9,7 +9,7 @@ function LaunchApp() {
 
   return show ? (
     <Link
-      href={"/connect"}
+      href={"/swap"}
       className="bg-[#00C3FE] rounded-[7px] text-[#FFFFFF] px-6 py-3 sm:font-bold text-sm sm:text-lg transition-class max-sm:translate-x-8 hover:opacity-80 launch sm:w-40 text-center"
     >
       Launch App

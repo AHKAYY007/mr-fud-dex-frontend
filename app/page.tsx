@@ -9,7 +9,7 @@ export default function Home() {
     {
       title: "Create now",
       description: "Connect your wallet and create for free",
-      href: "/connect",
+      href: "/swap",
     },
     {
       title: "Create on telegram bot",

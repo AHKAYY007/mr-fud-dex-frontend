@@ -1,11 +1,12 @@
 import type { NextConfig } from "next";
+import "./lib/env";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  typescript: {
-    ignoreBuildErrors: false,
-    tsconfigPath: "tsconfig.json",
-  },
+  // typescript: {
+  //   ignoreBuildErrors: false,
+  //   tsconfigPath: "tsconfig.json",
+  // },
   redirects() {
     return Promise.resolve([
       {

@@ -18,6 +18,8 @@ export interface LimitOrder {
   status: "open" | "filled" | "cancelled" | "expired";
   createdAt: number;
   txHash?: string;
+  signature?: string;
+  orderHash?: string;
 }
 
 interface LimitOrderState {

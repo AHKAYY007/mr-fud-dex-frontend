@@ -1,12 +1,13 @@
 /* eslint-disable no-restricted-syntax -- Web3 contract queries and address validation require type assertions */
 import { useState, useEffect, useMemo } from "react";
-import { usePublicClient } from "wagmi";
+import { usePublicClient, useAccount } from "wagmi";
 import { useQuery } from "@tanstack/react-query";
 import { parseUnits, formatUnits, isAddress } from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
+import { fetchOpenOceanQuote } from "@/lib/api/openocean";
 
 export interface SwapQuoteResult {
   estimatedReceive: string;
@@ -14,7 +15,11 @@ export interface SwapQuoteResult {
   exchangeRate: number;
   minimumReceived: string;
   routePath: string[];
-  routeType: "Bonding Curve" | "PancakeSwap V2" | "Direct";
+  routeType:
+    "Bonding Curve" | "OpenOcean Aggregator" | "PancakeSwap V2" | "Direct";
+  txTo?: `0x${string}`;
+  txData?: `0x${string}`;
+  txValue?: bigint;
   isLoading: boolean;
   error: string | null;
   refetchQuote: () => void;
@@ -24,7 +29,7 @@ export interface SwapQuoteResult {
  * useSwapQuote:
  * - Computes real-time swap routing and quotes via TanStack React Query
  * - If token is in internal bonding curve: queries getTokensOut() or getMinEthOut()
- * - If token is graduated or standard BEP-20: queries PancakeSwap V2 getAmountsOut()
+ * - If token is graduated or standard BEP-20: queries OpenOcean DEX Aggregator API with fallback to PancakeSwap V2
  * - Includes automatic debouncing, slippage tolerance calculation, and price impact estimation
  */
 export function useSwapQuote(
@@ -36,6 +41,7 @@ export function useSwapQuote(
 ) {
   const [debouncedSellAmount, setDebouncedSellAmount] = useState(sellAmount);
   const publicClient = usePublicClient();
+  const { address: userAddress } = useAccount();
 
   // Debounce user input
   useEffect(() => {
@@ -87,6 +93,7 @@ export function useSwapQuote(
       slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
+      userAddress,
     ],
     [
       sellAddress,
@@ -95,6 +102,7 @@ export function useSwapQuote(
       slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
+      userAddress,
     ],
   );
 
@@ -124,10 +132,6 @@ export function useSwapQuote(
         };
       }
 
-      if (!publicClient) {
-        throw new Error("Public client not available");
-      }
-
       const amountInUnits = parseUnits(
         debouncedSellAmount,
         sellToken.decimals || 18,
@@ -135,7 +139,7 @@ export function useSwapQuote(
 
       // Case A: Internal Bonding Curve Route
       const curveAddress = sellToken.curveAddress || buyToken.curveAddress;
-      if (curveAddress && isAddress(curveAddress)) {
+      if (curveAddress && isAddress(curveAddress) && publicClient) {
         const typedCurve = curveAddress as `0x${string}`;
 
         if (isSellBNB) {
@@ -187,7 +191,59 @@ export function useSwapQuote(
         }
       }
 
-      // Case B: Standard DEX Route (PancakeSwap V2 Router)
+      // Case B: OpenOcean Aggregator Route
+      try {
+        const openOceanRes = await fetchOpenOceanQuote({
+          inTokenAddress: isSellBNB
+            ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+            : sellAddress,
+          outTokenAddress: isBuyBNB
+            ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+            : buyAddress,
+          amount: debouncedSellAmount,
+          slippage: slippagePercent,
+          account: userAddress,
+        });
+
+        if (openOceanRes.code === 200 && openOceanRes.data) {
+          const ooData = openOceanRes.data;
+          const rawOut = formatUnits(
+            BigInt(ooData.outAmount),
+            buyToken.decimals || 18,
+          );
+          const outNum = parseFloat(rawOut);
+          const rate = outNum / parsedAmount;
+          const minOutRaw = ooData.minOutAmount
+            ? formatUnits(BigInt(ooData.minOutAmount), buyToken.decimals || 18)
+            : (outNum * (1 - slippagePercent / 100)).toFixed(4);
+          const impact = parseFloat(ooData.price_impact || "0");
+
+          return {
+            estimatedReceive:
+              outNum > 0
+                ? outNum < 0.0001
+                  ? "<0.0001"
+                  : outNum.toFixed(4)
+                : "0.00",
+            priceImpact: Number(impact.toFixed(2)),
+            exchangeRate: rate,
+            minimumReceived: parseFloat(minOutRaw).toFixed(4),
+            routePath: [sellToken.symbol, "OpenOcean", buyToken.symbol],
+            routeType: "OpenOcean Aggregator" as const,
+            txTo: ooData.to ? (ooData.to as `0x${string}`) : undefined,
+            txData: ooData.data ? (ooData.data as `0x${string}`) : undefined,
+            txValue: ooData.value ? BigInt(ooData.value) : undefined,
+          };
+        }
+      } catch {
+        // Fallback to PancakeSwap V2 below
+      }
+
+      // Case C: Standard Fallback (PancakeSwap V2 Router)
+      if (!publicClient) {
+        throw new Error("Public client not available for fallback query");
+      }
+
       const amountsOut = (await publicClient.readContract({
         address: routerAddress,
         abi: PancakeRouterABI,
@@ -235,7 +291,7 @@ export function useSwapQuote(
         routeType: "PancakeSwap V2" as const,
       };
     },
-    enabled: Boolean(publicClient && parseFloat(debouncedSellAmount) > 0),
+    enabled: Boolean(parseFloat(debouncedSellAmount) > 0),
     staleTime: 12_000,
     refetchInterval: 15_000,
   });
@@ -247,6 +303,9 @@ export function useSwapQuote(
     minimumReceived: data?.minimumReceived ?? "",
     routePath: data?.routePath ?? [],
     routeType: data?.routeType ?? "Direct",
+    txTo: data?.txTo,
+    txData: data?.txData,
+    txValue: data?.txValue,
     isLoading,
     error: error ? "Insufficient liquidity for this trade" : null,
     refetchQuote: refetch,

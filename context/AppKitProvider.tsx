@@ -1,11 +1,12 @@
 "use client";
 
-import { wagmiAdapter, projectId } from "./wagmi.config";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createAppKit } from "@reown/appkit/react";
+import logo2 from "@/public/mrfud logo2.png";
 import { bsc } from "@reown/appkit/networks";
-import React, { type ReactNode } from "react";
+import { createAppKit } from "@reown/appkit/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type ReactNode } from "react";
 import { cookieToInitialState, WagmiProvider, type Config } from "wagmi";
+import { projectId, wagmiAdapter } from "./wagmi.config";
 
 // Set up queryClient
 const queryClient = new QueryClient();
@@ -14,10 +15,10 @@ const queryClient = new QueryClient();
 const metadata = {
   title: "MrFud.fun",
   name: "MrFud.fun",
-  url: "https://mrfud.meme",
+  url: "https://mr-fud-five.vercel.app",
   description:
     "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
-  icons: ["https://mrfud.meme/public/mrfud logo2.png"],
+  icons: [logo2.src],
 };
 
 // Create the modal when projectId exists, or provide safe dummy for SSR/build

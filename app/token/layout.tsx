@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import catbg from "@/public/cat_bg.jpg";
 
 export const metadata: Metadata = {
   title: "Ocicat coin",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
     siteName: "Ocicat coin",
     images: [
       {
-        url: "https://mrfud.meme/cat_bg.jpg",
+        url: catbg.src,
         width: 800,
         height: 600,
         alt: "Ocicat image Alt",

@@ -3,10 +3,18 @@
 import React, { useState, useMemo, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useAccount } from "wagmi";
-import { useRouter } from "next/navigation";
+import {
+  useAccount,
+  useBalance,
+  useSendTransaction,
+  useWriteContract,
+  usePublicClient,
+  useSignTypedData,
+} from "wagmi";
+import { modal } from "@/context/AppKitProvider";
+import { parseUnits, parseEther, isAddress } from "viem";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
-import { formatWalletAddress, copyToClipboard } from "@/lib/utils";
+import { formatWalletAddress } from "@/lib/utils";
 import {
   BNB as BNBSvg,
   USDC as USDCSvg,
@@ -22,6 +30,7 @@ import SlippageSettingsModal from "./SlippageSettingsModal";
 import SwapPriceChart from "./SwapPriceChart";
 import LimitOrdersTable from "./LimitOrdersTable";
 import TokenWarningModal from "./TokenWarningModal";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useLimitOrderStore } from "@/store/limitOrderStore";
 import toast from "react-hot-toast";
 
@@ -34,17 +43,23 @@ import { useNetworkManager } from "@/web3/hooks/useNetworkManager";
 import TransactionLifecycleModal, {
   TxLifecycleStatus,
 } from "@/components/feedback/TransactionLifecycleModal";
-import { useBalance } from "wagmi";
+import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
+import { CONSTANTS } from "@/web3/config/constants";
 
 function SwapContent() {
   const { isConnected, address } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
-  const router = useRouter();
+  const publicClient = usePublicClient();
 
-  // Rule 2: Supported Network Manager (BSC 56)
+  // Supported Network Manager (BSC 56)
   const { isCorrectNetwork, isSwitching, switchToBsc } = useNetworkManager();
 
-  // Rule 7: Native BNB Gas Balance Validation
+  // Web3 Execution Hooks
+  const { sendTransactionAsync } = useSendTransaction();
+  const { writeContractAsync } = useWriteContract();
+  const { signTypedDataAsync } = useSignTypedData();
+
+  // Native BNB Gas Balance Validation
   const { data: bnbGasBalanceData } = useBalance({
     address: isConnected ? address : undefined,
     chainId: 56,
@@ -70,11 +85,32 @@ function SwapContent() {
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
 
   // Slippage & Transaction Settings State
-  const [slippage, setSlippage] = useState<number>(0.5);
+  const [userSlippage, setUserSlippage] = useState<number>(0.5);
   const [deadlineMinutes, setDeadlineMinutes] = useState<number>(20);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isHighImpactAcknowledged, setIsHighImpactAcknowledged] =
     useState<boolean>(false);
+
+  // Smart Auto-Slippage: automatically adjust to cover token tax if detected
+  const maxTokenTax = useMemo(() => {
+    return Math.max(
+      sellToken.sellTax || 0,
+      buyToken.buyTax || 0,
+      buyToken.sellTax || 0,
+    );
+  }, [sellToken.sellTax, buyToken.buyTax, buyToken.sellTax]);
+
+  const effectiveSlippage = useMemo(() => {
+    if (maxTokenTax > 0) {
+      return Math.max(userSlippage, Math.ceil(maxTokenTax + 0.5));
+    }
+    return userSlippage;
+  }, [userSlippage, maxTokenTax]);
+
+  // Honeypot detection hard block
+  const isHoneypotDetected = Boolean(
+    sellToken.isHoneypot || buyToken.isHoneypot,
+  );
 
   // Transaction Lifecycle Modal State
   const [txModalStatus, setTxModalStatus] = useState<TxLifecycleStatus>("idle");
@@ -93,7 +129,7 @@ function SwapContent() {
     refetchBalances,
   } = useTokenAllowance(sellToken, sellAmount);
 
-  // Live on-chain routing & quotes with dynamic slippage
+  // Live on-chain routing & quotes with dynamic slippage & OpenOcean calldata
   const {
     estimatedReceive: liveEstimatedReceive,
     priceImpact,
@@ -101,9 +137,12 @@ function SwapContent() {
     minimumReceived,
     routePath,
     routeType,
+    txTo,
+    txData,
+    txValue,
     isLoading: isQuoteLoading,
     error: quoteError,
-  } = useSwapQuote(sellToken, buyToken, sellAmount, slippage);
+  } = useSwapQuote(sellToken, buyToken, sellAmount, effectiveSlippage);
 
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
@@ -119,6 +158,14 @@ function SwapContent() {
 
   // Token Selector Modal State
   const [modalMode, setModalMode] = useState<"sell" | "buy" | null>(null);
+
+  // Token Warning Modal State (GoPlus Security & Low Liquidity)
+  const [warningToken, setWarningToken] = useState<TokenItem | null>(null);
+  const [warningMode, setWarningMode] = useState<"sell" | "buy">("sell");
+  const [warningReason, setWarningReason] = useState<
+    "unverified" | "low_liquidity" | "both" | "security_risk"
+  >("unverified");
+  const [warningRisks, setWarningRisks] = useState<string[]>([]);
 
   const effectiveBnbPrice = bnbPriceUSD && bnbPriceUSD > 0 ? bnbPriceUSD : 550;
 
@@ -173,15 +220,39 @@ function SwapContent() {
     }
   };
 
-  // Token Warning Modal State (Unverified / Low Liquidity)
-  const [warningToken, setWarningToken] = useState<TokenItem | null>(null);
-  const [warningMode, setWarningMode] = useState<"sell" | "buy">("sell");
-  const [warningReason, setWarningReason] = useState<
-    "unverified" | "low_liquidity" | "both"
-  >("unverified");
+  // Select token with GoPlus Security Scan
+  const handleTokenSelect = async (token: TokenItem) => {
+    // If custom token, perform GoPlus security audit check
+    if (token.isCustom && isAddress(token.address)) {
+      try {
+        const secRes = await fetch(
+          `/api/token-security?address=${token.address}&chainId=56`,
+        );
+        if (secRes.ok) {
+          const secJson = await secRes.json();
+          const secData = secJson.data;
 
-  const handleTokenSelect = (token: TokenItem) => {
-    // Check if token is custom / unverified or low liquidity
+          if (secData) {
+            token.isHoneypot = secData.isHoneypot;
+            token.buyTax = secData.buyTax;
+            token.sellTax = secData.sellTax;
+            token.securityRisks = secData.risks;
+
+            if (!secData.isSafe || secData.risks.length > 0) {
+              setWarningToken(token);
+              setWarningMode(modalMode === "buy" ? "buy" : "sell");
+              setWarningReason("security_risk");
+              setWarningRisks(secData.risks);
+              setModalMode(null);
+              return;
+            }
+          }
+        }
+      } catch {
+        // Continue to regular unverified modal if audit call times out
+      }
+    }
+
     const isUnverified =
       token.isCustom ||
       !TOKEN_LIST.some(
@@ -205,6 +276,7 @@ function SwapContent() {
             ? "unverified"
             : "low_liquidity",
       );
+      setWarningRisks(token.securityRisks || []);
       setModalMode(null);
       return;
     }
@@ -226,9 +298,20 @@ function SwapContent() {
     setWarningToken(null);
   };
 
-  const handleAction = () => {
-    if (!isConnected) {
-      router.push("/connect");
+  // Live on-chain swap and EIP-712 limit order creation
+  const handleAction = async () => {
+    if (!isConnected || !address) {
+      modal.open();
+      return;
+    }
+
+    if (!isCorrectNetwork) {
+      await switchToBsc();
+      return;
+    }
+
+    if (isHoneypotDetected) {
+      toast.error("Cannot swap honeypot token: trading is blocked.");
       return;
     }
 
@@ -242,53 +325,189 @@ function SwapContent() {
       return;
     }
 
-    setIsSwapping(true);
-    setTxModalStatus("awaiting_wallet");
+    // 1. LIMIT ORDER FLOW (OpenOcean EIP-712 Typed Signing)
+    if (activeTab === "limit") {
+      try {
+        setIsSwapping(true);
+        setTxModalStatus("awaiting_wallet");
 
-    // Simulate wallet popup & submission
-    setTimeout(() => {
-      setTxModalStatus("pending");
-      const fakeHash =
-        "0x" +
-        Array.from({ length: 64 }, () =>
-          Math.floor(Math.random() * 16).toString(16),
-        ).join("");
-      setTxHash(fakeHash);
+        const salt = BigInt(Math.floor(Date.now() / 1000));
+        const makingAmount = parseUnits(sellAmount, sellToken.decimals || 18);
+        const targetOutput =
+          estimatedReceive ||
+          (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(4);
+        const takingAmount = parseUnits(targetOutput, buyToken.decimals || 18);
 
-      setTimeout(() => {
-        setIsSwapping(false);
+        const ZERO_ADDRESS =
+          "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
+
+        const limitContract = isAddress(
+          CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS,
+        )
+          ? CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS
+          : ("0x386121f476c2cfd7dbcf6e35567c33190cb7cbba" satisfies `0x${string}`);
+
+        const makerAsset = isAddress(sellToken.address)
+          ? sellToken.address
+          : ZERO_ADDRESS;
+        const takerAsset = isAddress(buyToken.address)
+          ? buyToken.address
+          : ZERO_ADDRESS;
+
+        // Sign typed EIP-712 message for OpenOcean Limit Order
+        const signature = await signTypedDataAsync({
+          domain: {
+            name: "OpenOcean Limit Order",
+            version: "1",
+            chainId: 56,
+            verifyingContract: limitContract,
+          },
+          types: {
+            Order: [
+              { name: "salt", type: "uint256" },
+              { name: "makerAsset", type: "address" },
+              { name: "takerAsset", type: "address" },
+              { name: "maker", type: "address" },
+              { name: "receiver", type: "address" },
+              { name: "allowedSender", type: "address" },
+              { name: "makingAmount", type: "uint256" },
+              { name: "takingAmount", type: "uint256" },
+              { name: "offsets", type: "uint256" },
+              { name: "interactions", type: "bytes" },
+            ],
+          },
+          primaryType: "Order",
+          message: {
+            salt: salt,
+            makerAsset: makerAsset,
+            takerAsset: takerAsset,
+            maker: address,
+            receiver: address,
+            allowedSender: ZERO_ADDRESS,
+            makingAmount: makingAmount,
+            takingAmount: takingAmount,
+            offsets: BigInt(0),
+            interactions: "0x",
+          },
+        });
+
+        // Store signed gasless order in Zustand
+        useLimitOrderStore.getState().addOrder({
+          walletAddress: address,
+          orderType: "Limit Sell",
+          sellTokenSymbol: sellToken.symbol,
+          buyTokenSymbol: buyToken.symbol,
+          sellAmount: sellAmount,
+          buyAmount: targetOutput,
+          targetPrice: limitPrice || exchangeRate.toFixed(2),
+          stopLossPrice: addSL ? stopLossPrice : undefined,
+          takeProfitPrice: addTP ? takeProfitPrice : undefined,
+          expiry: expiry,
+          signature: signature,
+        });
+
         setTxModalStatus("confirmed");
-        refetchBalances();
-
-        if (activeTab === "limit") {
-          useLimitOrderStore.getState().addOrder({
-            walletAddress: address || "all",
-            orderType: "Limit Sell",
-            sellTokenSymbol: sellToken.symbol,
-            buyTokenSymbol: buyToken.symbol,
-            sellAmount: sellAmount,
-            buyAmount:
-              estimatedReceive ||
-              (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(
-                4,
-              ),
-            targetPrice: limitPrice || exchangeRate.toFixed(2),
-            stopLossPrice: addSL ? stopLossPrice : undefined,
-            takeProfitPrice: addTP ? takeProfitPrice : undefined,
-            expiry: expiry,
-            txHash: fakeHash,
-          });
-        }
-
+        setIsSwapping(false);
         toast.success(
-          activeTab === "limit"
-            ? `Limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}`
-            : `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
+          `Gasless limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}!`,
         );
         setSellAmount("");
         setLimitPrice("");
-      }, 2500);
-    }, 1500);
+      } catch (err: unknown) {
+        setIsSwapping(false);
+        const msg = err instanceof Error ? err.message : String(err);
+        setTxErrorMessage(msg);
+        setTxModalStatus("failed");
+      }
+      return;
+    }
+
+    // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
+    setIsSwapping(true);
+    setTxModalStatus("awaiting_wallet");
+
+    try {
+      let hash: `0x${string}`;
+      const ZERO_ADDRESS =
+        "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
+
+      // Case A: Internal Mr. FUD Bonding Curve Swap
+      const targetCurve = sellToken.curveAddress || buyToken.curveAddress;
+      if (targetCurve && isAddress(targetCurve)) {
+        const curveAddress = targetCurve;
+
+        if (sellToken.symbol === "BNB") {
+          // Buy curve token with BNB
+          const minOut = minimumReceived
+            ? parseUnits(minimumReceived, buyToken.decimals || 18)
+            : BigInt(0);
+
+          hash = await writeContractAsync({
+            address: curveAddress,
+            abi: BondingCurveABI,
+            functionName: "buy",
+            args: [minOut, ZERO_ADDRESS],
+            value: parseEther(sellAmount),
+          });
+        } else {
+          // Sell curve token for BNB
+          const amountIn = parseUnits(sellAmount, sellToken.decimals || 18);
+          const minEthOut = minimumReceived
+            ? parseEther(minimumReceived)
+            : BigInt(0);
+
+          hash = await writeContractAsync({
+            address: curveAddress,
+            abi: BondingCurveABI,
+            functionName: "sell",
+            args: [amountIn, minEthOut, ZERO_ADDRESS],
+          });
+        }
+      } else if (txTo && txData) {
+        // Case B: OpenOcean Aggregator Swap
+        hash = await sendTransactionAsync({
+          to: txTo,
+          data: txData,
+          value: txValue || BigInt(0),
+        });
+      } else {
+        throw new Error(
+          "Swap route calldata is loading. Please try again in a moment.",
+        );
+      }
+
+      setTxHash(hash);
+      setTxModalStatus("pending");
+
+      if (publicClient) {
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status === "success") {
+          setTxModalStatus("confirmed");
+          refetchBalances();
+          toast.success(
+            `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
+          );
+          setSellAmount("");
+        } else {
+          throw new Error("Transaction reverted on-chain.");
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTxErrorMessage(msg);
+      setTxModalStatus("failed");
+    } finally {
+      setIsSwapping(false);
+    }
+  };
+
+  // 1-Click Retry with increased slippage
+  const handleIncreaseSlippageRetry = () => {
+    setUserSlippage((prev) => Math.max(prev * 2, 1.0));
+    setTxModalStatus("idle");
+    setTimeout(() => {
+      handleAction();
+    }, 200);
   };
 
   // Percentage adjust helper for limit order target price
@@ -309,7 +528,7 @@ function SwapContent() {
     {
       symbol: "BNB",
       price: `$${Math.round(effectiveBnbPrice)}`,
-      change: "+8.9%",
+      change: "+0.34%",
       Icon: BNBSvg,
     },
     { symbol: "ETH", price: "$450", change: "+8.9%", Icon: ETHSvg },
@@ -437,10 +656,25 @@ function SwapContent() {
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
-                <span>{slippage}%</span>
+                <span>{effectiveSlippage}%</span>
+                {maxTokenTax > 0 && (
+                  <span className="text-[9px] text-[#00C950] font-bold">
+                    Auto
+                  </span>
+                )}
               </button>
             </div>
           </div>
+
+          {/* Smart Auto-Slippage Notification Note */}
+          {maxTokenTax > 0 && (
+            <div className="w-full px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center justify-between animate-in fade-in duration-150">
+              <span>
+                ⚡ Slippage auto-set to {effectiveSlippage}% to cover{" "}
+                {maxTokenTax}% coin fee
+              </span>
+            </div>
+          )}
 
           {/* Swap Inputs Wrapper */}
           <div className="w-full relative flex flex-col gap-2.5">
@@ -497,6 +731,7 @@ function SwapContent() {
                   <span className="text-xs font-medium text-[#DFE2F2] leading-6">
                     {sellToken.symbol}
                   </span>
+                  {sellToken.isVerified && <VerifiedBadge size="sm" />}
                   <svg
                     width="10"
                     height="6"
@@ -617,6 +852,7 @@ function SwapContent() {
                   <span className="text-xs font-medium text-[#DFE2F2] leading-6">
                     {buyToken.symbol}
                   </span>
+                  {buyToken.isVerified && <VerifiedBadge size="sm" />}
                   <svg
                     width="10"
                     height="6"
@@ -656,23 +892,11 @@ function SwapContent() {
 
                     <div className="flex items-center gap-1">
                       <span className="text-[9px] font-bold text-[#A2DAEC] uppercase">
-                        SLIPPAGE : AUTO
+                        GASLESS : EIP-712
                       </span>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        className="text-[#A2DAEC]"
-                      >
-                        <path
-                          d="M4 21V14M4 10V3M12 21V12M12 8V3M20 21V16M20 12V3M1 14H7M9 8H15M17 16H23"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                      <span className="text-[9px] text-[#00C950] font-semibold">
+                        ⚡ ZERO GAS
+                      </span>
                     </div>
                   </div>
 
@@ -895,25 +1119,41 @@ function SwapContent() {
             )}
           </div>
 
-          {/* Insufficient Liquidity Alert Box */}
-          {quoteError && sellAmount && parseFloat(sellAmount) > 0 && (
-            <div className="w-full rounded-xl p-3 text-xs flex flex-col gap-1.5 bg-red-500/15 border border-red-500/30 text-red-300">
-              <div className="flex items-center gap-2 font-semibold">
-                <span>⚠️ Insufficient Liquidity</span>
+          {/* Honeypot Hard Block Banner */}
+          {isHoneypotDetected && (
+            <div className="w-full rounded-xl p-3.5 text-xs flex flex-col gap-1.5 bg-red-500/20 border border-red-500/50 text-red-200 animate-in fade-in duration-200">
+              <div className="flex items-center gap-2 font-bold text-red-300">
+                <span>🚨 Honeypot Detected</span>
               </div>
-              <p className="text-[11px] opacity-90 leading-tight">
-                No active liquidity route found for {sellToken.symbol}/
-                {buyToken.symbol}. Try reducing the swap amount or selecting a
-                different pair.
+              <p className="text-[11px] leading-relaxed">
+                This token contract prevents users from selling. Trading is
+                hard-blocked to protect your funds from total loss.
               </p>
             </div>
           )}
 
-          {/* High / Extreme Price Impact Alert Box */}
-          {priceImpact > 5 && sellAmount && (
+          {/* Insufficient Liquidity Alert Box */}
+          {quoteError &&
+            sellAmount &&
+            parseFloat(sellAmount) > 0 &&
+            !isHoneypotDetected && (
+              <div className="w-full rounded-xl p-3 text-xs flex flex-col gap-1.5 bg-red-500/15 border border-red-500/30 text-red-300">
+                <div className="flex items-center gap-2 font-semibold">
+                  <span>⚠️ Insufficient Liquidity</span>
+                </div>
+                <p className="text-[11px] opacity-90 leading-tight">
+                  No active liquidity route found for {sellToken.symbol}/
+                  {buyToken.symbol}. Try reducing the swap amount or selecting a
+                  different pair.
+                </p>
+              </div>
+            )}
+
+          {/* 2-Tier Price Impact Safeguard (3% Warning / 5% Confirm Checkbox) */}
+          {priceImpact > 3 && sellAmount && !isHoneypotDetected && (
             <div
               className={`w-full rounded-xl p-3 text-xs flex flex-col gap-2 border ${
-                priceImpact > 15
+                priceImpact > 5
                   ? "bg-red-500/15 border-red-500/30 text-red-300"
                   : "bg-amber-500/15 border-amber-500/30 text-amber-300"
               }`}
@@ -921,21 +1161,21 @@ function SwapContent() {
               <div className="flex items-center gap-2 font-semibold">
                 <span>
                   ⚠️{" "}
-                  {priceImpact > 15
-                    ? "Extreme Price Impact Warning"
-                    : "High Price Impact Warning"}
+                  {priceImpact > 5
+                    ? "High Price Impact Warning"
+                    : "Moderate Price Impact"}
                 </span>
                 <span className="ml-auto font-bold">
                   {priceImpact.toFixed(2)}%
                 </span>
               </div>
               <p className="text-[11px] opacity-90 leading-tight">
-                {priceImpact > 15
-                  ? "Trading this pair will cause severe slippage and loss of value. Please confirm to proceed."
-                  : "A large price impact may result in receiving significantly fewer tokens than expected."}
+                {priceImpact > 5
+                  ? "Trading this pair will cause significant value loss due to shallow pool liquidity. Confirmation required."
+                  : "A moderate price impact may result in receiving slightly fewer tokens than expected."}
               </p>
 
-              {priceImpact > 15 && (
+              {priceImpact > 5 && (
                 <label className="flex items-center gap-2 pt-1 cursor-pointer select-none text-[11px] text-white">
                   <input
                     type="checkbox"
@@ -946,7 +1186,7 @@ function SwapContent() {
                     className="rounded border-red-400 text-red-500 focus:ring-0"
                   />
                   <span>
-                    I understand the extreme price impact and wish to proceed
+                    I understand I will receive less value and wish to proceed
                   </span>
                 </label>
               )}
@@ -954,7 +1194,15 @@ function SwapContent() {
           )}
 
           {/* All 7 Validation Rules mapped directly to CTA Button */}
-          {!isConnected ? (
+          {isHoneypotDetected ? (
+            /* Honeypot Hard Block Button */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-sm flex items-center justify-center cursor-not-allowed"
+            >
+              Honeypot Detected (Trading Disabled)
+            </button>
+          ) : !isConnected ? (
             /* Rule 1: Wallet connected */
             <button
               onClick={handleAction}
@@ -1008,10 +1256,11 @@ function SwapContent() {
                   if (hash) {
                     setTxHash(hash);
                     setTxModalStatus("pending");
-                    setTimeout(() => {
-                      setTxModalStatus("confirmed");
-                      refetchBalances();
-                    }, 2000);
+                    if (publicClient) {
+                      await publicClient.waitForTransactionReceipt({ hash });
+                    }
+                    setTxModalStatus("confirmed");
+                    refetchBalances();
                   }
                 } catch (err: unknown) {
                   const msg = err instanceof Error ? err.message : String(err);
@@ -1053,7 +1302,7 @@ function SwapContent() {
             <button
               onClick={handleAction}
               disabled={
-                isSwapping || (priceImpact > 15 && !isHighImpactAcknowledged)
+                isSwapping || (priceImpact > 5 && !isHighImpactAcknowledged)
               }
               className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
             >
@@ -1072,7 +1321,9 @@ function SwapContent() {
 
               <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
                 {isSwapping
-                  ? "Placing Order..."
+                  ? activeTab === "limit"
+                    ? "Signing Order..."
+                    : "Swapping..."
                   : activeTab === "limit"
                     ? "Create Limit Order"
                     : "Swap"}
@@ -1084,7 +1335,7 @@ function SwapContent() {
           <div className="w-full flex flex-col gap-2.5 px-1 pt-1">
             <div className="flex items-center gap-2.5 text-sm leading-5">
               <span className="text-white font-normal">Rate</span>
-              <span className="text-[#38B9FF] font-semibold">
+              <span className="text-[#38B9FF] font-semibold flex items-center gap-1">
                 1 {sellToken.symbol} ≈{" "}
                 {exchangeRate > 0 ? exchangeRate.toFixed(2) : "550"}{" "}
                 {buyToken.symbol}
@@ -1119,7 +1370,9 @@ function SwapContent() {
                   <div className="flex flex-col gap-2 pt-2 text-xs text-[#C3C5D9] animate-in fade-in duration-150">
                     <div className="flex justify-between">
                       <span>Order Type</span>
-                      <span className="text-white">Limit Sell</span>
+                      <span className="text-white">
+                        Limit Sell (Gasless EIP-712)
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Target Price</span>
@@ -1149,8 +1402,10 @@ function SwapContent() {
                       <span className="text-white">{expiry}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Platform Fee</span>
-                      <span className="text-white">$0.01</span>
+                      <span>Network Gas</span>
+                      <span className="text-[#00C950] font-bold">
+                        $0.00 (Gasless)
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1165,15 +1420,7 @@ function SwapContent() {
                     {routePath.length > 0 ? (
                       routePath.map((sym, i) => (
                         <React.Fragment key={i}>
-                          <span
-                            className={
-                              sym === "WBNB"
-                                ? "text-gray-400 font-normal"
-                                : "font-normal"
-                            }
-                          >
-                            {sym}
-                          </span>
+                          <span className="font-normal">{sym}</span>
                           {i < routePath.length - 1 && (
                             <span className="text-[#C3C5D9] text-[10px]">
                               &gt;
@@ -1200,7 +1447,7 @@ function SwapContent() {
                   </div>
                 </div>
 
-                {/* Price Impact Indicator (warns amber/red according to spec) */}
+                {/* Price Impact Indicator */}
                 <div className="w-full flex items-center justify-between text-sm">
                   <span className="text-[#C3C5D9] font-normal leading-5">
                     Price Impact
@@ -1209,7 +1456,7 @@ function SwapContent() {
                     className={`text-xs font-semibold ${
                       priceImpact > 5
                         ? "text-red-400"
-                        : priceImpact > 2
+                        : priceImpact > 3
                           ? "text-amber-400"
                           : "text-[#00C950]"
                     }`}
@@ -1259,8 +1506,8 @@ function SwapContent() {
         <SlippageSettingsModal
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
-          slippage={slippage}
-          onSlippageChange={(val) => setSlippage(val)}
+          slippage={userSlippage}
+          onSlippageChange={(val) => setUserSlippage(val)}
           deadlineMinutes={deadlineMinutes}
           onDeadlineChange={(val) => setDeadlineMinutes(val)}
         />
@@ -1277,15 +1524,17 @@ function SwapContent() {
           buyAmount={estimatedReceive}
           buySymbol={buyToken.symbol}
           onRetry={handleAction}
+          onIncreaseSlippageRetry={handleIncreaseSlippageRetry}
         />
 
-        {/* Unverified / Low Liquidity Token Warning Modal */}
+        {/* Unverified / GoPlus Security Token Warning Modal */}
         <TokenWarningModal
           isOpen={Boolean(warningToken)}
           onClose={() => setWarningToken(null)}
           onConfirm={handleConfirmWarningToken}
           token={warningToken}
           reason={warningReason}
+          risks={warningRisks}
         />
 
         {/* Chart & History Action Toggles */}
@@ -1338,7 +1587,7 @@ function SwapContent() {
           </div>
         )}
 
-        {/* 4. Token Price Cards (BNB & USDC) - Sparkline charts only visible on desktop */}
+        {/* 4. Token Price Cards (BNB & USDC) */}
         <div className="w-full grid grid-cols-2 gap-2.5 mt-1">
           {/* BNB Card */}
           <div className="w-full min-h-[56px] lg:h-[108px] bg-[#004A7C] rounded-[11px] p-3 flex flex-col justify-between relative overflow-hidden">
@@ -1348,9 +1597,12 @@ function SwapContent() {
                   <BNBSvg className="w-[27px] h-[27px] rounded-full" />
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-sm font-bold text-white leading-tight">
-                    BNB
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm font-bold text-white leading-tight">
+                      BNB
+                    </span>
+                    <VerifiedBadge size="sm" />
+                  </div>
                   <span className="text-[9px] text-[#C3C5D9] font-medium leading-tight">
                     {formatWalletAddress(TOKEN_LIST[0].address)}
                   </span>
@@ -1393,9 +1645,12 @@ function SwapContent() {
                   <USDCSvg className="w-[27px] h-[27px] rounded-full" />
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-sm font-bold text-white leading-tight">
-                    USDC
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm font-bold text-white leading-tight">
+                      USDC
+                    </span>
+                    <VerifiedBadge size="sm" />
+                  </div>
                   <span className="text-[9px] text-[#C3C5D9] font-medium leading-tight">
                     {formatWalletAddress(TOKEN_LIST[2].address)}
                   </span>
@@ -1432,13 +1687,13 @@ function SwapContent() {
         </div>
 
         {/* 5. Your Limit orders Accordion Toggle */}
-        <div className="w-full max-w-[347px] flex flex-col gap-[15px] mt-3">
+        <div className="w-full flex flex-col gap-3 mt-3">
           <button
             onClick={() => setIsYourLimitOrdersOpen(!isYourLimitOrdersOpen)}
-            className="w-full flex items-center justify-between py-1 cursor-pointer group"
+            className="w-full flex items-center justify-between py-2 cursor-pointer group bg-[#154A7E]/60 hover:bg-[#154A7E] px-4 rounded-xl transition-colors border border-white/5"
           >
-            <span className="text-base font-normal text-white leading-4">
-              Your Limit orders
+            <span className="text-sm font-semibold text-white leading-4">
+              Your Limit Orders
             </span>
             <svg
               width="18"
@@ -1458,197 +1713,12 @@ function SwapContent() {
               />
             </svg>
           </button>
-        </div>
 
-        {/* 6. History & Orders Section (345px Container) */}
-        <div className="w-full max-w-[345px] flex flex-col gap-2.5 mt-1">
-          <span className="text-xs font-medium text-white leading-7">
-            History
-          </span>
-
-          {/* 1. Swap History Item */}
-          <div className="w-full bg-[#004A7C] rounded-[15px] p-[20px_26px] flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              {/* Overlapping token badges (SOL/BNB + USDC) */}
-              <div className="relative w-[61px] h-[35px] shrink-0">
-                <div className="w-[35px] h-[35px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
-                  <BNBSvg className="w-[35px] h-[35px] rounded-full" />
-                </div>
-                <div className="w-[35px] h-[35px] rounded-full overflow-hidden absolute left-[26px] top-0 z-10 border-2 border-[#004A7C]">
-                  <USDCSvg className="w-[35px] h-[35px] rounded-full" />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-bold text-white leading-tight">
-                  20 BNB &rarr; 12,340 USDC
-                </span>
-                <span className="text-[9px] font-medium text-[#38B9FF] leading-tight">
-                  1 BNB &asymp; 617 USDC
-                </span>
-              </div>
+          {isYourLimitOrdersOpen && (
+            <div className="w-full animate-in fade-in duration-150">
+              <LimitOrdersTable />
             </div>
-
-            <span className="text-[10px] font-normal text-[#87DDFF] shrink-0">
-              3 mths ago
-            </span>
-          </div>
-
-          {/* 2. Open Order Card */}
-          <div className="w-full bg-[#154A7E] rounded-[11px] p-[14px_13px] flex flex-col gap-2">
-            <div className="w-full flex items-center justify-between">
-              <div className="flex items-center gap-1 border border-[#008C3B] rounded-[90px] px-2 py-0.5">
-                <span className="w-1 h-1 rounded-full bg-[#00FF6C]" />
-                <span className="text-[9px] font-normal text-[#00FF6C]">
-                  Open
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => {
-                    copyToClipboard("878.7898 BNB");
-                    toast.success("Order copied");
-                  }}
-                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
-                  aria-label="Copy order"
-                >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => toast.success("Order link shared")}
-                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
-                  aria-label="Share order"
-                >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                    <polyline points="16 6 12 2 8 6" />
-                    <line x1="12" y1="2" x2="12" y2="15" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-[9px]">
-              <div className="relative w-[51px] h-[29px] shrink-0">
-                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
-                  <BNBSvg className="w-[29px] h-[29px] rounded-full" />
-                </div>
-                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-[22px] top-0 z-10">
-                  <USDCSvg className="w-[29px] h-[29px] rounded-full" />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-normal text-white leading-tight">
-                  878.7898 BNB
-                </span>
-                <span className="text-[11px] font-normal text-white leading-tight">
-                  878,898.7898 USDC
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Filled Order Card */}
-          <div className="w-full bg-[#154A7E] rounded-[11px] p-[14px_13px] flex flex-col gap-2">
-            <div className="w-full flex items-center justify-between">
-              <div className="flex items-center gap-1 border border-[#777777] rounded-[90px] px-2 py-0.5">
-                <span className="w-1 h-1 rounded-full bg-[#F0F0F0]" />
-                <span className="text-[9px] font-normal text-[#F0F0F0]">
-                  Filled
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => {
-                    copyToClipboard("878.7898 BNB");
-                    toast.success("Order copied");
-                  }}
-                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
-                  aria-label="Copy order"
-                >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => toast.success("Order link shared")}
-                  className="w-4 h-4 rounded-full bg-[#2582C9] flex items-center justify-center text-[#00C3FE] hover:opacity-80 active:scale-95 transition-all"
-                  aria-label="Share order"
-                >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                    <polyline points="16 6 12 2 8 6" />
-                    <line x1="12" y1="2" x2="12" y2="15" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-[9px]">
-              <div className="relative w-[51px] h-[29px] shrink-0">
-                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-0 top-0 z-0">
-                  <BNBSvg className="w-[29px] h-[29px] rounded-full" />
-                </div>
-                <div className="w-[29px] h-[29px] rounded-full overflow-hidden absolute left-[22px] top-0 z-10">
-                  <USDCSvg className="w-[29px] h-[29px] rounded-full" />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-normal text-white leading-tight">
-                  878.7898 BNB
-                </span>
-                <span className="text-[11px] font-normal text-white leading-tight">
-                  878,898.7898 USDC
-                </span>
-              </div>
-            </div>
-
-            {/* Price & Date footer */}
-            <div className="flex flex-col gap-1 pt-1">
-              <span className="text-[10px] font-semibold text-[#38B9FF] leading-5">
-                1 BNB &asymp; 550 USDC
-              </span>
-              <span className="text-[10px] font-semibold text-[#38B9FF] leading-5">
-                30 May, 2026 . 08:34:22 (+01)
-              </span>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 

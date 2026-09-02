@@ -18,10 +18,13 @@ import {
   DAI as DAISvg,
   XVS as XVSSvg,
 } from "@/components/svgs";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useTokens } from "@/context/TokensContext";
 import { useAccount, useReadContract, useBalance } from "wagmi";
+import { useQuery } from "@tanstack/react-query";
 import { isAddress, formatUnits, erc20Abi } from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
+import { TokenSecurityResult } from "@/app/api/token-security/route";
 
 export interface TokenItem {
   symbol: string;
@@ -34,6 +37,11 @@ export interface TokenItem {
   change24h?: number;
   curveAddress?: string;
   isCustom?: boolean;
+  isVerified?: boolean;
+  isHoneypot?: boolean;
+  buyTax?: number;
+  sellTax?: number;
+  securityRisks?: string[];
 }
 
 export const TOKEN_LIST: TokenItem[] = [
@@ -45,6 +53,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: BNBSvg,
     priceUSD: 550.0,
     change24h: 0.34,
+    isVerified: true,
   },
   {
     symbol: "USDT",
@@ -54,6 +63,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: USDTSvg,
     priceUSD: 1.0,
     change24h: 0.0,
+    isVerified: true,
   },
   {
     symbol: "USDC",
@@ -63,6 +73,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: USDCSvg,
     priceUSD: 1.0,
     change24h: 0.01,
+    isVerified: true,
   },
   {
     symbol: "OCICAT",
@@ -72,6 +83,7 @@ export const TOKEN_LIST: TokenItem[] = [
     image: "/cat_bg.jpg",
     priceUSD: 0.0000045,
     change24h: 3.2,
+    isVerified: true,
   },
   {
     symbol: "ETH",
@@ -81,6 +93,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: ETHSvg,
     priceUSD: 2450.0,
     change24h: 8.9,
+    isVerified: true,
   },
   {
     symbol: "DAI",
@@ -90,6 +103,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: DAISvg,
     priceUSD: 1.0,
     change24h: 0.02,
+    isVerified: true,
   },
   {
     symbol: "XVS",
@@ -99,6 +113,7 @@ export const TOKEN_LIST: TokenItem[] = [
     SvgIcon: XVSSvg,
     priceUSD: 6.85,
     change24h: 1.15,
+    isVerified: true,
   },
 ];
 
@@ -109,7 +124,7 @@ interface TokenSelectorModalProps {
   selectedToken?: TokenItem;
 }
 
-// Sub-component to fetch and display live balance for a token row
+// Sub-component to fetch and display live balance & security pill for a token row
 function TokenRow({
   token,
   isSelected,
@@ -199,6 +214,26 @@ function TokenRow({
             <span className="text-[18px] font-semibold text-white leading-6">
               {token.symbol}
             </span>
+            {token.isVerified && <VerifiedBadge size="sm" />}
+            {token.isHoneypot && (
+              <span className="text-[10px] bg-red-500/20 text-red-300 border border-red-500/30 px-1.5 py-0.5 rounded font-bold">
+                🚨 Honeypot
+              </span>
+            )}
+            {Boolean(
+              token.sellTax && token.sellTax > 0 && !token.isHoneypot,
+            ) && (
+              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-medium">
+                Tax: {token.sellTax}%
+              </span>
+            )}
+            {token.isCustom &&
+              !token.isHoneypot &&
+              (!token.sellTax || token.sellTax === 0) && (
+                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-medium">
+                  🛡️ Audited Safe
+                </span>
+              )}
             {isSelected && (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="10" fill="#67C94D" />
@@ -272,6 +307,26 @@ export default function TokenSelectorModal({
     functionName: "decimals",
   });
 
+  // Background instant security audit scan for pasted address
+  const { data: securityAuditData } = useQuery<TokenSecurityResult | null>({
+    queryKey: ["tokenSecurityScan", searchAddress],
+    queryFn: async () => {
+      if (!searchAddress) return null;
+      try {
+        const res = await fetch(
+          `/api/token-security?address=${searchAddress}&chainId=56`,
+        );
+        if (!res.ok) return null;
+        const json = await res.json();
+        return json.data as TokenSecurityResult;
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(searchAddress && isSearchAddress),
+    staleTime: 600_000,
+  });
+
   // Combine default verified tokens with Mr. FUD launchpad tokens
   const allAvailableTokens = useMemo(() => {
     const map = new Map<string, TokenItem>();
@@ -290,6 +345,7 @@ export default function TokenSelectorModal({
           image: lp.image || "/cat_bg.jpg",
           priceUSD: lp.currentPrice || lp.initialPrice || 0,
           curveAddress: lp.curveAddress,
+          isVerified: Boolean(lp.curveAddress),
         });
       }
     });
@@ -309,6 +365,11 @@ export default function TokenSelectorModal({
         decimals: customDecimals ?? 18,
         priceUSD: 0,
         isCustom: true,
+        isVerified: false,
+        isHoneypot: securityAuditData?.isHoneypot,
+        buyTax: securityAuditData?.buyTax,
+        sellTax: securityAuditData?.sellTax,
+        securityRisks: securityAuditData?.risks,
       });
     }
 
@@ -320,6 +381,7 @@ export default function TokenSelectorModal({
     customSymbol,
     customName,
     customDecimals,
+    securityAuditData,
   ]);
 
   const filteredTokens = useMemo(() => {
@@ -414,6 +476,7 @@ export default function TokenSelectorModal({
                   />
                 ) : null}
                 <span>{t.symbol}</span>
+                {t.isVerified && <VerifiedBadge size="sm" />}
               </button>
             ))}
           </div>

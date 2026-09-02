@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { formatWalletAddress } from "@/lib/utils";
 
 export type TxLifecycleStatus =
@@ -18,6 +18,63 @@ export interface TransactionLifecycleModalProps {
   buyAmount?: string;
   buySymbol?: string;
   onRetry?: () => void;
+  onIncreaseSlippageRetry?: () => void;
+}
+
+export function humanizeWeb3Error(err?: string) {
+  if (!err) {
+    return {
+      title: "Transaction Failed",
+      explanation: "The transaction could not be processed on-chain.",
+    };
+  }
+
+  const lower = err.toLowerCase();
+
+  if (lower.includes("rejected") || lower.includes("denied")) {
+    return {
+      title: "Request Cancelled",
+      explanation: "You declined or cancelled the confirmation in your wallet.",
+    };
+  }
+
+  if (
+    lower.includes("insufficient_output_amount") ||
+    lower.includes("slippage") ||
+    lower.includes("transfer_failed")
+  ) {
+    return {
+      title: "Price Moved Too Fast",
+      explanation:
+        "The market price shifted before the blockchain confirmed your trade. Increasing slippage tolerance will help it go through.",
+      canIncreaseSlippage: true,
+    };
+  }
+
+  if (
+    lower.includes("insufficient funds") ||
+    lower.includes("exceeds balance") ||
+    lower.includes("gas required exceeds allowance")
+  ) {
+    return {
+      title: "Insufficient BNB for Network Fee",
+      explanation:
+        "You need a small amount of BNB (~$0.05) in your wallet to cover the network gas fee.",
+    };
+  }
+
+  if (lower.includes("honeypot") || lower.includes("cannot sell all")) {
+    return {
+      title: "Token Transfer Blocked",
+      explanation:
+        "The token contract prevented the transfer or restricted trading.",
+    };
+  }
+
+  return {
+    title: "Transaction Failed",
+    explanation: err.length > 150 ? `${err.slice(0, 150)}...` : err,
+  };
 }
 
 export default function TransactionLifecycleModal({
@@ -32,7 +89,13 @@ export default function TransactionLifecycleModal({
   buyAmount,
   buySymbol,
   onRetry,
+  onIncreaseSlippageRetry,
 }: TransactionLifecycleModalProps) {
+  const parsedError = useMemo(
+    () => humanizeWeb3Error(errorMessage),
+    [errorMessage],
+  );
+
   if (!isOpen || status === "idle") return null;
 
   const bscScanUrl = txHash ? `https://bscscan.com/tx/${txHash}` : undefined;
@@ -66,8 +129,7 @@ export default function TransactionLifecycleModal({
                 Confirm in Wallet
               </h3>
               <p className="text-xs text-gray-400">
-                Please proceed to sign and confirm the transaction in your
-                connected wallet.
+                Please approve the transaction in your connected wallet.
               </p>
             </div>
           </>
@@ -86,7 +148,7 @@ export default function TransactionLifecycleModal({
               <p className="text-xs text-gray-400">
                 {sellAmount && buyAmount
                   ? `Swapping ${sellAmount} ${sellSymbol} for ${buyAmount} ${buySymbol}...`
-                  : `${actionTitle} is being processed on BNB Smart Chain.`}
+                  : `${actionTitle} is processing on BNB Smart Chain.`}
               </p>
             </div>
           </>
@@ -117,13 +179,13 @@ export default function TransactionLifecycleModal({
               <p className="text-xs text-gray-300">
                 {sellAmount && buyAmount
                   ? `Successfully swapped ${sellAmount} ${sellSymbol} for ${buyAmount} ${buySymbol}`
-                  : `Your ${actionTitle} has completed successfully.`}
+                  : `Your ${actionTitle} completed successfully.`}
               </p>
             </div>
           </>
         )}
 
-        {/* 4. Failed / Reverted */}
+        {/* 4. Failed / Reverted with Plain English Explanation */}
         {status === "failed" && (
           <>
             <div className="w-16 h-16 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center">
@@ -141,13 +203,12 @@ export default function TransactionLifecycleModal({
                 />
               </svg>
             </div>
-            <div className="flex flex-col gap-1">
-              <h3 className="text-lg font-bold text-white">
-                Transaction Failed
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-base font-bold text-white">
+                {parsedError.title}
               </h3>
-              <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 p-2.5 rounded-xl max-w-[320px] break-words">
-                {errorMessage ||
-                  "The transaction was rejected or reverted by the EVM."}
+              <p className="text-xs text-red-200 bg-red-500/15 border border-red-500/30 p-3 rounded-xl max-w-[320px] leading-relaxed text-left">
+                {parsedError.explanation}
               </p>
             </div>
           </>
@@ -178,25 +239,38 @@ export default function TransactionLifecycleModal({
           </a>
         )}
 
-        {/* Footer Actions */}
-        <div className="w-full flex items-center gap-2 pt-2">
-          {status === "failed" && onRetry && (
-            <button
-              onClick={onRetry}
-              className="flex-1 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition-all border border-white/10"
-            >
-              Try Again
-            </button>
-          )}
+        {/* Footer Actions with 1-Click Fixes */}
+        <div className="w-full flex flex-col gap-2 pt-1">
+          {status === "failed" &&
+            parsedError.canIncreaseSlippage &&
+            onIncreaseSlippageRetry && (
+              <button
+                onClick={onIncreaseSlippageRetry}
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-black font-bold text-xs hover:opacity-90 active:scale-[0.98] transition-all shadow-md"
+              >
+                Increase Slippage to 1.0% & Retry
+              </button>
+            )}
 
-          {(status === "confirmed" || status === "failed") && (
-            <button
-              onClick={onClose}
-              className="flex-1 h-11 rounded-xl bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-bold text-xs hover:opacity-90 active:scale-[0.98] transition-all shadow-lg"
-            >
-              Close
-            </button>
-          )}
+          <div className="w-full flex items-center gap-2">
+            {status === "failed" && onRetry && (
+              <button
+                onClick={onRetry}
+                className="flex-1 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition-all border border-white/10"
+              >
+                Try Again
+              </button>
+            )}
+
+            {(status === "confirmed" || status === "failed") && (
+              <button
+                onClick={onClose}
+                className="flex-1 h-11 rounded-xl bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-bold text-xs hover:opacity-90 active:scale-[0.98] transition-all shadow-lg"
+              >
+                Close
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

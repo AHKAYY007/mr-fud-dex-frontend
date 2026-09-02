@@ -19,7 +19,6 @@ function Header() {
   // const { address, isConnected } = useAccount();
   const show = pathName !== "/";
   const prePage = pathName === "/";
-  const connectPage = pathName === "/connect";
   const menuRef = useRef<HTMLDivElement>(null);
 
   const navLinks = [
@@ -53,9 +52,7 @@ function Header() {
         prePage ? "md:px-12" : "md:px-8"
       }`}
     >
-      <div
-        className={`${prePage || connectPage ? "hidden" : "hidden sm:block"} `}
-      >
+      <div className={`${prePage ? "hidden" : "hidden sm:block"} `}>
         <TradeNotification />
       </div>
       <motion.header

@@ -10,7 +10,8 @@ interface TokenWarningModalProps {
   onClose: () => void;
   onConfirm: (token: TokenItem) => void;
   token: TokenItem | null;
-  reason: "unverified" | "low_liquidity" | "both";
+  reason: "unverified" | "low_liquidity" | "both" | "security_risk";
+  risks?: string[];
 }
 
 export default function TokenWarningModal({
@@ -19,6 +20,7 @@ export default function TokenWarningModal({
   onConfirm,
   token,
   reason,
+  risks = [],
 }: TokenWarningModalProps) {
   const [hasAcknowledged, setHasAcknowledged] = useState<boolean>(false);
 
@@ -26,6 +28,7 @@ export default function TokenWarningModal({
 
   const isUnverified = reason === "unverified" || reason === "both";
   const isLowLiquidity = reason === "low_liquidity" || reason === "both";
+  const isSecurityRisk = reason === "security_risk" || risks.length > 0;
 
   const handleProceed = () => {
     if (hasAcknowledged) {
@@ -59,11 +62,13 @@ export default function TokenWarningModal({
           </div>
           <div>
             <h3 className="text-base font-bold text-white">
-              {isUnverified && isLowLiquidity
-                ? "Unverified & Low Liquidity Token"
-                : isUnverified
-                  ? "Unverified Custom Token"
-                  : "Low Liquidity Warning"}
+              {isSecurityRisk
+                ? "GoPlus Security Alert"
+                : isUnverified && isLowLiquidity
+                  ? "Unverified & Low Liquidity Token"
+                  : isUnverified
+                    ? "Unverified Custom Token"
+                    : "Low Liquidity Warning"}
             </h3>
             <span className="text-xs text-amber-400 font-medium">
               Trade with extreme caution
@@ -111,9 +116,22 @@ export default function TokenWarningModal({
           </a>
         </div>
 
-        {/* Warning Explanations */}
-        <div className="flex flex-col gap-2 text-xs text-gray-300">
-          {isUnverified && (
+        {/* Security Audit Risks / Warning Explanations */}
+        <div className="flex flex-col gap-2 text-xs text-gray-300 max-h-48 overflow-y-auto">
+          {risks.length > 0 && (
+            <div className="bg-red-500/15 border border-red-500/30 p-3 rounded-xl flex flex-col gap-1.5">
+              <span className="font-bold text-red-300">
+                GoPlus Security Findings:
+              </span>
+              <ul className="list-disc list-inside space-y-1 text-red-200">
+                {risks.map((risk, idx) => (
+                  <li key={idx}>{risk}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {isUnverified && risks.length === 0 && (
             <p className="bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl text-amber-200 leading-relaxed">
               <strong>Unverified Token:</strong> Anyone can create a BEP-20
               token on BNB Smart Chain with any name or symbol, including fake
@@ -139,7 +157,7 @@ export default function TokenWarningModal({
             className="mt-0.5 rounded border-amber-500/40 text-amber-400 focus:ring-0"
           />
           <span className="text-xs text-gray-300 font-medium">
-            I understand that trading unverified or low-liquidity tokens carries
+            I understand that trading unverified or high-risk tokens carries
             significant risk and I wish to proceed.
           </span>
         </label>

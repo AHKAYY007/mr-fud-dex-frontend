@@ -1,21 +1,23 @@
-import type { Metadata } from "next";
-import "./globals.css";
-import Header from "@/components/layout/header";
-import ContextProvider from "@/context/AppKitProvider";
-import { Toaster } from "react-hot-toast";
 import WalletAuthGuard from "@/auth/wallet-auth";
-import { TokensProvider } from "@/context/TokensContext";
-import { UserProvider } from "@/context/userContext";
+import { ErrorBoundary } from "@/components/feedback/ErrorBoundary";
 import NetworkStatusToast from "@/components/feedback/NetworkStatusToast";
 import Web3NetworkWatcher from "@/components/feedback/Web3NetworkWatcher";
-import { ErrorBoundary } from "@/components/feedback/ErrorBoundary";
-import OcicatTradesFetcher from "@/features/token/components/ocicatTradesFetcher";
-import { CampaignProvider } from "@/context/campaignsContext";
+import Header from "@/components/layout/header";
 import LaunchpadInfoButton from "@/components/ui/LaunchpadInfoButton";
-import SmartRouteLoader from "@/components/ui/SmartRouteLoader";
 import { RouteLoaderProvider } from "@/components/ui/RouteLoaderContext";
-import { BNBPriceProvider } from "@/web3/hooks/BNBPriceContext";
+import SmartRouteLoader from "@/components/ui/SmartRouteLoader";
+import ContextProvider from "@/context/AppKitProvider";
+import { CampaignProvider } from "@/context/campaignsContext";
+import { TokensProvider } from "@/context/TokensContext";
 import { TokenUpdateProvider } from "@/context/TokenUpdateContext";
+import { UserProvider } from "@/context/userContext";
+import OcicatTradesFetcher from "@/features/token/components/ocicatTradesFetcher";
+import { env } from "@/lib/env";
+import logo2 from "@/public/mrfud logo2.png";
+import { BNBPriceProvider } from "@/web3/hooks/BNBPriceContext";
+import type { Metadata } from "next";
+import { Toaster } from "react-hot-toast";
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: "MrFud.fun",
@@ -47,11 +49,11 @@ export const metadata: Metadata = {
     title: "Mrfud",
     description:
       "Launch and invest in tokens with MrFUD.fun—your fast, simple crypto launchpad.",
-    url: "https://mrfud.meme",
+    url: env.NEXT_PUBLIC_URL,
     siteName: "Mrfud-dotfun",
     images: [
       {
-        url: "https://mrfud.meme/mrfud logo2.png",
+        url: logo2.src,
         width: 800,
         height: 600,
         alt: "mrfud",

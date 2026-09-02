@@ -114,8 +114,10 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
                 {/* Order Information */}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white">
-                      {order.sellTokenSymbol} → {order.buyTokenSymbol}
+                    <span className="font-bold text-white flex items-center gap-1">
+                      {order.sellTokenSymbol}
+                      <span className="text-gray-400 font-normal">→</span>
+                      {order.buyTokenSymbol}
                     </span>
                     <span
                       className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
@@ -128,6 +130,11 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
                     >
                       {order.status}
                     </span>
+                    {order.signature && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
+                        EIP-712 Gasless
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">

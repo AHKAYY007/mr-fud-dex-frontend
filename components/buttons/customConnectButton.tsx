@@ -1,5 +1,5 @@
 "use client";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useAccount } from "wagmi";
 import { modal } from "@/context/AppKitProvider";
 import { formatWalletAddress } from "@/lib/utils";
@@ -8,21 +8,15 @@ import { useRipple } from "@/hooks/useRipple";
 export default function CustomConnectButton() {
   const { address, isConnected } = useAccount();
   const ripple = useRipple();
-  const router = useRouter();
 
   const pathname = usePathname();
-  const isSwapRoute = pathname.startsWith("/swap");
   const show = pathname !== "/";
   const shortenedAddress =
     address && isConnected ? formatWalletAddress(address) : "Connect";
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     ripple(e);
-    if (isSwapRoute && !isConnected) {
-      router.push("/connect");
-    } else {
-      modal.open();
-    }
+    modal.open();
   };
 
   return show ? (
