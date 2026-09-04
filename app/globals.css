@@ -406,3 +406,10 @@ button{
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
 }
+
+/* Ensure Reown AppKit QR code corners are not cropped */
+wui-qr-code {
+  --apkt-borderRadius-4: 0px !important;
+  --w3m-borderRadius-4: 0px !important;
+  border-radius: 0px !important;
+}

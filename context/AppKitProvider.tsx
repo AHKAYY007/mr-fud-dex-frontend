@@ -33,7 +33,7 @@ export const modal = createAppKit({
     "--apkt-accent": "#00C3FE",
     "--apkt-color-mix": "#154A7E",
     "--apkt-color-mix-strength": 30,
-    "--apkt-border-radius-master": "16px",
+    "--apkt-border-radius-master": "2px",
     "--apkt-font-family": "Inter, sans-serif",
   },
   featuredWalletIds: [
