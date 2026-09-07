@@ -1,3 +1,5 @@
+import { limitSwapClient } from "@/lib/api/mrfud/client";
+
 export interface OpenOceanQuoteParams {
   inTokenAddress: string;
   outTokenAddress: string;
@@ -5,6 +7,7 @@ export interface OpenOceanQuoteParams {
   slippage: number; // e.g. 0.5 for 0.5%
   account?: string;
   gasPrice?: number;
+  inTokenDecimals?: number;
 }
 
 export interface OpenOceanQuoteResponse {
@@ -26,49 +29,64 @@ export interface OpenOceanQuoteResponse {
   error?: string;
 }
 
+interface QuoteApiResponse {
+  inAmount: string;
+  outAmount: string;
+  estimatedGas?: string | number;
+  price_impact?: string;
+  exchange?: string;
+  path?: {
+    routes?: Array<{
+      percentage: number;
+      subRoutes?: Array<unknown>;
+    }>;
+  };
+  data?: string;
+  value?: string;
+}
+
 export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
   const {
     inTokenAddress,
     outTokenAddress,
     amount,
     slippage,
-    account,
-    gasPrice = 3,
+    inTokenDecimals = 18,
   } = params;
 
-  const endpoint = account
-    ? `https://open-api.openocean.finance/v3/bsc/swap_quote`
-    : `https://open-api.openocean.finance/v3/bsc/quote`;
-
-  const url = new URL(endpoint);
-  url.searchParams.set("inTokenAddress", inTokenAddress);
-  url.searchParams.set("outTokenAddress", outTokenAddress);
-  url.searchParams.set("amount", amount);
-  url.searchParams.set("gasPrice", gasPrice.toString());
-  url.searchParams.set("slippage", slippage.toString());
-  if (account) {
-    url.searchParams.set("account", account);
-  }
-
   try {
-    const res = await fetch(url.toString(), {
-      headers: {
-        Accept: "application/json",
+    const res = await limitSwapClient.get({
+      path: "/openocean/quote",
+      query: {
+        chainId: 56,
+        inToken: inTokenAddress,
+        outToken: outTokenAddress,
+        amount,
+        inTokenDecimals,
+        slippage: slippage.toString(),
       },
-      next: { revalidate: 10 },
     });
 
-    if (!res.ok) {
-      return {
-        code: res.status,
-        error: `OpenOcean API returned status ${res.status}`,
-      };
-    }
+    const data: QuoteApiResponse = await res.json();
 
-    const data = await res.json();
-    return data;
+    const response: OpenOceanQuoteResponse = {
+      code: 200,
+      data: {
+        inAmount: data.inAmount,
+        outAmount: data.outAmount,
+        estimatedGas: Number(data.estimatedGas || 500000),
+        minOutAmount: data.outAmount,
+        price_impact: data.price_impact || "0%",
+        routes: data.path?.routes || [],
+        to: data.exchange,
+        data: data.data,
+        value: data.value,
+      },
+    };
+    return response;
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    return { code: 500, error: errorMsg };
+    const response: OpenOceanQuoteResponse = { code: 500, error: errorMsg };
+    return response;
   }
 }
