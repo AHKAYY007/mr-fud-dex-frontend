@@ -9,7 +9,6 @@ import {
   useSendTransaction,
   useWriteContract,
   usePublicClient,
-  useSignTypedData,
 } from "wagmi";
 import { modal } from "@/context/AppKitProvider";
 import { parseUnits, parseEther, isAddress } from "viem";
@@ -40,11 +39,12 @@ import bitcoinHeroImg from "@/assets/bitcoin-image.png";
 import { useSwapQuote } from "@/web3/hooks/useSwapQuote";
 import { useTokenAllowance } from "@/web3/hooks/useTokenAllowance";
 import { useNetworkManager } from "@/web3/hooks/useNetworkManager";
+import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
+import { useBackendLimitOrders } from "@/web3/hooks/useBackendLimitOrders";
 import TransactionLifecycleModal, {
   TxLifecycleStatus,
 } from "@/components/feedback/TransactionLifecycleModal";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
-import { CONSTANTS } from "@/web3/config/constants";
 
 function SwapContent() {
   const { isConnected, address } = useAccount();
@@ -57,7 +57,6 @@ function SwapContent() {
   // Web3 Execution Hooks
   const { sendTransactionAsync } = useSendTransaction();
   const { writeContractAsync } = useWriteContract();
-  const { signTypedDataAsync } = useSignTypedData();
 
   // Native BNB Gas Balance Validation
   const { data: bnbGasBalanceData } = useBalance({
@@ -128,6 +127,10 @@ function SwapContent() {
     approveToken,
     refetchBalances,
   } = useTokenAllowance(sellToken, sellAmount);
+
+  // Backend SIWE Session Authentication & DB Limit Orders
+  const { isAuthenticated, authenticate } = useBackendAuth();
+  const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
 
   // Live on-chain routing & quotes with dynamic slippage & OpenOcean calldata
   const {
@@ -325,73 +328,52 @@ function SwapContent() {
       return;
     }
 
-    // 1. LIMIT ORDER FLOW (OpenOcean EIP-712 Typed Signing)
+    // 1. LIMIT ORDER FLOW (OpenOcean EIP-712 Typed Signing & Backend DB indexing)
     if (activeTab === "limit") {
       try {
         setIsSwapping(true);
         setTxModalStatus("awaiting_wallet");
 
-        const salt = BigInt(Math.floor(Date.now() / 1000));
-        const makingAmount = parseUnits(sellAmount, sellToken.decimals || 18);
+        // Ensure user is SIWE-authenticated before placing order in DB
+        if (!isAuthenticated) {
+          const authSuccess = await authenticate();
+          if (!authSuccess) {
+            setIsSwapping(false);
+            setTxModalStatus("idle");
+            return;
+          }
+        }
+
         const targetOutput =
           estimatedReceive ||
           (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(4);
-        const takingAmount = parseUnits(targetOutput, buyToken.decimals || 18);
 
-        const ZERO_ADDRESS =
-          "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
+        // Convert human-readable expiry to timestamp in ms
+        const nowMs = Date.now();
+        let expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
+        if (expiry.includes("1 day")) {
+          expiryDurationMs = 24 * 60 * 60 * 1000;
+        } else if (expiry.includes("7 days")) {
+          expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
+        } else if (expiry.includes("14 days")) {
+          expiryDurationMs = 14 * 24 * 60 * 60 * 1000;
+        } else if (expiry.includes("30 days")) {
+          expiryDurationMs = 30 * 24 * 60 * 60 * 1000;
+        }
+        const expireTime = (nowMs + expiryDurationMs).toString();
 
-        const limitContract = isAddress(
-          CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS,
-        )
-          ? CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS
-          : ("0x386121f476c2cfd7dbcf6e35567c33190cb7cbba" satisfies `0x${string}`);
-
-        const makerAsset = isAddress(sellToken.address)
-          ? sellToken.address
-          : ZERO_ADDRESS;
-        const takerAsset = isAddress(buyToken.address)
-          ? buyToken.address
-          : ZERO_ADDRESS;
-
-        // Sign typed EIP-712 message for OpenOcean Limit Order
-        const signature = await signTypedDataAsync({
-          domain: {
-            name: "OpenOcean Limit Order",
-            version: "1",
-            chainId: 56,
-            verifyingContract: limitContract,
-          },
-          types: {
-            Order: [
-              { name: "salt", type: "uint256" },
-              { name: "makerAsset", type: "address" },
-              { name: "takerAsset", type: "address" },
-              { name: "maker", type: "address" },
-              { name: "receiver", type: "address" },
-              { name: "allowedSender", type: "address" },
-              { name: "makingAmount", type: "uint256" },
-              { name: "takingAmount", type: "uint256" },
-              { name: "offsets", type: "uint256" },
-              { name: "interactions", type: "bytes" },
-            ],
-          },
-          primaryType: "Order",
-          message: {
-            salt: salt,
-            makerAsset: makerAsset,
-            takerAsset: takerAsset,
-            maker: address,
-            receiver: address,
-            allowedSender: ZERO_ADDRESS,
-            makingAmount: makingAmount,
-            takingAmount: takingAmount,
-            offsets: BigInt(0),
-            interactions: "0x",
-          },
+        // Submit prepared & signed order to backend DB
+        await createBackendLimitOrder({
+          makerAsset: sellToken.address,
+          takerAsset: buyToken.address,
+          makerAmount: sellAmount,
+          takerAmount: targetOutput,
+          makerDecimals: sellToken.decimals || 18,
+          takerDecimals: buyToken.decimals || 18,
+          expireTime,
         });
 
-        // Store signed gasless order in Zustand
+        // Also record in local store for immediate client UI caching
         useLimitOrderStore.getState().addOrder({
           walletAddress: address,
           orderType: "Limit Sell",
@@ -403,13 +385,12 @@ function SwapContent() {
           stopLossPrice: addSL ? stopLossPrice : undefined,
           takeProfitPrice: addTP ? takeProfitPrice : undefined,
           expiry: expiry,
-          signature: signature,
         });
 
         setTxModalStatus("confirmed");
         setIsSwapping(false);
         toast.success(
-          `Gasless limit order created: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}!`,
+          `Limit order saved to DB: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}!`,
         );
         setSellAmount("");
         setLimitPrice("");

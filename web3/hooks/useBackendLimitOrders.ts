@@ -17,6 +17,22 @@ export interface CreateLimitOrderParams {
   referrerFee?: number;
 }
 
+export interface BackendLimitOrder {
+  id?: string;
+  orderHash?: string;
+  maker?: string;
+  makerAsset: string;
+  takerAsset: string;
+  makerAmount: string;
+  takerAmount: string;
+  expireTime: string;
+  status: "open" | "filled" | "cancelled" | "expired" | number | string;
+  createdAt?: number | string;
+  signature?: string;
+  makerTokenSymbol?: string;
+  takerTokenSymbol?: string;
+}
+
 interface PreparedLimitOrderResponse {
   domain: {
     name: string;
@@ -42,15 +58,19 @@ export function useBackendLimitOrders() {
     data: orders,
     isLoading: isLoadingOrders,
     refetch: refetchOrders,
-  } = useQuery({
+  } = useQuery<BackendLimitOrder[]>({
     queryKey: ["backend-limit-orders", address],
     queryFn: async () => {
       if (!isConnected || !address) return [];
-      const res = await limitSwapClient.get({
-        path: "/limit-orders",
-      });
-      const orderList: unknown[] = await res.json();
-      return orderList;
+      try {
+        const res = await limitSwapClient.get({
+          path: "/limit-orders",
+        });
+        const orderList: BackendLimitOrder[] = await res.json();
+        return orderList;
+      } catch {
+        return [];
+      }
     },
     enabled: Boolean(isConnected && address),
     staleTime: 15000,

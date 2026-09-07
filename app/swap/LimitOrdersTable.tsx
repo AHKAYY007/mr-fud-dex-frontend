@@ -2,6 +2,10 @@
 
 import React, { useState } from "react";
 import { useAccount } from "wagmi";
+import {
+  useBackendLimitOrders,
+  BackendLimitOrder,
+} from "@/web3/hooks/useBackendLimitOrders";
 import { useLimitOrderStore, LimitOrder } from "@/store/limitOrderStore";
 import toast from "react-hot-toast";
 
@@ -15,24 +19,86 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editPrice, setEditPrice] = useState<string>("");
 
-  const orders = useLimitOrderStore((state) =>
+  // Backend orders & live cancel
+  const {
+    orders: backendOrders,
+    isLoadingOrders,
+    cancelOrder: cancelBackendOrder,
+    isCancellingOrder,
+  } = useBackendLimitOrders();
+
+  // Local fallback store
+  const localOrders = useLimitOrderStore((state) =>
     state.getOrdersByWallet(address),
   );
-  const cancelOrder = useLimitOrderStore((state) => state.cancelOrder);
+  const cancelLocalOrder = useLimitOrderStore((state) => state.cancelOrder);
   const updateOrderPrice = useLimitOrderStore(
     (state) => state.updateOrderPrice,
   );
 
-  const openOrders = orders.filter((o) => o.status === "open");
-  const historyOrders = orders.filter((o) => o.status !== "open");
+  // Combine backend orders with local orders (avoiding duplicates by orderHash or id)
+  const allOrders: Array<LimitOrder & { backendOrderHash?: string }> =
+    React.useMemo(() => {
+      const formattedBackend: Array<
+        LimitOrder & { backendOrderHash?: string }
+      > = (backendOrders || []).map((bo: BackendLimitOrder, idx: number) => ({
+        id: bo.orderHash || bo.id || `be-order-${idx}`,
+        backendOrderHash: bo.orderHash,
+        walletAddress: bo.maker || address || "",
+        orderType: "Limit Sell",
+        sellTokenSymbol: bo.makerTokenSymbol || "TOKEN",
+        buyTokenSymbol: bo.takerTokenSymbol || "TOKEN",
+        sellAmount: bo.makerAmount,
+        buyAmount: bo.takerAmount,
+        targetPrice: (
+          parseFloat(bo.takerAmount) / (parseFloat(bo.makerAmount) || 1)
+        ).toFixed(4),
+        expiry: bo.expireTime
+          ? new Date(Number(bo.expireTime)).toLocaleDateString()
+          : "N/A",
+        status:
+          bo.status === "open" || bo.status === 1
+            ? "open"
+            : bo.status === "filled" || bo.status === 2
+              ? "filled"
+              : "cancelled",
+        createdAt: typeof bo.createdAt === "number" ? bo.createdAt : 0,
+      }));
+
+      const backendHashes = new Set(
+        formattedBackend.map((o) => o.backendOrderHash).filter(Boolean),
+      );
+
+      const nonDuplicateLocal = localOrders.filter(
+        (lo) => !lo.orderHash || !backendHashes.has(lo.orderHash),
+      );
+
+      return [...formattedBackend, ...nonDuplicateLocal];
+    }, [backendOrders, localOrders, address]);
+
+  const openOrders = allOrders.filter((o) => o.status === "open");
+  const historyOrders = allOrders.filter((o) => o.status !== "open");
 
   const displayedOrders = activeTab === "open" ? openOrders : historyOrders;
 
-  const handleCancel = (order: LimitOrder) => {
-    cancelOrder(order.id);
-    toast.success(
-      `Cancelled limit order for ${order.sellTokenSymbol}/${order.buyTokenSymbol}`,
-    );
+  const handleCancel = async (
+    order: LimitOrder & { backendOrderHash?: string },
+  ) => {
+    if (order.backendOrderHash) {
+      try {
+        await cancelBackendOrder(order.backendOrderHash);
+        toast.success(
+          `Cancelled limit order for ${order.sellTokenSymbol}/${order.buyTokenSymbol}`,
+        );
+      } catch {
+        // Error toast is handled in hook
+      }
+    } else {
+      cancelLocalOrder(order.id);
+      toast.success(
+        `Cancelled limit order for ${order.sellTokenSymbol}/${order.buyTokenSymbol}`,
+      );
+    }
   };
 
   const handleStartEdit = (order: LimitOrder) => {
@@ -88,7 +154,13 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
       </div>
 
       {/* Orders List / Table */}
-      {displayedOrders.length === 0 ? (
+      {isLoadingOrders ? (
+        <div className="w-full py-8 flex flex-col items-center justify-center text-center gap-1.5">
+          <span className="text-gray-400 text-xs animate-pulse">
+            Loading orders from backend database...
+          </span>
+        </div>
+      ) : displayedOrders.length === 0 ? (
         <div className="w-full py-8 flex flex-col items-center justify-center text-center gap-1.5">
           <span className="text-gray-400 text-xs">
             {activeTab === "open"
@@ -130,7 +202,11 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
                     >
                       {order.status}
                     </span>
-                    {order.signature && (
+                    {order.backendOrderHash ? (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
+                        Backend DB
+                      </span>
+                    ) : (
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
                         EIP-712 Gasless
                       </span>
@@ -201,9 +277,10 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
                       </button>
                       <button
                         onClick={() => handleCancel(order)}
-                        className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[11px] font-semibold transition-colors border border-red-500/30"
+                        disabled={isCancellingOrder}
+                        className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[11px] font-semibold transition-colors border border-red-500/30 disabled:opacity-50"
                       >
-                        Cancel
+                        {isCancellingOrder ? "Cancelling..." : "Cancel"}
                       </button>
                     </div>
                   )}
