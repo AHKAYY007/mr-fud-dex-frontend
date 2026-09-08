@@ -1,24 +1,24 @@
-import { cookieStorage, createStorage, http } from "@wagmi/core";
-import { WagmiAdapter } from "@reown/appkit-adapter-wagmi";
-import { bsc } from "@reown/appkit/networks";
+import { http, createConfig, cookieStorage, createStorage } from "wagmi";
+import { bsc } from "viem/chains";
+import { injected, walletConnect } from "wagmi/connectors";
 import { env } from "@/lib/env";
 
 export const projectId = env.NEXT_PUBLIC_PROJECT_ID;
 
-export const networks = [
-  {
-    ...bsc,
-    transport: http(env.NEXT_PUBLIC_RPC_URL),
-  },
-];
-
-export const wagmiAdapter = new WagmiAdapter({
+export const config = createConfig({
+  chains: [bsc],
+  ssr: true,
   storage: createStorage({
     storage: cookieStorage,
   }),
-  ssr: true,
-  projectId,
-  networks,
+  transports: {
+    [bsc.id]: http(env.NEXT_PUBLIC_RPC_URL),
+  },
+  connectors: [
+    injected(),
+    walletConnect({
+      projectId,
+      showQrModal: false, // Handled by Web3-Onboard
+    }),
+  ],
 });
-
-export const config = wagmiAdapter.wagmiConfig;

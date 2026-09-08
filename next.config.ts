@@ -17,9 +17,8 @@ const nextConfig: NextConfig = {
     ]);
   },
   serverExternalPackages: [
-    "@reown/appkit",
-    "@reown/appkit-adapter-wagmi",
-    "@reown/appkit-wallet-button",
+    "@web3-onboard/core",
+    "@web3-onboard/react",
     "@coinbase/cdp-sdk",
     "@base-org/account",
     "pino-pretty",

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useAccount, useChainId, useSwitchChain } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
-import { bsc } from "@reown/appkit/networks";
+import { bsc } from "viem/chains";
 import toast from "react-hot-toast";
 
 export const TARGET_CHAIN_ID = bsc.id; // 56 (BSC Mainnet)
