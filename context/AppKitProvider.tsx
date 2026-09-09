@@ -12,6 +12,19 @@ import {
 import { config } from "./wagmi.config";
 import { onboard } from "./onboard.config";
 
+export async function disconnectAllWallets() {
+  try {
+    const connectedWallets = onboard.state.get().wallets;
+    await Promise.all(
+      connectedWallets.map((wallet) =>
+        onboard.disconnectWallet({ label: wallet.label }),
+      ),
+    );
+  } catch (err) {
+    console.error("Failed to disconnect wallet via onboard:", err);
+  }
+}
+
 // Backward-compatible modal object for all files calling modal.open()
 export const modal = {
   open: async () => {
@@ -24,6 +37,7 @@ export const modal = {
   close: () => {
     // Web3-Onboard handles modal dismissal automatically
   },
+  disconnect: disconnectAllWallets,
 };
 
 const queryClient = new QueryClient();
@@ -32,17 +46,28 @@ const queryClient = new QueryClient();
 function Web3OnboardSync() {
   const { connectors, connectAsync } = useConnect();
   const { disconnectAsync } = useDisconnect();
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
 
   useEffect(() => {
     const wallets$ = onboard.state.select("wallets");
     const subscription = wallets$.subscribe(async (wallets) => {
       const activeWallet = wallets[0];
+      const activeAccount = activeWallet?.accounts[0]?.address;
+
       if (activeWallet) {
-        if (!isConnected) {
+        // If not connected in Wagmi, or connected to a different account
+        if (
+          !isConnected ||
+          (address &&
+            activeAccount &&
+            address.toLowerCase() !== activeAccount.toLowerCase())
+        ) {
           const injectedConnector = connectors.find((c) => c.id === "injected");
           if (injectedConnector) {
             try {
+              if (isConnected) {
+                await disconnectAsync();
+              }
               await connectAsync({ connector: injectedConnector });
             } catch (e) {
               console.warn("Wagmi auto-sync connect warning:", e);
@@ -61,7 +86,7 @@ function Web3OnboardSync() {
     return () => {
       subscription.unsubscribe();
     };
-  }, [connectors, connectAsync, disconnectAsync, isConnected]);
+  }, [connectors, connectAsync, disconnectAsync, isConnected, address]);
 
   return null;
 }
