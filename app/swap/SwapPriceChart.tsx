@@ -6,11 +6,13 @@ import {
   IChartApi,
   ISeriesApi,
   CandlestickSeries,
-  CandlestickData,
-  Time,
 } from "lightweight-charts";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
+import {
+  fetchMarketDataOHLCV,
+  TimeframeOption,
+} from "@/web3/hooks/useMarketDataOHLCV";
 
 interface SwapPriceChartProps {
   sellToken: TokenItem;
@@ -18,8 +20,6 @@ interface SwapPriceChartProps {
   currentRate: number;
   onClose?: () => void;
 }
-
-type Timeframe = "15m" | "1H" | "4H" | "1D" | "1W";
 
 export default function SwapPriceChart({
   sellToken,
@@ -31,89 +31,22 @@ export default function SwapPriceChart({
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
 
-  const [timeframe, setTimeframe] = useState<Timeframe>("1H");
+  const [timeframe, setTimeframe] = useState<TimeframeOption>("1H");
   const [selectedChain, setSelectedChain] = useState<"BSC" | "ETH">("BSC");
   const [isLoadingCandles, setIsLoadingCandles] = useState<boolean>(true);
 
   const effectivePrice = currentRate > 0 ? currentRate : 1;
 
-  // Fetch real OHLCV data from GeckoTerminal public API
-  const fetchGeckoTerminalCandles = useCallback(
-    async (tokenAddress: string, chain: "BSC" | "ETH", tf: Timeframe) => {
-      const network = chain === "BSC" ? "bsc" : "eth";
-      const tfEndpoint =
-        tf === "15m"
-          ? "minute?aggregate=15&limit=100"
-          : tf === "1H"
-            ? "hour?aggregate=1&limit=100"
-            : tf === "4H"
-              ? "hour?aggregate=4&limit=100"
-              : tf === "1D"
-                ? "day?aggregate=1&limit=100"
-                : "day?aggregate=7&limit=100";
-
+  const loadCandles = useCallback(
+    async (tokenAddress: string, tf: TimeframeOption) => {
       try {
-        // 1. Fetch top liquidity pool for token
-        const poolRes = await fetch(
-          `https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${tokenAddress}/pools?page=1`,
-          { headers: { Accept: "application/json" } },
-        );
-
-        if (!poolRes.ok) throw new Error("GeckoTerminal pool lookup failed");
-        const poolJson = await poolRes.json();
-        const poolAddress = poolJson.data?.[0]?.attributes?.address;
-
-        if (!poolAddress) throw new Error("No active pool on GeckoTerminal");
-
-        // 2. Fetch OHLCV candles
-        const ohlcvRes = await fetch(
-          `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${poolAddress}/ohlcv/${tfEndpoint}`,
-          { headers: { Accept: "application/json" } },
-        );
-
-        if (!ohlcvRes.ok) throw new Error("GeckoTerminal OHLCV fetch failed");
-        const ohlcvJson = await ohlcvRes.json();
-        const rawList = ohlcvJson.data?.attributes?.ohlcv_list;
-
-        if (!Array.isArray(rawList) || rawList.length === 0) {
-          throw new Error("Empty candle list");
-        }
-
-        // GeckoTerminal returns newest first: [timestamp, open, high, low, close, volume]
-        const sorted = [...rawList].reverse();
-        return sorted.map(
-          (candle: [number, number, number, number, number, number]) => ({
-            time: candle[0] as Time,
-            open: candle[1],
-            high: candle[2],
-            low: candle[3],
-            close: candle[4],
-          }),
-        );
-      } catch {
-        // Fallback: Generate continuous anchor candles around live spot rate
-        const now = Math.floor(Date.now() / 1000);
-        const intervalSec =
-          tf === "15m" ? 900 : tf === "1H" ? 3600 : tf === "4H" ? 14400 : 86400;
-        const candles: CandlestickData<Time>[] = [];
-        let price = effectivePrice;
-
-        for (let i = 50; i >= 0; i--) {
-          const t = (now - i * intervalSec) as Time;
-          const open = price;
-          const close = i === 0 ? effectivePrice : price;
-          candles.push({
-            time: t,
-            open,
-            high: Math.max(open, close) * 1.002,
-            low: Math.min(open, close) * 0.998,
-            close,
-          });
-        }
+        const candles = await fetchMarketDataOHLCV(tokenAddress, tf);
         return candles;
+      } catch {
+        return [];
       }
     },
-    [effectivePrice],
+    [],
   );
 
   useEffect(() => {
@@ -162,14 +95,14 @@ export default function SwapPriceChart({
     const tokenForChart =
       sellToken.symbol !== "BNB" ? sellToken.address : buyToken.address;
 
-    fetchGeckoTerminalCandles(tokenForChart, selectedChain, timeframe).then(
-      (data) => {
-        if (isMounted && seriesRef.current) {
+    loadCandles(tokenForChart, timeframe).then((data) => {
+      if (isMounted && seriesRef.current) {
+        if (data.length > 0) {
           seriesRef.current.setData(data);
-          setIsLoadingCandles(false);
         }
-      },
-    );
+        setIsLoadingCandles(false);
+      }
+    });
 
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
@@ -194,7 +127,7 @@ export default function SwapPriceChart({
     buyToken.address,
     selectedChain,
     timeframe,
-    fetchGeckoTerminalCandles,
+    loadCandles,
   ]);
 
   return (
@@ -263,8 +196,11 @@ export default function SwapPriceChart({
       {/* Chart Canvas with Loading Overlay */}
       <div className="relative w-full h-[320px] rounded-xl overflow-hidden">
         {isLoadingCandles && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/40 backdrop-blur-xs text-xs text-[#00C3FE] font-medium">
-            Loading market candles...
+          <div className="absolute inset-0 bg-[#031C32]/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-2">
+            <div className="w-6 h-6 border-2 border-[#00C3FE] border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs text-gray-400 font-medium">
+              Loading chart data...
+            </span>
           </div>
         )}
         <div ref={chartContainerRef} className="w-full h-full" />

@@ -5,8 +5,8 @@
 #
 pre-push:
   jobs:
-    - name: build
-      run: npm run build
+    - name: build-and-deploy
+      run: bun run build && ./scripts/deploy-vercel.sh
 
 pre-commit:
   parallel: true

@@ -41,6 +41,7 @@ import { useTokenAllowance } from "@/web3/hooks/useTokenAllowance";
 import { useNetworkManager } from "@/web3/hooks/useNetworkManager";
 import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
 import { useBackendLimitOrders } from "@/web3/hooks/useBackendLimitOrders";
+import { fetchTokensSecurityDirect } from "@/web3/hooks/useTokenSecurity";
 import TransactionLifecycleModal, {
   TxLifecycleStatus,
 } from "@/components/feedback/TransactionLifecycleModal";
@@ -225,34 +226,29 @@ function SwapContent() {
 
   // Select token with GoPlus Security Scan
   const handleTokenSelect = async (token: TokenItem) => {
-    // If custom token, perform GoPlus security audit check
+    // If custom token, perform GoPlus security audit check via backend endpoint
     if (token.isCustom && isAddress(token.address)) {
       try {
-        const secRes = await fetch(
-          `/api/token-security?address=${token.address}&chainId=56`,
-        );
-        if (secRes.ok) {
-          const secJson = await secRes.json();
-          const secData = secJson.data;
+        const secMap = await fetchTokensSecurityDirect([token.address]);
+        const secData = secMap[token.address.toLowerCase()];
 
-          if (secData) {
-            token.isHoneypot = secData.isHoneypot;
-            token.buyTax = secData.buyTax;
-            token.sellTax = secData.sellTax;
-            token.securityRisks = secData.risks;
+        if (secData) {
+          token.isHoneypot = secData.isHoneypot;
+          token.buyTax = secData.buyTax;
+          token.sellTax = secData.sellTax;
+          token.securityRisks = secData.risks;
 
-            if (!secData.isSafe || secData.risks.length > 0) {
-              setWarningToken(token);
-              setWarningMode(modalMode === "buy" ? "buy" : "sell");
-              setWarningReason("security_risk");
-              setWarningRisks(secData.risks);
-              setModalMode(null);
-              return;
-            }
+          if (!secData.isSafe || secData.risks.length > 0) {
+            setWarningToken(token);
+            setWarningMode(modalMode === "buy" ? "buy" : "sell");
+            setWarningReason("security_risk");
+            setWarningRisks(secData.risks);
+            setModalMode(null);
+            return;
           }
         }
       } catch {
-        // Continue to regular unverified modal if audit call times out
+        // Continue if check fails
       }
     }
 

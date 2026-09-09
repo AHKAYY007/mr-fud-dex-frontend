@@ -23,8 +23,10 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
   const {
     orders: backendOrders,
     isLoadingOrders,
+    isRefetchingOrders,
     cancelOrder: cancelBackendOrder,
     isCancellingOrder,
+    refreshOrders,
   } = useBackendLimitOrders();
 
   // Local fallback store
@@ -143,14 +145,36 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
           </button>
         </div>
 
-        {onClose && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={onClose}
-            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
+            onClick={() => refreshOrders()}
+            disabled={isLoadingOrders || isRefetchingOrders}
+            title="Refresh order statuses from blockchain"
+            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition-colors border border-white/10 disabled:opacity-40 flex items-center gap-1 text-xs"
           >
-            ✕
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              className={isRefetchingOrders ? "animate-spin" : ""}
+            >
+              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
+            </svg>
+            <span className="hidden sm:inline text-[11px]">Sync</span>
           </button>
-        )}
+
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Orders List / Table */}

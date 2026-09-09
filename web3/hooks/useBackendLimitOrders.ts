@@ -57,6 +57,7 @@ export function useBackendLimitOrders() {
   const {
     data: orders,
     isLoading: isLoadingOrders,
+    isRefetching: isRefetchingOrders,
     refetch: refetchOrders,
   } = useQuery<BackendLimitOrder[]>({
     queryKey: ["backend-limit-orders", address],
@@ -75,6 +76,25 @@ export function useBackendLimitOrders() {
     enabled: Boolean(isConnected && address),
     staleTime: 15000,
   });
+
+  const refreshOrders = async () => {
+    if (!isConnected || !address) return [];
+    try {
+      const res = await limitSwapClient.get({
+        path: "/limit-orders",
+        query: {
+          refresh: "true",
+        },
+      });
+      const orderList: BackendLimitOrder[] = await res.json();
+      queryClient.setQueryData(["backend-limit-orders", address], orderList);
+      toast.success("Synchronized orders with blockchain!");
+      return orderList;
+    } catch {
+      toast.error("Failed to refresh orders from chain");
+      return [];
+    }
+  };
 
   // Prepare, sign, and submit limit order
   const createOrderMutation = useMutation({
@@ -161,7 +181,9 @@ export function useBackendLimitOrders() {
   return {
     orders: orders || [],
     isLoadingOrders,
+    isRefetchingOrders,
     refetchOrders,
+    refreshOrders,
     createOrder: createOrderMutation.mutateAsync,
     isCreatingOrder: createOrderMutation.isPending,
     cancelOrder: cancelOrderMutation.mutateAsync,

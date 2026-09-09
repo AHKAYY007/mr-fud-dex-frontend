@@ -15,10 +15,7 @@ export const env = createEnv({
     NEXT_PUBLIC_SOCKET_URL: z.string().url(),
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().min(1),
     NEXT_PUBLIC_URL: z.string().url(),
-    NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL: z
-      .string()
-      .url()
-      .default("https://mrfud-limit-swap-backend-production.up.railway.app"),
+    NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL: z.string().url(),
   },
   runtimeEnv: {
     NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
@@ -34,6 +31,5 @@ export const env = createEnv({
     NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL:
       process.env.NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL,
   },
-  skipValidation: !!process.env.SKIP_ENV_VALIDATION,
   emptyStringAsUndefined: true,
 });

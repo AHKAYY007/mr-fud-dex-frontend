@@ -48,6 +48,8 @@ export type CancelLimitOrderDto = {
   signature: string;
 };
 
+export type Object = {};
+
 export type Paths =
   | "/"
   | "/auth/challenge"
@@ -61,9 +63,11 @@ export type Paths =
   | "/openocean/gas-price"
   | "/openocean/quote"
   | "/openocean/swap"
+  | "/goplus/token-security"
   | "/limit-orders/prepare"
   | "/limit-orders"
-  | "/limit-orders/cancel";
+  | "/limit-orders/cancel"
+  | "/market-data/ohlcv";
 
 export interface KyggerTree {
   get: {
@@ -114,10 +118,27 @@ export interface KyggerTree {
         minOutput?: string;
       };
     };
+    "/goplus/token-security": {
+      pathname: "/goplus/token-security";
+      query: {
+        tokens: string;
+      };
+    };
     "/limit-orders": {
       pathname: "/limit-orders";
       query: {
         statuses?: string;
+        limit?: number;
+        refresh?: string;
+      };
+    };
+    "/market-data/ohlcv": {
+      pathname: "/market-data/ohlcv";
+      query: {
+        token: string;
+        pool?: string;
+        timeframe?: "minute" | "hour" | "day";
+        aggregate?: number;
         limit?: number;
       };
     };
