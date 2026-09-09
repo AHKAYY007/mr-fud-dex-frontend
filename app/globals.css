@@ -413,3 +413,9 @@ wui-qr-code {
   --w3m-borderRadius-4: 0px !important;
   border-radius: 0px !important;
 }
+
+/* Ensure Web3-Onboard modal displays above all page elements including search bar */
+onboard-v2 {
+  position: relative;
+  z-index: 99999 !important;
+}

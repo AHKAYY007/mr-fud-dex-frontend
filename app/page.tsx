@@ -41,7 +41,7 @@ export default function Home() {
     <>
       <main className="flex my-auto flex-row-reverse relative justify-between h-full md:flex-nowrap flex-wrap items-center max-sm:gap-0 gap-4 px-4 pt-8 sm:px-8 md:px-16 sm:pb-16 w-full">
         <motion.div
-          className="relative hero-image -top-20 flex justify-center items-center w-full md:w-[1/2] px-4 py-4"
+          className="relative hero-image -top-20 hidden sm:flex justify-center items-center w-full md:w-[1/2] px-4 py-4"
           initial={{ opacity: 0, scale: 0.9, x: 20 }}
           whileInView={{ opacity: 1, scale: 1, x: 0 }}
           transition={{ delay: 0.3, duration: 0.6 }}
