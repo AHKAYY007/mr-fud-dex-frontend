@@ -5,22 +5,6 @@ import { CandlestickData, UTCTimestamp } from "lightweight-charts";
 
 export type TimeframeOption = "15m" | "1H" | "4H" | "1D" | "1W";
 
-interface RawCandleResponse {
-  data?: {
-    attributes?: {
-      ohlcv_list?: Array<[number, number, number, number, number, number]>;
-    };
-  };
-  ohlcv_list?: Array<[number, number, number, number, number, number]>;
-  candles?: Array<{
-    time: number | string;
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-  }>;
-}
-
 export async function fetchMarketDataOHLCV(
   tokenAddress: string,
   timeframe: TimeframeOption,
@@ -56,30 +40,14 @@ export async function fetchMarketDataOHLCV(
     },
   });
 
-  const json: RawCandleResponse = await res.json();
-  const rawList = json.data?.attributes?.ohlcv_list || json.ohlcv_list || [];
+  const data = await res.json();
 
-  if (Array.isArray(rawList) && rawList.length > 0) {
-    const sorted = [...rawList].reverse();
-    return sorted.map((candle) => {
-      const timeVal: UTCTimestamp = candle[0] as UTCTimestamp;
-      const point: CandlestickData<UTCTimestamp> = {
-        time: timeVal,
-        open: candle[1],
-        high: candle[2],
-        low: candle[3],
-        close: candle[4],
-      };
-      return point;
-    });
-  }
-
-  if (Array.isArray(json.candles) && json.candles.length > 0) {
-    const parsed: CandlestickData<UTCTimestamp>[] = json.candles.map((c) => {
+  if (Array.isArray(data.candles) && data.candles.length > 0) {
+    const parsed: CandlestickData<UTCTimestamp>[] = data.candles.map((c) => {
       const rawNum =
-        typeof c.time === "number"
-          ? c.time
-          : Math.floor(new Date(c.time).getTime() / 1000);
+        typeof c.timestamp === "number"
+          ? c.timestamp
+          : Math.floor(new Date(c.timestamp).getTime() / 1000);
       const timeVal: UTCTimestamp = rawNum as UTCTimestamp;
       const point: CandlestickData<UTCTimestamp> = {
         time: timeVal,

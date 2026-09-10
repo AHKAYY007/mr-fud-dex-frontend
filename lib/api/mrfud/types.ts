@@ -1,8 +1,30 @@
-/* eslint-disable */
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
 // --- Generated Types from OpenAPI Spec ---
+
+export type ChainConfigResponseDto = {
+  chainId: number;
+  name: string;
+  openOceanSlug: string;
+  nativeCurrency: Record<string, unknown>;
+  rpcUrls: string[];
+  blockExplorerUrls: string[];
+};
+
+export type SupportedChainsResponseDto = {
+  chains: ChainConfigResponseDto[];
+};
+
+export type ValidateChainDto = {
+  chainId: number;
+};
+
+export type ValidateChainResponseDto = {
+  supported: boolean;
+  chain?: ChainConfigResponseDto | null;
+  message?: string;
+};
 
 export type GenerateChallengeDto = {
   address: string;
@@ -11,13 +33,89 @@ export type GenerateChallengeDto = {
   uri: string;
 };
 
+export type AuthChallengeResponseDto = {
+  message: string;
+};
+
 export type VerifySignatureDto = {
   message: string;
   signature: string;
 };
 
-export type ValidateChainDto = {
+export type AuthVerifyResponseDto = {
+  success: boolean;
+};
+
+export type AuthSessionResponseDto = {
+  address: string;
   chainId: number;
+  isSupportedChain: boolean;
+  domain?: string;
+  uri?: string;
+  version?: string;
+  statement?: string;
+};
+
+export type OpenOceanBalanceResponseDto = {
+  balances?: Record<string, unknown>;
+};
+
+export type OpenOceanAllowanceResponseDto = {
+  allowance?: string;
+  spender?: string;
+};
+
+export type OpenOceanGasPriceResponseDto = {
+  standard?: string;
+  fast?: string;
+  slow?: string;
+};
+
+export type OpenOceanQuoteResponseDto = {
+  inAmount?: string;
+  outAmount?: string;
+  price?: string;
+  priceImpact?: string;
+  estimatedGas?: string;
+  route?: Record<string, unknown>;
+};
+
+export type OpenOceanSwapResponseDto = {
+  data?: string;
+  to?: string;
+  value?: string;
+  gasPrice?: string;
+  gas?: string;
+};
+
+export type TokenSecurityRiskResponseDto = {
+  honeypot?: Record<string, unknown> | null;
+  openSource?: Record<string, unknown> | null;
+  proxy?: Record<string, unknown> | null;
+  blacklisted?: Record<string, unknown> | null;
+  buyTax?: Record<string, unknown> | null;
+  sellTax?: Record<string, unknown> | null;
+  transferTax?: Record<string, unknown> | null;
+};
+
+export type TokenSecuritySummaryResponseDto = {
+  address: string;
+  symbol: string;
+  name: string;
+  verified: boolean;
+  securityStatus: "ok" | "warning" | "flagged";
+  risk: TokenSecurityRiskResponseDto;
+  liquidity: Record<string, unknown>;
+  warnings: string[];
+  canProceed: boolean;
+};
+
+export type TokenSecurityResponseDto = {
+  chainId: number;
+  securityStatus: "ok" | "warning" | "flagged";
+  checkedAt: string;
+  tokens: TokenSecuritySummaryResponseDto[];
+  warnings: string[];
 };
 
 export type PrepareLimitOrderDto = {
@@ -28,6 +126,18 @@ export type PrepareLimitOrderDto = {
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string;
+};
+
+export type LimitOrderPrepareResponseDto = {
+  orderHash?: string;
+  makerAsset?: string;
+  takerAsset?: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  expireTime?: string;
+  status?: string;
+  message: string;
+  orderMaker: string;
 };
 
 export type LimitOrderDto = {
@@ -43,21 +153,51 @@ export type LimitOrderDto = {
   disabledDexIds?: string;
 };
 
+export type LimitOrderResponseDto = {
+  orderHash?: string;
+  makerAsset?: string;
+  takerAsset?: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  expireTime?: string;
+  status?: string;
+};
+
+export type LimitOrderListResponseDto = {
+  data: LimitOrderResponseDto[];
+};
+
 export type CancelLimitOrderDto = {
   orderHash: string;
   signature: string;
 };
 
-export type Object = {};
+export type OhlcvCandleResponseDto = {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
+
+export type OhlcvResponseDto = {
+  chainId: number;
+  network: string;
+  pool: Record<string, unknown>;
+  timeframe: string;
+  marketDataStatus: "ok" | "unavailable";
+  candles: OhlcvCandleResponseDto[];
+};
 
 export type Paths =
   | "/"
+  | "/networks/supported"
+  | "/networks/validate"
   | "/auth/challenge"
   | "/auth/verify"
   | "/auth/session"
   | "/auth/signout"
-  | "/networks/supported"
-  | "/networks/validate"
   | "/openocean/balance"
   | "/openocean/allowance"
   | "/openocean/gas-price"
@@ -74,26 +214,31 @@ export interface KyggerTree {
     "/": {
       pathname: "/";
     };
-    "/auth/session": {
-      pathname: "/auth/session";
-    };
     "/networks/supported": {
       pathname: "/networks/supported";
+      response: KyResponse<SupportedChainsResponseDto>;
+    };
+    "/auth/session": {
+      pathname: "/auth/session";
+      response: KyResponse<AuthSessionResponseDto>;
     };
     "/openocean/balance": {
       pathname: "/openocean/balance";
       query: {
         tokens: string;
       };
+      response: KyResponse<OpenOceanBalanceResponseDto>;
     };
     "/openocean/allowance": {
       pathname: "/openocean/allowance";
       query: {
         token: string;
       };
+      response: KyResponse<OpenOceanAllowanceResponseDto>;
     };
     "/openocean/gas-price": {
       pathname: "/openocean/gas-price";
+      response: KyResponse<OpenOceanGasPriceResponseDto>;
     };
     "/openocean/quote": {
       pathname: "/openocean/quote";
@@ -104,7 +249,9 @@ export interface KyggerTree {
         amount: string;
         inTokenDecimals: number;
         slippage?: string;
+        network?: "mainnet" | "testnet";
       };
+      response: KyResponse<OpenOceanQuoteResponseDto>;
     };
     "/openocean/swap": {
       pathname: "/openocean/swap";
@@ -116,21 +263,26 @@ export interface KyggerTree {
         slippage?: string;
         referrer?: string;
         minOutput?: string;
+        network?: "mainnet" | "testnet";
       };
+      response: KyResponse<OpenOceanSwapResponseDto>;
     };
     "/goplus/token-security": {
       pathname: "/goplus/token-security";
       query: {
         tokens: string;
       };
+      response: KyResponse<TokenSecurityResponseDto>;
     };
     "/limit-orders": {
       pathname: "/limit-orders";
       query: {
+        network?: "mainnet" | "testnet";
         statuses?: string;
         limit?: number;
         refresh?: string;
       };
+      response: KyResponse<LimitOrderListResponseDto>;
     };
     "/market-data/ohlcv": {
       pathname: "/market-data/ohlcv";
@@ -141,31 +293,47 @@ export interface KyggerTree {
         aggregate?: number;
         limit?: number;
       };
+      response: KyResponse<OhlcvResponseDto>;
     };
   };
   post: {
+    "/networks/validate": {
+      pathname: "/networks/validate";
+      response: KyResponse<ValidateChainResponseDto>;
+      request: { json: ValidateChainDto };
+    };
     "/auth/challenge": {
       pathname: "/auth/challenge";
+      response: KyResponse<AuthChallengeResponseDto>;
       request: { json: GenerateChallengeDto };
     };
     "/auth/verify": {
       pathname: "/auth/verify";
+      response: KyResponse<AuthVerifyResponseDto>;
       request: { json: VerifySignatureDto };
-    };
-    "/networks/validate": {
-      pathname: "/networks/validate";
-      request: { json: ValidateChainDto };
     };
     "/limit-orders/prepare": {
       pathname: "/limit-orders/prepare";
+      query: {
+        network?: "mainnet" | "testnet";
+      };
+      response: KyResponse<LimitOrderPrepareResponseDto>;
       request: { json: PrepareLimitOrderDto };
     };
     "/limit-orders": {
       pathname: "/limit-orders";
+      query: {
+        network?: "mainnet" | "testnet";
+      };
+      response: KyResponse<LimitOrderResponseDto>;
       request: { json: LimitOrderDto };
     };
     "/limit-orders/cancel": {
       pathname: "/limit-orders/cancel";
+      query: {
+        network?: "mainnet" | "testnet";
+      };
+      response: KyResponse<LimitOrderResponseDto>;
       request: { json: CancelLimitOrderDto };
     };
   };

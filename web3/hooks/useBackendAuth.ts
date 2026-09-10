@@ -3,18 +3,13 @@
 import { useCallback, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { limitSwapClient } from "@/lib/api/mrfud/client";
+import {
+  limitSwapClient,
+  type AuthSessionResponseDto,
+} from "@/lib/api/mrfud/client";
 import toast from "react-hot-toast";
 
-export interface SessionData {
-  address?: string;
-  chainId?: number;
-  [key: string]: unknown;
-}
-
-interface ChallengeResponse {
-  message?: string;
-}
+export type SessionData = AuthSessionResponseDto;
 
 export function useBackendAuth() {
   const { address, chainId, isConnected } = useAccount();
@@ -35,7 +30,7 @@ export function useBackendAuth() {
         const res = await limitSwapClient.get({
           path: "/auth/session",
         });
-        const data: SessionData = await res.json();
+        const data = await res.json();
         return data;
       } catch {
         return null;
@@ -65,7 +60,7 @@ export function useBackendAuth() {
         },
       });
 
-      const challengeData: ChallengeResponse = await challengeRes.json();
+      const challengeData = await challengeRes.json();
       const messageToSign = challengeData.message;
 
       if (!messageToSign) {

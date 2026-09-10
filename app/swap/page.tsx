@@ -664,9 +664,20 @@ function SwapContent() {
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[9px] font-bold text-[#FA3C39] tracking-[1.2px] uppercase leading-4">
-                  SELL
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[9px] font-bold text-[#FA3C39] tracking-[1.2px] uppercase leading-4">
+                    SELL
+                  </span>
+                  {isConnected && (
+                    <span className="text-[10px] text-gray-400 font-medium">
+                      (
+                      {parseFloat(userBalance) > 0
+                        ? parseFloat(userBalance).toFixed(4)
+                        : "0.00"}{" "}
+                      {sellToken.symbol})
+                    </span>
+                  )}
+                </div>
                 {isInsufficientBalance && (
                   <span className="text-[10px] text-red-400 font-semibold animate-pulse">
                     Insufficient Balance

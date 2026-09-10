@@ -8,6 +8,7 @@ export interface OpenOceanQuoteParams {
   account?: string;
   gasPrice?: number;
   inTokenDecimals?: number;
+  network?: "mainnet" | "testnet";
 }
 
 export interface OpenOceanQuoteResponse {
@@ -18,31 +19,12 @@ export interface OpenOceanQuoteResponse {
     estimatedGas: number;
     minOutAmount: string;
     price_impact: string;
-    routes?: Array<{
-      percentage: number;
-      subRoutes?: Array<unknown>;
-    }>;
+    routes?: Array<Record<string, unknown>>;
     to?: string;
     data?: string;
     value?: string;
   };
   error?: string;
-}
-
-interface QuoteApiResponse {
-  inAmount: string;
-  outAmount: string;
-  estimatedGas?: string | number;
-  price_impact?: string;
-  exchange?: string;
-  path?: {
-    routes?: Array<{
-      percentage: number;
-      subRoutes?: Array<unknown>;
-    }>;
-  };
-  data?: string;
-  value?: string;
 }
 
 export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
@@ -52,6 +34,7 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
     amount,
     slippage,
     inTokenDecimals = 18,
+    network,
   } = params;
 
   try {
@@ -64,23 +47,21 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
         amount,
         inTokenDecimals,
         slippage: slippage.toString(),
+        network,
       },
     });
 
-    const data: QuoteApiResponse = await res.json();
+    const data = await res.json();
 
     const response: OpenOceanQuoteResponse = {
       code: 200,
       data: {
-        inAmount: data.inAmount,
-        outAmount: data.outAmount,
+        inAmount: data.inAmount ?? "",
+        outAmount: data.outAmount ?? "",
         estimatedGas: Number(data.estimatedGas || 500000),
-        minOutAmount: data.outAmount,
-        price_impact: data.price_impact || "0%",
-        routes: data.path?.routes || [],
-        to: data.exchange,
-        data: data.data,
-        value: data.value,
+        minOutAmount: data.outAmount ?? "",
+        price_impact: data.priceImpact || "0%",
+        routes: data.route ? [data.route] : [],
       },
     };
     return response;
@@ -88,5 +69,38 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     const response: OpenOceanQuoteResponse = { code: 500, error: errorMsg };
     return response;
+  }
+}
+
+export async function fetchOpenOceanSwap(params: {
+  inTokenAddress: string;
+  outTokenAddress: string;
+  amount: string;
+  inTokenDecimals?: number;
+  slippage?: string;
+  referrer?: string;
+  minOutput?: string;
+  network?: "mainnet" | "testnet";
+}) {
+  try {
+    const res = await limitSwapClient.get({
+      path: "/openocean/swap",
+      query: {
+        inToken: params.inTokenAddress,
+        outToken: params.outTokenAddress,
+        amount: params.amount,
+        inTokenDecimals: params.inTokenDecimals ?? 18,
+        slippage: params.slippage,
+        referrer: params.referrer,
+        minOutput: params.minOutput,
+        network: params.network,
+      },
+    });
+
+    const data = await res.json();
+    return { code: 200, data };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    return { code: 500, error: errorMsg };
   }
 }

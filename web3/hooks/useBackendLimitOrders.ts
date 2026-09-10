@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable no-restricted-syntax -- Web3 and EIP-712 typing require type assertions */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
@@ -67,7 +68,10 @@ export function useBackendLimitOrders() {
         const res = await limitSwapClient.get({
           path: "/limit-orders",
         });
-        const orderList: BackendLimitOrder[] = await res.json();
+        const json = await res.json();
+        const orderList = (
+          Array.isArray(json) ? json : (json.data ?? [])
+        ) as BackendLimitOrder[];
         return orderList;
       } catch {
         return [];
@@ -86,7 +90,10 @@ export function useBackendLimitOrders() {
           refresh: "true",
         },
       });
-      const orderList: BackendLimitOrder[] = await res.json();
+      const json = await res.json();
+      const orderList = (
+        Array.isArray(json) ? json : (json.data ?? [])
+      ) as BackendLimitOrder[];
       queryClient.setQueryData(["backend-limit-orders", address], orderList);
       toast.success("Synchronized orders with blockchain!");
       return orderList;
@@ -113,7 +120,7 @@ export function useBackendLimitOrders() {
         },
       });
 
-      const prepared: PreparedLimitOrderResponse = await prepRes.json();
+      const prepared = (await prepRes.json()) as PreparedLimitOrderResponse;
 
       // 2. Sign prepared EIP-712 typed order with wallet
       const signature = await signTypedDataAsync({
@@ -138,7 +145,7 @@ export function useBackendLimitOrders() {
         },
       });
 
-      const result: unknown = await createRes.json();
+      const result = await createRes.json();
       return result;
     },
     onSuccess: () => {
@@ -165,7 +172,7 @@ export function useBackendLimitOrders() {
           signature,
         },
       });
-      const result: unknown = await cancelRes.json();
+      const result = await cancelRes.json();
       return result;
     },
     onSuccess: () => {
