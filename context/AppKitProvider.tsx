@@ -54,27 +54,32 @@ function Web3OnboardSync() {
       const activeWallet = wallets[0];
       const activeAccount = activeWallet?.accounts[0]?.address;
 
-      if (activeWallet) {
+      if (activeWallet && activeAccount) {
         // If not connected in Wagmi, or connected to a different account
         if (
           !isConnected ||
-          (address &&
-            activeAccount &&
-            address.toLowerCase() !== activeAccount.toLowerCase())
+          (address && address.toLowerCase() !== activeAccount.toLowerCase())
         ) {
-          const injectedConnector = connectors.find((c) => c.id === "injected");
-          if (injectedConnector) {
+          const targetConnector =
+            connectors.find(
+              (c) =>
+                c.id === "onboard-active-wallet" ||
+                c.name === activeWallet.label ||
+                c.id === "injected",
+            ) || connectors[0];
+
+          if (targetConnector) {
             try {
               if (isConnected) {
                 await disconnectAsync();
               }
-              await connectAsync({ connector: injectedConnector });
+              await connectAsync({ connector: targetConnector });
             } catch (e) {
               console.warn("Wagmi auto-sync connect warning:", e);
             }
           }
         }
-      } else if (isConnected) {
+      } else if (isConnected && !activeWallet) {
         try {
           await disconnectAsync();
         } catch (e) {

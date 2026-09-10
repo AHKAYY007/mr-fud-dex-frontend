@@ -48,7 +48,7 @@ function Header() {
 
   return (
     <div
-      className={`relative w-full py-2 px-4 bg-[#0077D3] ${
+      className={`relative z-50 w-full py-2 px-4 bg-[#0077D3] ${
         prePage ? "md:px-12" : "md:px-8"
       }`}
     >
@@ -60,7 +60,7 @@ function Header() {
         initial={false}
         animate={{ height: isOpen ? "auto" : "80px" }}
         transition={{ duration: 0.6 }}
-        className="flex flex-col justify-start w-full border border-[#38B9FF] overflow-hidden px-4 rounded-[22px] bg-[#00416D]"
+        className="flex flex-col justify-start w-full border border-[#38B9FF] px-4 rounded-[22px] bg-[#00416D] relative"
       >
         {/* Top bar */}
         <div className="flex justify-between items-center gap-8 my-auto sm:py-2 relative">

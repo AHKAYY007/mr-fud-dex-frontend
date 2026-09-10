@@ -102,7 +102,7 @@ export default function CustomConnectButton() {
 
       {/* Connected Options Dropdown */}
       {isConnected && menuOpen && (
-        <div className="absolute right-0 mt-2 w-52 rounded-xl bg-[#061325] border border-[#154A7E] shadow-2xl py-2 z-50 text-white animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
+        <div className="absolute right-0 max-sm:-right-4 mt-2 w-52 rounded-xl bg-[#061325] border border-[#154A7E] shadow-2xl py-2 z-[999] text-white animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
           <div className="px-3 py-2 border-b border-[#154A7E]/60 mb-1">
             <p className="text-xs text-gray-400">Connected Wallet</p>
             <p className="text-sm font-semibold truncate text-[#00C3FE]">
