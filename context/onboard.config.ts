@@ -3,6 +3,7 @@ import injectedModule, { ProviderLabel } from "@web3-onboard/injected-wallets";
 import walletConnectModule from "@web3-onboard/walletconnect";
 import coinbaseModule from "@web3-onboard/coinbase";
 import { env } from "@/lib/env";
+import { CONSTANTS } from "@/web3/config/constants";
 import logo2 from "@/public/mrfud logo2.png";
 
 const injected = injectedModule({
@@ -52,7 +53,7 @@ export const onboard = init({
       id: "0x38", // 56 in hex (BSC Mainnet)
       token: "BNB",
       label: "BNB Smart Chain",
-      rpcUrl: env.NEXT_PUBLIC_RPC_URL,
+      rpcUrl: CONSTANTS.BSC_RPC_URL,
       blockExplorerUrl: "https://bscscan.com",
     },
   ],

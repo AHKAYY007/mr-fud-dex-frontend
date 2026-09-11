@@ -9,4 +9,5 @@ export const CONSTANTS = {
   OPENOCEAN_BSC_EXCHANGE_ADDRESS: "0x6352a56caadC4F1E25CD6c75970Fa768A3504e64",
   OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS:
     "0x386121f476c2cfd7dbcf6e35567c33190cb7cbba",
+  BSC_RPC_URL: "https://bsc-dataseed.binance.org/",
 };

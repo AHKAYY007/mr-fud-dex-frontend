@@ -2,6 +2,7 @@ import { http, createConfig, cookieStorage, createStorage } from "wagmi";
 import { bsc } from "viem/chains";
 import { injected, walletConnect } from "wagmi/connectors";
 import { env } from "@/lib/env";
+import { CONSTANTS } from "@/web3/config/constants";
 import { onboard } from "./onboard.config";
 
 export const projectId = env.NEXT_PUBLIC_PROJECT_ID;
@@ -13,7 +14,7 @@ export const config = createConfig({
     storage: cookieStorage,
   }),
   transports: {
-    [bsc.id]: http(env.NEXT_PUBLIC_RPC_URL),
+    [bsc.id]: http(CONSTANTS.BSC_RPC_URL),
   },
   connectors: [
     injected({

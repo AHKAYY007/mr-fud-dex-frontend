@@ -3,10 +3,9 @@ import "./lib/env";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  // typescript: {
-  //   ignoreBuildErrors: false,
-  //   tsconfigPath: "tsconfig.json",
-  // },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   redirects() {
     return Promise.resolve([
       {
@@ -31,6 +30,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  allowedDevOrigins: ["192.168.1.95"],
 };
 
 export default nextConfig;

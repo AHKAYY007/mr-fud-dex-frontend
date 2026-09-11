@@ -2,42 +2,25 @@ import {
   createPublicClient,
   http,
   formatUnits,
-  parseAbiItem,
   decodeAbiParameters,
   parseAbiParameters,
 } from "viem";
 import { toast } from "react-hot-toast";
-import { env } from "@/lib/env";
+import { CONSTANTS } from "@/web3/config/constants";
 
 const getClient = () =>
   createPublicClient({
-    transport: http(env.NEXT_PUBLIC_RPC_URL),
+    transport: http(CONSTANTS.BSC_RPC_URL),
   });
 
-const curveCreatedEvent = parseAbiItem(
-  "event CurveCreated(address indexed curve, address indexed token, address indexed creator, uint256 totalSupply, uint256 migrationMcapEth, bool isAntiFud)",
-);
-
-interface CurveCreatedPayload {
-  curve: string;
-  token: string;
-  creator: string;
-  totalSupply: string;
-  migrationMcapEth: string;
-  isAntiFud: boolean;
-  txHash: string;
-}
-
-export async function parseCurveCreatedEvent(
-  txHash: string,
-): Promise<CurveCreatedPayload | null> {
+export async function parseCurveCreatedEvent(txHash: `0x${string}`) {
   if (!txHash) return null;
 
   let receipt;
   for (let i = 0; i < 5; i++) {
     try {
       receipt = await getClient().getTransactionReceipt({
-        hash: txHash as `0x${string}`,
+        hash: txHash,
       });
       if (receipt?.logs?.length) break;
     } catch {}

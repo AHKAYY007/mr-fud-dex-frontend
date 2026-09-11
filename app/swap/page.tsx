@@ -670,11 +670,7 @@ function SwapContent() {
                   </span>
                   {isConnected && (
                     <span className="text-[10px] text-gray-400 font-medium">
-                      (
-                      {parseFloat(userBalance) > 0
-                        ? parseFloat(userBalance).toFixed(4)
-                        : "0.00"}{" "}
-                      {sellToken.symbol})
+                      ({userBalance} {sellToken.symbol})
                     </span>
                   )}
                 </div>
@@ -749,9 +745,7 @@ function SwapContent() {
                     <span className="text-[11px] text-gray-400">
                       Bal:{" "}
                       <span className="text-white font-medium">
-                        {parseFloat(userBalance) > 0
-                          ? parseFloat(userBalance).toFixed(4)
-                          : "0.00"}
+                        {userBalance}
                       </span>
                     </span>
 

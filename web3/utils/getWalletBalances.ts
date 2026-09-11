@@ -1,7 +1,7 @@
 import { formatUnits, http, isAddress, createPublicClient } from "viem";
 import type { Abi } from "viem";
 import { bsc } from "viem/chains"; // use viem's chain definition
-import { env } from "@/lib/env";
+import { CONSTANTS } from "@/web3/config/constants";
 
 // Minimal ERC20 ABI
 const ERC20_ABI: Abi = [
@@ -23,14 +23,14 @@ const ERC20_ABI: Abi = [
 
 const client = createPublicClient({
   chain: bsc,
-  transport: http(env.NEXT_PUBLIC_RPC_URL),
+  transport: http(CONSTANTS.BSC_RPC_URL),
 });
 
 export async function getWalletBalances(
   wallets: string[],
   tokenAddress: `0x${string}`,
-): Promise<{ wallet: string; balance: number }[]> {
-  const validWallets = wallets.filter((w): w is `0x${string}` => isAddress(w));
+) {
+  const validWallets = wallets.filter((w) => isAddress(w));
 
   if (validWallets.length === 0) return [];
 

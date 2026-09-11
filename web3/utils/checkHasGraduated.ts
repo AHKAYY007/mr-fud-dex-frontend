@@ -1,18 +1,16 @@
 import { createPublicClient, http } from "viem";
 import { bsc } from "viem/chains";
 import { parseAbiItem } from "viem";
-import { env } from "@/lib/env";
+import { CONSTANTS } from "@/web3/config/constants";
 
 const LP_MIGRATED_ABI = parseAbiItem(
   "function lpMigrated() external view returns (bool)",
 );
 
-export async function checkHasGraduated(
-  curveAddress: `0x${string}`,
-): Promise<boolean> {
+export async function checkHasGraduated(curveAddress: `0x${string}`) {
   const client = createPublicClient({
     chain: bsc,
-    transport: http(env.NEXT_PUBLIC_RPC_URL),
+    transport: http(CONSTANTS.BSC_RPC_URL),
   });
   try {
     const result = await client.readContract({
