@@ -81,11 +81,13 @@ export async function fetchOpenOceanSwap(params: {
   referrer?: string;
   minOutput?: string;
   network?: "mainnet" | "testnet";
+  swapId?: string;
 }) {
   try {
     const res = await limitSwapClient.get({
       path: "/openocean/swap",
       query: {
+        swapId: params.swapId,
         inToken: params.inTokenAddress,
         outToken: params.outTokenAddress,
         amount: params.amount,

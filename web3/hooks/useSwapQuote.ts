@@ -292,8 +292,10 @@ export function useSwapQuote(
       };
     },
     enabled: Boolean(parseFloat(debouncedSellAmount) > 0),
-    staleTime: 12_000,
-    refetchInterval: 15_000,
+    staleTime: 25_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 
   return {

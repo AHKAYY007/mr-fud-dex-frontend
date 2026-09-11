@@ -1,3 +1,4 @@
+ 
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -256,6 +257,7 @@ export interface KyggerTree {
     "/openocean/swap": {
       pathname: "/openocean/swap";
       query: {
+        swapId?: string;
         inToken: string;
         outToken: string;
         amount: string;
