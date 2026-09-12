@@ -4,6 +4,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
 import { useAccount, useSignTypedData, useSignMessage } from "wagmi";
+import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
 
 export interface CreateLimitOrderParams {
@@ -50,6 +51,7 @@ interface PreparedLimitOrderResponse {
 
 export function useBackendLimitOrders() {
   const { address, isConnected } = useAccount();
+  const { isAuthenticated } = useBackendAuth();
   const queryClient = useQueryClient();
   const { signTypedDataAsync } = useSignTypedData();
   const { signMessageAsync } = useSignMessage();
@@ -63,7 +65,7 @@ export function useBackendLimitOrders() {
   } = useQuery<BackendLimitOrder[]>({
     queryKey: ["backend-limit-orders", address],
     queryFn: async () => {
-      if (!isConnected || !address) return [];
+      if (!isConnected || !address || !isAuthenticated) return [];
       try {
         const res = await limitSwapClient.get({
           path: "/limit-orders",
@@ -77,7 +79,7 @@ export function useBackendLimitOrders() {
         return [];
       }
     },
-    enabled: Boolean(isConnected && address),
+    enabled: Boolean(isConnected && address && isAuthenticated),
     staleTime: 15000,
   });
 

@@ -1,4 +1,3 @@
- 
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -90,10 +89,10 @@ export type OpenOceanSwapResponseDto = {
 };
 
 export type TokenSecurityRiskResponseDto = {
-  honeypot?: Record<string, unknown> | null;
-  openSource?: Record<string, unknown> | null;
-  proxy?: Record<string, unknown> | null;
-  blacklisted?: Record<string, unknown> | null;
+  honeypot?: boolean | null;
+  openSource?: boolean | null;
+  proxy?: boolean | null;
+  blacklisted?: boolean | null;
   buyTax?: Record<string, unknown> | null;
   sellTax?: Record<string, unknown> | null;
   transferTax?: Record<string, unknown> | null;
@@ -226,6 +225,8 @@ export interface KyggerTree {
     "/openocean/balance": {
       pathname: "/openocean/balance";
       query: {
+        chainId: number;
+        account: string;
         tokens: string;
       };
       response: KyResponse<OpenOceanBalanceResponseDto>;
@@ -233,12 +234,17 @@ export interface KyggerTree {
     "/openocean/allowance": {
       pathname: "/openocean/allowance";
       query: {
+        chainId: number;
+        account: string;
         token: string;
       };
       response: KyResponse<OpenOceanAllowanceResponseDto>;
     };
     "/openocean/gas-price": {
       pathname: "/openocean/gas-price";
+      query: {
+        chainId: number;
+      };
       response: KyResponse<OpenOceanGasPriceResponseDto>;
     };
     "/openocean/quote": {
@@ -257,6 +263,8 @@ export interface KyggerTree {
     "/openocean/swap": {
       pathname: "/openocean/swap";
       query: {
+        chainId?: number;
+        account?: string;
         swapId?: string;
         inToken: string;
         outToken: string;
@@ -265,6 +273,7 @@ export interface KyggerTree {
         slippage?: string;
         referrer?: string;
         minOutput?: string;
+        gasPrice?: number;
         network?: "mainnet" | "testnet";
       };
       response: KyResponse<OpenOceanSwapResponseDto>;
@@ -272,6 +281,7 @@ export interface KyggerTree {
     "/goplus/token-security": {
       pathname: "/goplus/token-security";
       query: {
+        chainId?: number;
         tokens: string;
       };
       response: KyResponse<TokenSecurityResponseDto>;
@@ -289,6 +299,7 @@ export interface KyggerTree {
     "/market-data/ohlcv": {
       pathname: "/market-data/ohlcv";
       query: {
+        chainId?: number;
         token: string;
         pool?: string;
         timeframe?: "minute" | "hour" | "day";

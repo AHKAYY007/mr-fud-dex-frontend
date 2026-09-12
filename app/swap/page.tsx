@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- Web3 calldata hex assertions and contract addressing require type assertions */
 "use client";
 
 import React, { useState, useMemo, Suspense } from "react";
@@ -46,9 +47,12 @@ import TransactionLifecycleModal, {
   TxLifecycleStatus,
 } from "@/components/feedback/TransactionLifecycleModal";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
+import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
+import { fetchOpenOceanSwap } from "@/lib/api/openocean";
+import { CONSTANTS } from "@/web3/config/constants";
 
 function SwapContent() {
-  const { isConnected, address } = useAccount();
+  const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const publicClient = usePublicClient();
 
@@ -440,13 +444,115 @@ function SwapContent() {
             args: [amountIn, minEthOut, ZERO_ADDRESS],
           });
         }
-      } else if (txTo && txData) {
+      } else if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
         // Case B: OpenOcean Aggregator Swap
+        let execTo = txTo;
+        let execData = txData;
+        let execValue = txValue;
+
+        if (!execTo || !execData) {
+          const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
+          const isSellBNB =
+            sellToken.symbol === "BNB" ||
+            sellToken.address.toLowerCase() === WBNB.toLowerCase();
+          const isBuyBNB =
+            buyToken.symbol === "BNB" ||
+            buyToken.address.toLowerCase() === WBNB.toLowerCase();
+
+          const swapRes = await fetchOpenOceanSwap({
+            chainId: chainId ?? 56,
+            account: address,
+            inTokenAddress: isSellBNB
+              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+              : sellToken.address,
+            outTokenAddress: isBuyBNB
+              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+              : buyToken.address,
+            amount: sellAmount,
+            inTokenDecimals: sellToken.decimals || 18,
+            slippage: effectiveSlippage.toString(),
+          });
+
+          if (swapRes.code === 200 && swapRes.data?.to && swapRes.data?.data) {
+            execTo = swapRes.data.to as `0x${string}`;
+            execData = swapRes.data.data as `0x${string}`;
+            execValue = swapRes.data.value
+              ? BigInt(swapRes.data.value)
+              : isSellBNB
+                ? parseEther(sellAmount)
+                : BigInt(0);
+          } else {
+            throw new Error(
+              swapRes.error ||
+                "Failed to fetch OpenOcean swap transaction data.",
+            );
+          }
+        }
+
         hash = await sendTransactionAsync({
-          to: txTo,
-          data: txData,
-          value: txValue || BigInt(0),
+          to: execTo,
+          data: execData,
+          value: execValue || BigInt(0),
         });
+      } else if (routeType === "PancakeSwap V2") {
+        // Case C: PancakeSwap V2 Fallback Execution
+        if (!address) {
+          throw new Error("Wallet not connected");
+        }
+        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
+        const routerAddress =
+          CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+        const sellAddress = isAddress(sellToken.address)
+          ? (sellToken.address as `0x${string}`)
+          : WBNB;
+        const buyAddress = isAddress(buyToken.address)
+          ? (buyToken.address as `0x${string}`)
+          : WBNB;
+        const isSellBNB =
+          sellToken.symbol === "BNB" ||
+          sellAddress.toLowerCase() === WBNB.toLowerCase();
+        const isBuyBNB =
+          buyToken.symbol === "BNB" ||
+          buyAddress.toLowerCase() === WBNB.toLowerCase();
+
+        const path: `0x${string}`[] =
+          isSellBNB || isBuyBNB
+            ? [sellAddress, buyAddress]
+            : [sellAddress, WBNB, buyAddress];
+
+        const deadline = BigInt(
+          Math.floor(Date.now() / 1000) + (deadlineMinutes || 20) * 60,
+        );
+        const amountInUnits = parseUnits(sellAmount, sellToken.decimals || 18);
+        const minOutUnits = parseUnits(
+          minimumReceived || "0",
+          buyToken.decimals || 18,
+        );
+
+        if (isSellBNB) {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName: "swapExactETHForTokensSupportingFeeOnTransferTokens",
+            args: [minOutUnits, path, address, deadline],
+            value: amountInUnits,
+          });
+        } else if (isBuyBNB) {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens",
+            args: [amountInUnits, minOutUnits, path, address, deadline],
+          });
+        } else {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName:
+              "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+            args: [amountInUnits, minOutUnits, path, address, deadline],
+          });
+        }
       } else {
         throw new Error(
           "Swap route calldata is loading. Please try again in a moment.",

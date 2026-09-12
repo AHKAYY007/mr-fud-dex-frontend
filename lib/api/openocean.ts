@@ -78,8 +78,11 @@ export async function fetchOpenOceanSwap(params: {
   amount: string;
   inTokenDecimals?: number;
   slippage?: string;
+  account?: string;
+  chainId?: number;
   referrer?: string;
   minOutput?: string;
+  gasPrice?: number;
   network?: "mainnet" | "testnet";
   swapId?: string;
 }) {
@@ -87,6 +90,8 @@ export async function fetchOpenOceanSwap(params: {
     const res = await limitSwapClient.get({
       path: "/openocean/swap",
       query: {
+        chainId: params.chainId ?? 56,
+        account: params.account,
         swapId: params.swapId,
         inToken: params.inTokenAddress,
         outToken: params.outTokenAddress,
@@ -95,6 +100,7 @@ export async function fetchOpenOceanSwap(params: {
         slippage: params.slippage,
         referrer: params.referrer,
         minOutput: params.minOutput,
+        gasPrice: params.gasPrice,
         network: params.network,
       },
     });

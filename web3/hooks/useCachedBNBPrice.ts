@@ -1,140 +1,64 @@
 "use client";
-import { useEffect, useState, useRef, useMemo } from "react";
-import axios, { AxiosResponse } from "axios";
+import { useQuery } from "@tanstack/react-query";
+import axios from "axios";
 
-type BinanceResponse = { price: string };
-type CoinGeckoResponse = { binancecoin: { usd: number } };
-type CoinCapResponse = { data: { priceUsd: string } };
+const fetchFreshBNBPrice = () => {
+  return Promise.any([
+    // Binance public ticker (fastest, ~50-80ms)
+    axios
+      .get("https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT", {
+        timeout: 3000,
+      })
+      .then((res) => {
+        const val = parseFloat(res.data?.price);
+        if (isNaN(val) || val <= 0) throw new Error("Invalid Binance price");
+        return val;
+      }),
 
-interface CachedBNBPrice {
-  price: number;
-  loading: boolean;
-  error: string | null;
-  lastUpdated: number;
-}
+    // CryptoCompare public price API (reliable secondary)
+    axios
+      .get("https://min-api.cryptocompare.com/data/price?fsym=BNB&tsyms=USD", {
+        timeout: 3000,
+      })
+      .then((res) => {
+        const val = parseFloat(res.data?.USD);
+        if (isNaN(val) || val <= 0)
+          throw new Error("Invalid CryptoCompare price");
+        return val;
+      }),
 
-export function useCachedBNBPrice(): CachedBNBPrice {
-  const [price, setPrice] = useState<number>(1000); // default fallback
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<number>(0);
-  const fetchedOnce = useRef<boolean>(false);
+    // CoinGecko public simple price API
+    axios
+      .get(
+        "https://api.coingecko.com/api/v3/simple/price?ids=binancecoin&vs_currencies=usd",
+        { timeout: 3000 },
+      )
+      .then((res) => {
+        const val = res.data?.binancecoin?.usd;
+        if (typeof val !== "number" || val <= 0)
+          throw new Error("Invalid CoinGecko price");
+        return val;
+      }),
+  ]);
+};
 
-  // Cache duration: 30 seconds
-  const CACHE_DURATION = 30000;
+export function useCachedBNBPrice() {
+  const { data, isLoading, error, dataUpdatedAt } = useQuery({
+    queryKey: ["bnb-price"],
+    queryFn: fetchFreshBNBPrice,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev ?? 1000,
+  });
 
-  const isCacheValid = useMemo(() => {
-    return Date.now() - lastUpdated < CACHE_DURATION;
-  }, [lastUpdated]);
-
-  const fetchFreshPrice = async (): Promise<number> => {
-    console.log("🔄 Fetching fresh BNB price...");
-
-    const sources = [
-      // Parallel API calls with timeout
-      Promise.race([
-        axios
-          .get("https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT")
-          .then((res) => {
-            const price = parseFloat(res.data?.price);
-            if (isNaN(price)) throw new Error("Invalid Binance price");
-            return price;
-          }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Binance timeout")), 3000),
-        ),
-      ]),
-      Promise.race([
-        axios
-          .get(
-            "https://api.coingecko.com/api/v3/simple/price?ids=binancecoin&vs_currencies=usd",
-          )
-          .then((res) => {
-            const price = res.data?.binancecoin?.usd;
-            if (isNaN(price)) throw new Error("Invalid CoinGecko price");
-            return price;
-          }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("CoinGecko timeout")), 3000),
-        ),
-      ]),
-      Promise.race([
-        axios
-          .get("https://api.coincap.io/v2/assets/binance-coin")
-          .then((res) => {
-            const price = parseFloat(res.data?.data?.priceUsd);
-            if (isNaN(price)) throw new Error("Invalid CoinCap price");
-            return price;
-          }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("CoinCap timeout")), 3000),
-        ),
-      ]),
-    ];
-
-    try {
-      const results = await Promise.allSettled(sources);
-
-      // Return first successful result
-      for (const result of results) {
-        if (result.status === "fulfilled") {
-          console.log(`✅ BNB price fetched: $${result.value}`);
-          return result.value;
-        }
-      }
-
-      throw new Error("All BNB price APIs failed");
-    } catch (err) {
-      console.error("❌ BNB price fetch error:", err);
-      throw err;
-    }
+  return {
+    price: data ?? 1000,
+    loading: isLoading,
+    error: error
+      ? error instanceof Error
+        ? error.message
+        : "Failed to fetch BNB price"
+      : null,
+    lastUpdated: dataUpdatedAt,
   };
-
-  const fetchBNBPrice = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      let newPrice: number;
-
-      if (price && isCacheValid) {
-        console.log("💾 Using cached BNB price:", price);
-        newPrice = price;
-      } else {
-        newPrice = await fetchFreshPrice();
-        setLastUpdated(Date.now());
-      }
-
-      setPrice(newPrice);
-      setError(null);
-    } catch (err) {
-      console.error("Failed to fetch BNB price:", err);
-      setError(err instanceof Error ? err.message : "Unknown error");
-      setPrice(1000); // fallback to default
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    if (fetchedOnce.current) return;
-
-    fetchBNBPrice();
-    fetchedOnce.current = true;
-  }, []);
-
-  // Auto-refresh cache every 30 seconds
-  useEffect(() => {
-    if (!fetchedOnce.current) return;
-
-    const interval = setInterval(() => {
-      if (price && !isCacheValid) {
-        console.log("🔄 Cache expired, refreshing...");
-        fetchBNBPrice();
-      }
-    }, CACHE_DURATION);
-
-    return () => clearInterval(interval);
-  }, [price, isCacheValid]);
-
-  return { price, loading, error, lastUpdated };
 }
