@@ -12,7 +12,7 @@ import {
   usePublicClient,
 } from "wagmi";
 import { modal } from "@/context/AppKitProvider";
-import { parseUnits, parseEther, isAddress } from "viem";
+import { parseUnits, parseEther, isAddress, getAddress } from "viem";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import { formatWalletAddress } from "@/lib/utils";
 import {
@@ -123,26 +123,13 @@ function SwapContent() {
     undefined,
   );
 
-  // Balance and Allowance Check
-  const {
-    userBalance,
-    isInsufficientBalance,
-    needsApproval,
-    isApproving,
-    approveToken,
-    refetchBalances,
-  } = useTokenAllowance(sellToken, sellAmount);
-
-  // Backend SIWE Session Authentication & DB Limit Orders
-  const { isAuthenticated, authenticate } = useBackendAuth();
-  const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
-
   // Live on-chain routing & quotes with dynamic slippage & OpenOcean calldata
   const {
     estimatedReceive: liveEstimatedReceive,
     priceImpact,
     exchangeRate: liveExchangeRate,
     minimumReceived,
+    minOutUnits: exactMinOutUnits,
     routePath,
     routeType,
     txTo,
@@ -151,6 +138,37 @@ function SwapContent() {
     isLoading: isQuoteLoading,
     error: quoteError,
   } = useSwapQuote(sellToken, buyToken, sellAmount, effectiveSlippage);
+
+  // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve)
+  const currentSpender = useMemo(() => {
+    if (sellToken.curveAddress || buyToken.curveAddress) {
+      const curve = (sellToken.curveAddress || buyToken.curveAddress) as string;
+      return isAddress(curve)
+        ? (getAddress(curve) as `0x${string}`)
+        : undefined;
+    }
+    if (routeType === "OpenOcean Aggregator" && txTo && isAddress(txTo)) {
+      return getAddress(txTo) as `0x${string}`;
+    }
+    if (routeType === "PancakeSwap V2") {
+      return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+    }
+    return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+  }, [sellToken.curveAddress, buyToken.curveAddress, routeType, txTo]);
+
+  // Balance and Allowance Check
+  const {
+    userBalance,
+    isInsufficientBalance,
+    needsApproval,
+    isApproving,
+    approveToken,
+    refetchBalances,
+  } = useTokenAllowance(sellToken, sellAmount, currentSpender);
+
+  // Backend SIWE Session Authentication & DB Limit Orders
+  const { isAuthenticated, authenticate } = useBackendAuth();
+  const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
 
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
@@ -301,6 +319,229 @@ function SwapContent() {
     setWarningToken(null);
   };
 
+  // Approval handler for ERC-20 / BEP-20 tokens (auto-executes swap immediately after approval)
+  const handleApprove = async () => {
+    try {
+      setTxModalStatus("awaiting_wallet");
+      const hash = await approveToken();
+      if (hash) {
+        setTxHash(hash);
+        setTxModalStatus("pending");
+        if (publicClient) {
+          const receipt = await publicClient.waitForTransactionReceipt({
+            hash,
+          });
+          if (receipt.status === "success") {
+            refetchBalances();
+            toast.dismiss("approve-toast");
+            toast.success(
+              `Approved ${sellToken.symbol}! Proceeding to swap...`,
+            );
+            // Seamlessly trigger swap transaction immediately after approval
+            await performMarketSwap();
+          } else {
+            throw new Error("Approval transaction reverted on-chain.");
+          }
+        } else {
+          refetchBalances();
+          toast.dismiss("approve-toast");
+          await performMarketSwap();
+        }
+      }
+    } catch (err: unknown) {
+      toast.dismiss("approve-toast");
+      const msg = err instanceof Error ? err.message : String(err);
+      setTxErrorMessage(msg);
+      setTxModalStatus("failed");
+    }
+  };
+
+  // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
+  const performMarketSwap = async () => {
+    setIsSwapping(true);
+    setTxModalStatus("awaiting_wallet");
+
+    try {
+      let hash: `0x${string}`;
+      const ZERO_ADDRESS =
+        "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
+
+      // Case A: Internal Mr. FUD Bonding Curve Swap
+      const targetCurve = sellToken.curveAddress || buyToken.curveAddress;
+      if (targetCurve && isAddress(targetCurve)) {
+        const curveAddress = targetCurve;
+
+        if (sellToken.symbol === "BNB") {
+          // Buy curve token with BNB
+          const minOut = exactMinOutUnits
+            ? BigInt(exactMinOutUnits)
+            : minimumReceived
+              ? parseUnits(minimumReceived, buyToken.decimals || 18)
+              : BigInt(0);
+
+          hash = await writeContractAsync({
+            address: curveAddress,
+            abi: BondingCurveABI,
+            functionName: "buy",
+            args: [minOut, ZERO_ADDRESS],
+            value: parseEther(sellAmount),
+          });
+        } else {
+          // Sell curve token for BNB
+          const amountIn = parseUnits(sellAmount, sellToken.decimals || 18);
+          const minEthOut = exactMinOutUnits
+            ? BigInt(exactMinOutUnits)
+            : minimumReceived
+              ? parseEther(minimumReceived)
+              : BigInt(0);
+
+          hash = await writeContractAsync({
+            address: curveAddress,
+            abi: BondingCurveABI,
+            functionName: "sell",
+            args: [amountIn, minEthOut, ZERO_ADDRESS],
+          });
+        }
+      } else if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
+        // Case B: OpenOcean Aggregator Swap
+        let execTo = txTo;
+        let execData = txData;
+        let execValue = txValue;
+
+        if (!execTo || !execData) {
+          const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
+          const isSellBNB =
+            sellToken.symbol === "BNB" ||
+            sellToken.address.toLowerCase() === WBNB.toLowerCase();
+          const isBuyBNB =
+            buyToken.symbol === "BNB" ||
+            buyToken.address.toLowerCase() === WBNB.toLowerCase();
+
+          const swapRes = await fetchOpenOceanSwap({
+            chainId: chainId ?? 56,
+            account: address,
+            inTokenAddress: isSellBNB
+              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+              : sellToken.address,
+            outTokenAddress: isBuyBNB
+              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+              : buyToken.address,
+            amount: sellAmount,
+            inTokenDecimals: sellToken.decimals || 18,
+            slippage: effectiveSlippage.toString(),
+          });
+
+          if (swapRes.code === 200 && swapRes.data?.to && swapRes.data?.data) {
+            execTo = swapRes.data.to as `0x${string}`;
+            execData = swapRes.data.data as `0x${string}`;
+            execValue = swapRes.data.value
+              ? BigInt(swapRes.data.value)
+              : isSellBNB
+                ? parseEther(sellAmount)
+                : BigInt(0);
+          } else {
+            throw new Error(
+              swapRes.error ||
+                "Failed to fetch OpenOcean swap transaction data.",
+            );
+          }
+        }
+
+        hash = await sendTransactionAsync({
+          to: execTo,
+          data: execData,
+          value: execValue || BigInt(0),
+        });
+      } else {
+        // Case C: Standard PancakeSwap V2 Execution (Universal Fallback)
+        if (!address) {
+          throw new Error("Wallet not connected");
+        }
+        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
+        const routerAddress =
+          CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+        const sellAddress = isAddress(sellToken.address)
+          ? (sellToken.address as `0x${string}`)
+          : WBNB;
+        const buyAddress = isAddress(buyToken.address)
+          ? (buyToken.address as `0x${string}`)
+          : WBNB;
+        const isSellBNB =
+          sellToken.symbol === "BNB" ||
+          sellAddress.toLowerCase() === WBNB.toLowerCase();
+        const isBuyBNB =
+          buyToken.symbol === "BNB" ||
+          buyAddress.toLowerCase() === WBNB.toLowerCase();
+
+        const path: `0x${string}`[] =
+          isSellBNB || isBuyBNB
+            ? [sellAddress, buyAddress]
+            : [sellAddress, WBNB, buyAddress];
+
+        const deadline = BigInt(
+          Math.floor(Date.now() / 1000) + (deadlineMinutes || 20) * 60,
+        );
+        const amountInUnits = parseUnits(sellAmount, sellToken.decimals || 18);
+        const minOutUnits = exactMinOutUnits
+          ? BigInt(exactMinOutUnits)
+          : parseUnits(
+              minimumReceived && parseFloat(minimumReceived) > 0
+                ? minimumReceived
+                : "0",
+              buyToken.decimals || 18,
+            );
+
+        if (isSellBNB) {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName: "swapExactETHForTokensSupportingFeeOnTransferTokens",
+            args: [minOutUnits, path, address, deadline],
+            value: amountInUnits,
+          });
+        } else if (isBuyBNB) {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens",
+            args: [amountInUnits, minOutUnits, path, address, deadline],
+          });
+        } else {
+          hash = await writeContractAsync({
+            address: routerAddress,
+            abi: PancakeRouterABI,
+            functionName:
+              "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+            args: [amountInUnits, minOutUnits, path, address, deadline],
+          });
+        }
+      }
+
+      setTxHash(hash);
+      setTxModalStatus("pending");
+
+      if (publicClient) {
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status === "success") {
+          setTxModalStatus("confirmed");
+          refetchBalances();
+          toast.success(
+            `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
+          );
+          setSellAmount("");
+        } else {
+          throw new Error("Transaction reverted on-chain.");
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTxErrorMessage(msg);
+      setTxModalStatus("failed");
+    } finally {
+      setIsSwapping(false);
+    }
+  };
+
   // Live on-chain swap and EIP-712 limit order creation
   const handleAction = async () => {
     if (!isConnected || !address) {
@@ -325,6 +566,11 @@ function SwapContent() {
 
     if (isInsufficientBalance) {
       toast.error(`Insufficient ${sellToken.symbol} balance`);
+      return;
+    }
+
+    if (needsApproval) {
+      await handleApprove();
       return;
     }
 
@@ -403,185 +649,8 @@ function SwapContent() {
       return;
     }
 
-    // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
-    setIsSwapping(true);
-    setTxModalStatus("awaiting_wallet");
-
-    try {
-      let hash: `0x${string}`;
-      const ZERO_ADDRESS =
-        "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
-
-      // Case A: Internal Mr. FUD Bonding Curve Swap
-      const targetCurve = sellToken.curveAddress || buyToken.curveAddress;
-      if (targetCurve && isAddress(targetCurve)) {
-        const curveAddress = targetCurve;
-
-        if (sellToken.symbol === "BNB") {
-          // Buy curve token with BNB
-          const minOut = minimumReceived
-            ? parseUnits(minimumReceived, buyToken.decimals || 18)
-            : BigInt(0);
-
-          hash = await writeContractAsync({
-            address: curveAddress,
-            abi: BondingCurveABI,
-            functionName: "buy",
-            args: [minOut, ZERO_ADDRESS],
-            value: parseEther(sellAmount),
-          });
-        } else {
-          // Sell curve token for BNB
-          const amountIn = parseUnits(sellAmount, sellToken.decimals || 18);
-          const minEthOut = minimumReceived
-            ? parseEther(minimumReceived)
-            : BigInt(0);
-
-          hash = await writeContractAsync({
-            address: curveAddress,
-            abi: BondingCurveABI,
-            functionName: "sell",
-            args: [amountIn, minEthOut, ZERO_ADDRESS],
-          });
-        }
-      } else if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
-        // Case B: OpenOcean Aggregator Swap
-        let execTo = txTo;
-        let execData = txData;
-        let execValue = txValue;
-
-        if (!execTo || !execData) {
-          const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
-          const isSellBNB =
-            sellToken.symbol === "BNB" ||
-            sellToken.address.toLowerCase() === WBNB.toLowerCase();
-          const isBuyBNB =
-            buyToken.symbol === "BNB" ||
-            buyToken.address.toLowerCase() === WBNB.toLowerCase();
-
-          const swapRes = await fetchOpenOceanSwap({
-            chainId: chainId ?? 56,
-            account: address,
-            inTokenAddress: isSellBNB
-              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
-              : sellToken.address,
-            outTokenAddress: isBuyBNB
-              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
-              : buyToken.address,
-            amount: sellAmount,
-            inTokenDecimals: sellToken.decimals || 18,
-            slippage: effectiveSlippage.toString(),
-          });
-
-          if (swapRes.code === 200 && swapRes.data?.to && swapRes.data?.data) {
-            execTo = swapRes.data.to as `0x${string}`;
-            execData = swapRes.data.data as `0x${string}`;
-            execValue = swapRes.data.value
-              ? BigInt(swapRes.data.value)
-              : isSellBNB
-                ? parseEther(sellAmount)
-                : BigInt(0);
-          } else {
-            throw new Error(
-              swapRes.error ||
-                "Failed to fetch OpenOcean swap transaction data.",
-            );
-          }
-        }
-
-        hash = await sendTransactionAsync({
-          to: execTo,
-          data: execData,
-          value: execValue || BigInt(0),
-        });
-      } else if (routeType === "PancakeSwap V2") {
-        // Case C: PancakeSwap V2 Fallback Execution
-        if (!address) {
-          throw new Error("Wallet not connected");
-        }
-        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
-        const routerAddress =
-          CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
-        const sellAddress = isAddress(sellToken.address)
-          ? (sellToken.address as `0x${string}`)
-          : WBNB;
-        const buyAddress = isAddress(buyToken.address)
-          ? (buyToken.address as `0x${string}`)
-          : WBNB;
-        const isSellBNB =
-          sellToken.symbol === "BNB" ||
-          sellAddress.toLowerCase() === WBNB.toLowerCase();
-        const isBuyBNB =
-          buyToken.symbol === "BNB" ||
-          buyAddress.toLowerCase() === WBNB.toLowerCase();
-
-        const path: `0x${string}`[] =
-          isSellBNB || isBuyBNB
-            ? [sellAddress, buyAddress]
-            : [sellAddress, WBNB, buyAddress];
-
-        const deadline = BigInt(
-          Math.floor(Date.now() / 1000) + (deadlineMinutes || 20) * 60,
-        );
-        const amountInUnits = parseUnits(sellAmount, sellToken.decimals || 18);
-        const minOutUnits = parseUnits(
-          minimumReceived || "0",
-          buyToken.decimals || 18,
-        );
-
-        if (isSellBNB) {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName: "swapExactETHForTokensSupportingFeeOnTransferTokens",
-            args: [minOutUnits, path, address, deadline],
-            value: amountInUnits,
-          });
-        } else if (isBuyBNB) {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens",
-            args: [amountInUnits, minOutUnits, path, address, deadline],
-          });
-        } else {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName:
-              "swapExactTokensForTokensSupportingFeeOnTransferTokens",
-            args: [amountInUnits, minOutUnits, path, address, deadline],
-          });
-        }
-      } else {
-        throw new Error(
-          "Swap route calldata is loading. Please try again in a moment.",
-        );
-      }
-
-      setTxHash(hash);
-      setTxModalStatus("pending");
-
-      if (publicClient) {
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status === "success") {
-          setTxModalStatus("confirmed");
-          refetchBalances();
-          toast.success(
-            `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
-          );
-          setSellAmount("");
-        } else {
-          throw new Error("Transaction reverted on-chain.");
-        }
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setTxErrorMessage(msg);
-      setTxModalStatus("failed");
-    } finally {
-      setIsSwapping(false);
-    }
+    // 2. MARKET SWAP FLOW
+    await performMarketSwap();
   };
 
   // 1-Click Retry with increased slippage
@@ -618,7 +687,7 @@ function SwapContent() {
   ];
 
   return (
-    <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center select-none pb-24 overflow-x-hidden">
+    <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center pb-24 overflow-x-hidden">
       {/* 1. Market Ticker Row */}
       <div className="w-full border-y border-[#38B9FF] py-2 flex justify-center overflow-x-auto scrollbar-none px-4 mt-2">
         <div className="flex items-center gap-[18px] bg-[#1D5C96] px-7 py-2.5 rounded-[90px] min-w-max max-w-[1206px]">
@@ -1337,29 +1406,13 @@ function SwapContent() {
           ) : needsApproval ? (
             /* ERC-20 Allowance Flow */
             <button
-              onClick={async () => {
-                try {
-                  setTxModalStatus("awaiting_wallet");
-                  const hash = await approveToken();
-                  if (hash) {
-                    setTxHash(hash);
-                    setTxModalStatus("pending");
-                    if (publicClient) {
-                      await publicClient.waitForTransactionReceipt({ hash });
-                    }
-                    setTxModalStatus("confirmed");
-                    refetchBalances();
-                  }
-                } catch (err: unknown) {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  setTxErrorMessage(msg);
-                  setTxModalStatus("failed");
-                }
-              }}
+              onClick={handleApprove}
               disabled={isApproving}
               className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {isApproving ? "Approving..." : `Approve ${sellToken.symbol}`}
+              {isApproving
+                ? "Approving..."
+                : `Approve & Swap ${sellToken.symbol}`}
             </button>
           ) : isQuoteLoading ? (
             /* Rule 6: Quote available (loading state) */
@@ -1607,11 +1660,14 @@ function SwapContent() {
           status={txModalStatus}
           txHash={txHash}
           errorMessage={txErrorMessage}
+          actionTitle={
+            needsApproval ? `Approve ${sellToken.symbol}` : "Token Swap"
+          }
           sellAmount={sellAmount}
           sellSymbol={sellToken.symbol}
           buyAmount={estimatedReceive}
           buySymbol={buyToken.symbol}
-          onRetry={handleAction}
+          onRetry={needsApproval ? handleApprove : handleAction}
           onIncreaseSlippageRetry={handleIncreaseSlippageRetry}
         />
 

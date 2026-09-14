@@ -9,7 +9,14 @@ import {
   useWriteContract,
   useWaitForTransactionReceipt,
 } from "wagmi";
-import { erc20Abi, parseUnits, formatUnits, maxUint256, isAddress } from "viem";
+import {
+  erc20Abi,
+  parseUnits,
+  formatUnits,
+  maxUint256,
+  isAddress,
+  getAddress,
+} from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
 import toast from "react-hot-toast";
@@ -32,17 +39,38 @@ export function useTokenAllowance(
     token.address.toLowerCase() ===
       CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
 
-  const tokenAddress = isAddress(token.address)
-    ? (token.address as `0x${string}`)
-    : undefined;
+  const tokenAddress = useMemo(() => {
+    if (!token.address || !isAddress(token.address)) return undefined;
+    try {
+      return getAddress(token.address);
+    } catch {
+      return undefined;
+    }
+  }, [token.address]);
 
   const targetSpender = useMemo(() => {
-    if (spenderAddress) return spenderAddress;
-    if (token.curveAddress && isAddress(token.curveAddress)) {
-      return token.curveAddress as `0x${string}`;
+    if (spenderAddress && isAddress(spenderAddress)) {
+      try {
+        return getAddress(spenderAddress);
+      } catch {
+        // ignore
+      }
     }
-    return (CONSTANTS.OPENOCEAN_BSC_EXCHANGE_ADDRESS ||
-      CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS) as `0x${string}`;
+    if (token.curveAddress && isAddress(token.curveAddress)) {
+      try {
+        return getAddress(token.curveAddress);
+      } catch {
+        // ignore
+      }
+    }
+    const defaultExchange = CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
+    try {
+      return isAddress(defaultExchange)
+        ? getAddress(defaultExchange)
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }, [spenderAddress, token.curveAddress]);
 
   // 1. User Balance Check
@@ -88,10 +116,14 @@ export function useTokenAllowance(
 
   // 2. Allowance Check
   const { data: rawAllowance, refetch: refetchAllowance } = useReadContract({
-    address: !isNativeBNB && tokenAddress ? tokenAddress : undefined,
+    address:
+      !isNativeBNB && tokenAddress && targetSpender ? tokenAddress : undefined,
     abi: erc20Abi,
     functionName: "allowance",
-    args: address && !isNativeBNB ? [address, targetSpender] : undefined,
+    args:
+      address && !isNativeBNB && targetSpender
+        ? [address, targetSpender]
+        : undefined,
   });
 
   const needsApproval = useMemo(() => {
@@ -118,40 +150,62 @@ export function useTokenAllowance(
       hash: approveTxHash,
     });
 
-  const approveToken = useCallback(async () => {
-    if (!tokenAddress || isNativeBNB) return;
+  const approveToken = useCallback(
+    async (exactAmount?: bigint) => {
+      if (!tokenAddress || !targetSpender || isNativeBNB) return;
 
-    try {
-      toast.loading(`Approving ${token.symbol}...`, { id: "approve-toast" });
-      const hash = await writeContractAsync({
-        address: tokenAddress,
-        abi: erc20Abi,
-        functionName: "approve",
-        args: [targetSpender, maxUint256],
-      });
+      try {
+        toast.loading(`Approving ${token.symbol}...`, { id: "approve-toast" });
 
-      toast.success(`Approval submitted!`, { id: "approve-toast" });
-      return hash;
-    } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      if (errorMsg.toLowerCase().includes("rejected")) {
-        toast.error("Approval signature was rejected.", {
-          id: "approve-toast",
+        const parsedInput = parseFloat(amount);
+        const parsedBal = parseFloat(userBalance);
+        // Approve at least the user's current token balance (or the input amount if higher)
+        // This avoids decimal rounding traps while keeping spending limit <= wallet balance for Trust Wallet
+        const approveUnits =
+          !isNaN(parsedBal) && parsedBal > 0
+            ? parseUnits(userBalance, token.decimals || 18)
+            : !isNaN(parsedInput) && parsedInput > 0
+              ? parseUnits(amount, token.decimals || 18)
+              : maxUint256;
+
+        const requiredAmount =
+          typeof exactAmount === "bigint" ? exactAmount : approveUnits;
+
+        const hash = await writeContractAsync({
+          address: tokenAddress,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [targetSpender, requiredAmount],
         });
-      } else {
-        toast.error(`Failed to approve ${token.symbol}`, {
-          id: "approve-toast",
-        });
+
+        toast.success(`Approval submitted!`, { id: "approve-toast" });
+        return hash;
+      } catch (err: unknown) {
+        toast.dismiss("approve-toast");
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        if (errorMsg.toLowerCase().includes("rejected")) {
+          toast.error("Approval signature was rejected.", {
+            id: "approve-toast",
+          });
+        } else {
+          toast.error(`Failed to approve ${token.symbol}`, {
+            id: "approve-toast",
+          });
+        }
+        throw err;
       }
-      throw err;
-    }
-  }, [
-    tokenAddress,
-    isNativeBNB,
-    token.symbol,
-    writeContractAsync,
-    targetSpender,
-  ]);
+    },
+    [
+      tokenAddress,
+      isNativeBNB,
+      token.symbol,
+      token.decimals,
+      amount,
+      userBalance,
+      writeContractAsync,
+      targetSpender,
+    ],
+  );
 
   const refetchAll = useCallback(() => {
     if (isNativeBNB) {

@@ -14,6 +14,7 @@ export interface SwapQuoteResult {
   priceImpact: number;
   exchangeRate: number;
   minimumReceived: string;
+  minOutUnits?: string;
   routePath: string[];
   routeType:
     "Bonding Curve" | "OpenOcean Aggregator" | "PancakeSwap V2" | "Direct";
@@ -152,9 +153,14 @@ export function useSwapQuote(
 
           const formattedOut = formatUnits(tokensOut, buyToken.decimals || 18);
           const rate = parseFloat(formattedOut) / parsedAmount;
-          const minOut = (
-            parseFloat(formattedOut) *
-            (1 - slippagePercent / 100)
+
+          const slippageFactor = BigInt(
+            Math.floor((100 - slippagePercent) * 1000),
+          );
+          const minOutBigInt = (tokensOut * slippageFactor) / BigInt(100000);
+          const minOutStr = minOutBigInt.toString();
+          const minOut = parseFloat(
+            formatUnits(minOutBigInt, buyToken.decimals || 18),
           ).toFixed(4);
 
           return {
@@ -162,6 +168,7 @@ export function useSwapQuote(
             priceImpact: 0.1,
             exchangeRate: rate,
             minimumReceived: minOut,
+            minOutUnits: minOutStr,
             routePath: [sellToken.symbol, buyToken.symbol],
             routeType: "Bonding Curve" as const,
           };
@@ -175,16 +182,20 @@ export function useSwapQuote(
 
           const formattedOut = formatUnits(ethOut, 18);
           const rate = parseFloat(formattedOut) / parsedAmount;
-          const minOut = (
-            parseFloat(formattedOut) *
-            (1 - slippagePercent / 100)
-          ).toFixed(4);
+
+          const slippageFactor = BigInt(
+            Math.floor((100 - slippagePercent) * 1000),
+          );
+          const minOutBigInt = (ethOut * slippageFactor) / BigInt(100000);
+          const minOutStr = minOutBigInt.toString();
+          const minOut = parseFloat(formatUnits(minOutBigInt, 18)).toFixed(4);
 
           return {
             estimatedReceive: parseFloat(formattedOut).toFixed(4),
             priceImpact: 0.1,
             exchangeRate: rate,
             minimumReceived: minOut,
+            minOutUnits: minOutStr,
             routePath: [sellToken.symbol, buyToken.symbol],
             routeType: "Bonding Curve" as const,
           };
@@ -213,9 +224,22 @@ export function useSwapQuote(
           );
           const outNum = parseFloat(rawOut);
           const rate = outNum / parsedAmount;
-          const minOutRaw = ooData.minOutAmount
-            ? formatUnits(BigInt(ooData.minOutAmount), buyToken.decimals || 18)
-            : (outNum * (1 - slippagePercent / 100)).toFixed(4);
+
+          let minOutBigInt: bigint;
+          if (ooData.minOutAmount) {
+            minOutBigInt = BigInt(ooData.minOutAmount);
+          } else {
+            const slippageFactor = BigInt(
+              Math.floor((100 - slippagePercent) * 1000),
+            );
+            minOutBigInt =
+              (BigInt(ooData.outAmount) * slippageFactor) / BigInt(100000);
+          }
+          const minOutStr = minOutBigInt.toString();
+          const minOut = parseFloat(
+            formatUnits(minOutBigInt, buyToken.decimals || 18),
+          ).toFixed(4);
+
           const impact = parseFloat(ooData.price_impact || "0");
 
           return {
@@ -227,7 +251,8 @@ export function useSwapQuote(
                 : "0.00",
             priceImpact: Number(impact.toFixed(2)),
             exchangeRate: rate,
-            minimumReceived: parseFloat(minOutRaw).toFixed(4),
+            minimumReceived: minOut,
+            minOutUnits: minOutStr,
             routePath: [sellToken.symbol, "OpenOcean", buyToken.symbol],
             routeType: "OpenOcean Aggregator" as const,
             txTo: ooData.to ? (ooData.to as `0x${string}`) : undefined,
@@ -255,7 +280,13 @@ export function useSwapQuote(
       const formattedOut = formatUnits(finalAmountOut, buyToken.decimals || 18);
       const outNum = parseFloat(formattedOut);
       const rate = outNum / parsedAmount;
-      const minOut = (outNum * (1 - slippagePercent / 100)).toFixed(4);
+
+      const slippageFactor = BigInt(Math.floor((100 - slippagePercent) * 1000));
+      const minOutBigInt = (finalAmountOut * slippageFactor) / BigInt(100000);
+      const minOutStr = minOutBigInt.toString();
+      const minOut = parseFloat(
+        formatUnits(minOutBigInt, buyToken.decimals || 18),
+      ).toFixed(4);
 
       let impact = 0.05;
       if (sellToken.priceUSD > 0 && buyToken.priceUSD > 0) {
@@ -287,6 +318,7 @@ export function useSwapQuote(
         priceImpact: Number(impact.toFixed(2)),
         exchangeRate: rate,
         minimumReceived: minOut,
+        minOutUnits: minOutStr,
         routePath: pathSymbols,
         routeType: "PancakeSwap V2" as const,
       };
@@ -303,6 +335,7 @@ export function useSwapQuote(
     priceImpact: data?.priceImpact ?? 0,
     exchangeRate: data?.exchangeRate ?? 0,
     minimumReceived: data?.minimumReceived ?? "",
+    minOutUnits: data?.minOutUnits,
     routePath: data?.routePath ?? [],
     routeType: data?.routeType ?? "Direct",
     txTo: data?.txTo,

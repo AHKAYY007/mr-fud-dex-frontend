@@ -63,6 +63,26 @@ export function humanizeWeb3Error(err?: string) {
     };
   }
 
+  if (
+    lower.includes("allowance") ||
+    lower.includes("transfer amount exceeds allowance") ||
+    lower.includes("bep20: transfer amount exceeds allowance") ||
+    lower.includes("transfer_from_failed")
+  ) {
+    return {
+      title: "Approval Required",
+      explanation:
+        "Token spending was not approved for this router yet. Please approve the token before swapping.",
+    };
+  }
+
+  if (lower.includes("is invalid") && lower.includes("address")) {
+    return {
+      title: "Invalid Contract Address",
+      explanation: "The contract or recipient address checksum is invalid.",
+    };
+  }
+
   if (lower.includes("honeypot") || lower.includes("cannot sell all")) {
     return {
       title: "Token Transfer Blocked",
@@ -73,7 +93,7 @@ export function humanizeWeb3Error(err?: string) {
 
   return {
     title: "Transaction Failed",
-    explanation: err.length > 150 ? `${err.slice(0, 150)}...` : err,
+    explanation: err.length > 250 ? `${err.slice(0, 250)}...` : err,
   };
 }
 
@@ -102,7 +122,7 @@ export default function TransactionLifecycleModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-[380px] bg-[#02183C] border border-white/10 rounded-[24px] p-6 shadow-2xl flex flex-col items-center text-center gap-5 relative overflow-hidden">
+      <div className="w-full max-w-[380px] bg-[#02183C] border border-white/10 rounded-[24px] p-6 shadow-2xl flex flex-col items-center text-center gap-5 relative overflow-hidden select-text">
         {/* Glow backdrop behind modal */}
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-48 h-48 bg-[#00C3FE]/20 rounded-full blur-3xl pointer-events-none" />
 

@@ -62,6 +62,9 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
         minOutAmount: data.outAmount ?? "",
         price_impact: data.priceImpact || "0%",
         routes: data.route ? [data.route] : [],
+        to: (data as any).to,
+        data: (data as any).data,
+        value: (data as any).value,
       },
     };
     return response;
