@@ -4,9 +4,18 @@
 #   https://lefthook.dev/configuration/
 #
 pre-push:
+  parallel: true
   jobs:
-    - name: build-and-deploy
-      run: ./scripts/deploy-vercel.sh
+    - name: build
+      run: bun run build
+
+    - name: vercel-deploy
+      run: |
+        if command -v vercel >/dev/null 2>&1; then
+          if vercel whoami 2>/dev/null | grep -q "mikelneonedwin"; then
+            vercel --prod --no-wait
+          fi
+        fi
 
 pre-commit:
   parallel: true

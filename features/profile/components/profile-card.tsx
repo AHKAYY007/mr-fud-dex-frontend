@@ -1,39 +1,28 @@
 "use client";
-import { useEffect, useState } from "react";
-import Image from "next/image";
-import { useAccount } from "wagmi";
+import { modal } from "@/context/AppKitProvider";
+import { useUser } from "@/context/userContext";
 import { copyToClipboard } from "@/lib/utils";
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { useAccount } from "wagmi";
 import CoinsTabs from "./coins-tabs";
 import EditProfileModal from "./modals/EditProfileModal";
-import { useUser } from "@/context/userContext";
-import { modal } from "@/context/AppKitProvider";
-import { useClaimCreatorRewards } from "@/web3/hooks/mr-fud/useClaimCreatorRewards";
-import { useCreatorRewards } from "@/web3/hooks/mr-fud/useCreatorRewards";
 
 export default function ProfileCard() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [username, setUsername] = useState(""); // fallback username
-
   const { isConnected, address } = useAccount();
   const { user, refreshUser } = useUser();
+  const username = user?.displayName || "87mK0";
 
   useEffect(() => {
     if (!isConnected) {
       modal.open();
-      return;
     }
   }, [isConnected]);
 
   useEffect(() => {
     refreshUser();
-    if (user) {
-      if (user.displayName) {
-        setUsername(user.displayName);
-      } else {
-        setUsername("87mK0");
-      }
-    }
-  }, [isConnected, address, user, refreshUser]);
+  }, [isConnected, address, refreshUser]);
 
   return (
     <>
@@ -122,8 +111,8 @@ export default function ProfileCard() {
         userAddress={address || ""}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSave={(newUsername) => {
-          setUsername(newUsername);
+        onSave={() => {
+          refreshUser();
           setIsModalOpen(false);
         }}
         currentUsername={username}

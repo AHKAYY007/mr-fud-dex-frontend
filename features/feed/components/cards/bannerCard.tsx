@@ -1,15 +1,15 @@
 "use client";
-import React, { useState } from "react";
+import { useTokens } from "@/context/TokensContext";
+import { useRipple } from "@/hooks/useRipple";
 import {
-  formatWalletAddress,
+  copyToClipboard,
   formatMarketCap,
   formatTimeAgo,
-  copyToClipboard,
+  formatWalletAddress,
 } from "@/lib/utils";
 import Image from "next/image";
+import { useState } from "react";
 import RatingBar from "../rating-bar";
-import { useRipple } from "@/hooks/useRipple";
-import { useTokens } from "@/context/TokensContext";
 
 type BannerTokenCardProps = {
   ticker: string;

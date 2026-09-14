@@ -1,9 +1,9 @@
 "use client";
-import { useState, useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
-import { useTokenForm } from "../context/TokenFormContext";
-import { motion, AnimatePresence } from "framer-motion";
 import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useTokenForm } from "../context/TokenFormContext";
 
 const SocialsInput: React.FC = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
