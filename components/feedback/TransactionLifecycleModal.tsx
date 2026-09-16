@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useEffect } from "react";
 import { formatWalletAddress } from "@/lib/utils";
 
 export type TxLifecycleStatus =
@@ -116,13 +116,56 @@ export default function TransactionLifecycleModal({
     [errorMessage],
   );
 
+  useEffect(() => {
+    if (!isOpen || status === "idle") return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, status, onClose]);
+
   if (!isOpen || status === "idle") return null;
 
   const bscScanUrl = txHash ? `https://bscscan.com/tx/${txHash}` : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-[380px] bg-[#02183C] border border-white/10 rounded-[24px] p-6 shadow-2xl flex flex-col items-center text-center gap-5 relative overflow-hidden select-text">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200 cursor-pointer"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[380px] bg-[#02183C] border border-white/10 rounded-[24px] p-6 shadow-2xl flex flex-col items-center text-center gap-5 relative overflow-hidden select-text cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top-Right Close Button */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer border border-white/10"
+        >
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+
         {/* Glow backdrop behind modal */}
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-48 h-48 bg-[#00C3FE]/20 rounded-full blur-3xl pointer-events-none" />
 

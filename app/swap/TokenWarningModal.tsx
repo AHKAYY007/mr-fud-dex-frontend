@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { formatWalletAddress } from "@/lib/utils";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
@@ -24,6 +24,17 @@ export default function TokenWarningModal({
 }: TokenWarningModalProps) {
   const [hasAcknowledged, setHasAcknowledged] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !token) return null;
 
   const isUnverified = reason === "unverified" || reason === "both";
@@ -38,8 +49,14 @@ export default function TokenWarningModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-[400px] bg-[#02183C] border border-amber-500/30 rounded-[24px] p-6 shadow-2xl flex flex-col gap-4 relative overflow-hidden text-left">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200 cursor-pointer"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[400px] bg-[#02183C] border border-amber-500/30 rounded-[24px] p-6 shadow-2xl flex flex-col gap-4 relative overflow-hidden text-left cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Glow backdrop */}
         <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
 

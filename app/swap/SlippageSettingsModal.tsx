@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 interface SlippageSettingsModalProps {
   isOpen: boolean;
@@ -27,6 +27,17 @@ export default function SlippageSettingsModal({
   const [customDeadline, setCustomDeadline] = useState<string>(
     deadlineMinutes.toString(),
   );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -55,8 +66,14 @@ export default function SlippageSettingsModal({
   const isVeryLowSlippage = slippage < 0.05 && slippage > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-[360px] bg-[#02183C] border border-white/10 rounded-[20px] p-5 shadow-2xl flex flex-col gap-5 relative">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200 cursor-pointer"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[360px] bg-[#02183C] border border-white/10 rounded-[20px] p-5 shadow-2xl flex flex-col gap-5 relative cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">

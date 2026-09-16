@@ -4,6 +4,7 @@
 import React, {
   useState,
   useMemo,
+  useEffect,
   FC,
   ComponentProps,
   useCallback,
@@ -404,12 +405,29 @@ export default function TokenSelectorModal({
     [onSelect, onClose],
   );
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-200 cursor-pointer"
+      onClick={onClose}
+    >
       {/* 360px x 685px Modal Container */}
-      <div className="w-full max-w-[380px] max-h-[685px] h-[685px] bg-[#02183C] border border-white/10 rounded-[20px] flex flex-col overflow-hidden shadow-2xl relative">
+      <div
+        className="w-full max-w-[380px] max-h-[685px] h-[685px] bg-[#02183C] border border-white/10 rounded-[20px] flex flex-col overflow-hidden shadow-2xl relative cursor-default"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header with Search Bar and ESC button */}
         <div className="w-full h-[68px] border-b border-white/10 bg-[#02183C] px-4 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-[8px] flex-1 bg-white/5 rounded-xl px-3 py-2 border border-white/10">
