@@ -141,6 +141,9 @@ function SwapContent() {
 
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve)
   const currentSpender = useMemo(() => {
+    if (activeTab === "limit") {
+      return CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS as `0x${string}`;
+    }
     if (sellToken.curveAddress || buyToken.curveAddress) {
       const curve = (sellToken.curveAddress || buyToken.curveAddress) as string;
       return isAddress(curve)
@@ -154,7 +157,13 @@ function SwapContent() {
       return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
     }
     return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
-  }, [sellToken.curveAddress, buyToken.curveAddress, routeType, txTo]);
+  }, [
+    activeTab,
+    sellToken.curveAddress,
+    buyToken.curveAddress,
+    routeType,
+    txTo,
+  ]);
 
   // Balance and Allowance Check
   const {
@@ -1412,7 +1421,9 @@ function SwapContent() {
             >
               {isApproving
                 ? "Approving..."
-                : `Approve & Swap ${sellToken.symbol}`}
+                : activeTab === "limit"
+                  ? `Approve ${sellToken.symbol} for Limit Order`
+                  : `Approve & Swap ${sellToken.symbol}`}
             </button>
           ) : isQuoteLoading ? (
             /* Rule 6: Quote available (loading state) */
@@ -1656,12 +1667,19 @@ function SwapContent() {
         {/* Transaction Lifecycle Feedback Modal */}
         <TransactionLifecycleModal
           isOpen={txModalStatus !== "idle"}
-          onClose={() => setTxModalStatus("idle")}
+          onClose={() => {
+            setTxModalStatus("idle");
+            setIsSwapping(false);
+          }}
           status={txModalStatus}
           txHash={txHash}
           errorMessage={txErrorMessage}
           actionTitle={
-            needsApproval ? `Approve ${sellToken.symbol}` : "Token Swap"
+            activeTab === "limit"
+              ? "Limit Order"
+              : needsApproval
+                ? `Approve ${sellToken.symbol}`
+                : "Token Swap"
           }
           sellAmount={sellAmount}
           sellSymbol={sellToken.symbol}

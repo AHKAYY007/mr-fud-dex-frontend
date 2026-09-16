@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import "./lib/env";
+import { env } from "./lib/env";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
     ]);
+  },
+  rewrites() {
+    return [
+      {
+        source: "/api/limit-swap/:path*",
+        destination: `${env.NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL}/:path*`,
+      },
+    ];
   },
   serverExternalPackages: [
     "@web3-onboard/core",

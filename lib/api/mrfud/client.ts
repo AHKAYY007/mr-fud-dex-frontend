@@ -4,7 +4,10 @@ import { env } from "@/lib/env";
 import type { KyggerTree } from "./types";
 
 export const limitSwapKy = ky.create({
-  prefix: env.NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL,
+  prefix:
+    typeof window !== "undefined"
+      ? "/api/limit-swap"
+      : env.NEXT_PUBLIC_LIMIT_SWAP_BACKEND_URL,
   credentials: "include",
   headers: {
     Accept: "application/json",

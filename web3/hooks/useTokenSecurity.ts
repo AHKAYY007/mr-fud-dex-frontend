@@ -34,12 +34,25 @@ export async function fetchTokensSecurityDirect(tokens: string[]) {
   if (Array.isArray(data.tokens)) {
     for (const t of data.tokens) {
       const normalized = t.address.toLowerCase();
+      const buyTaxNum = Number(t.risk?.buyTax ?? 0);
+      const sellTaxNum = Number(t.risk?.sellTax ?? 0);
+      const buyTaxPct = Number.isFinite(buyTaxNum)
+        ? buyTaxNum <= 1 && buyTaxNum > 0
+          ? buyTaxNum * 100
+          : buyTaxNum
+        : 0;
+      const sellTaxPct = Number.isFinite(sellTaxNum)
+        ? sellTaxNum <= 1 && sellTaxNum > 0
+          ? sellTaxNum * 100
+          : sellTaxNum
+        : 0;
+
       resultMap[normalized] = {
         address: normalized,
         isSafe: t.canProceed && t.securityStatus !== "flagged",
         isHoneypot: Boolean(t.risk?.honeypot),
-        buyTax: 0,
-        sellTax: 0,
+        buyTax: buyTaxPct,
+        sellTax: sellTaxPct,
         isBlacklisted: Boolean(t.risk?.blacklisted),
         isMintable: false,
         isProxy: Boolean(t.risk?.proxy),

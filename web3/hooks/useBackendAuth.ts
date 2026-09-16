@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getAddress } from "viem";
 import {
   limitSwapClient,
   type AuthSessionResponseDto,
@@ -53,7 +54,7 @@ export function useBackendAuth() {
       const challengeRes = await limitSwapClient.post({
         path: "/auth/challenge",
         json: {
-          address,
+          address: getAddress(address),
           chainId: chainId || 56,
           domain: window.location.host,
           uri: window.location.origin,

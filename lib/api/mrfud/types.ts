@@ -93,9 +93,9 @@ export type TokenSecurityRiskResponseDto = {
   openSource?: boolean | null;
   proxy?: boolean | null;
   blacklisted?: boolean | null;
-  buyTax?: Record<string, unknown> | null;
-  sellTax?: Record<string, unknown> | null;
-  transferTax?: Record<string, unknown> | null;
+  buyTax?: string | number | null;
+  sellTax?: string | number | null;
+  transferTax?: string | number | null;
 };
 
 export type TokenSecuritySummaryResponseDto = {

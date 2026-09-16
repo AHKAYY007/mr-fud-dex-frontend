@@ -131,6 +131,16 @@ export default function TransactionLifecycleModal({
     };
   }, [isOpen, status, onClose]);
 
+  // Auto-dismiss confirmed status after 4 seconds
+  useEffect(() => {
+    if (status === "confirmed") {
+      const timer = setTimeout(() => {
+        onClose();
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [status, onClose]);
+
   if (!isOpen || status === "idle") return null;
 
   const bscScanUrl = txHash ? `https://bscscan.com/tx/${txHash}` : undefined;
@@ -316,10 +326,19 @@ export default function TransactionLifecycleModal({
             )}
 
           <div className="w-full flex items-center gap-2">
+            {status === "awaiting_wallet" && (
+              <button
+                onClick={onClose}
+                className="w-full h-11 rounded-xl bg-white/10 hover:bg-white/20 text-gray-200 hover:text-white font-medium text-xs transition-all border border-white/10 cursor-pointer active:scale-[0.98]"
+              >
+                Cancel Request
+              </button>
+            )}
+
             {status === "failed" && onRetry && (
               <button
                 onClick={onRetry}
-                className="flex-1 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition-all border border-white/10"
+                className="flex-1 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition-all border border-white/10 cursor-pointer"
               >
                 Try Again
               </button>
@@ -328,7 +347,7 @@ export default function TransactionLifecycleModal({
             {(status === "confirmed" || status === "failed") && (
               <button
                 onClick={onClose}
-                className="flex-1 h-11 rounded-xl bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-bold text-xs hover:opacity-90 active:scale-[0.98] transition-all shadow-lg"
+                className="flex-1 h-11 rounded-xl bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-bold text-xs hover:opacity-90 active:scale-[0.98] transition-all shadow-lg cursor-pointer"
               >
                 Close
               </button>

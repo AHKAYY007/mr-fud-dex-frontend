@@ -3,7 +3,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
-import { useAccount, useSignTypedData, useSignMessage } from "wagmi";
+import { useAccount, useSignMessage } from "wagmi";
 import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
 
@@ -36,24 +36,19 @@ export interface BackendLimitOrder {
 }
 
 interface PreparedLimitOrderResponse {
-  domain: {
-    name: string;
-    version: string;
-    chainId: number;
-    verifyingContract: `0x${string}`;
-  };
-  types: Record<string, Array<{ name: string; type: string }>>;
-  primaryType?: string;
-  message: Record<string, unknown>;
-  makingAmount?: string;
-  takingAmount?: string;
+  makerAsset: string;
+  takerAsset: string;
+  makerAmount: string;
+  takerAmount: string;
+  expireTime: string;
+  orderMaker: string;
+  message: string;
 }
 
 export function useBackendLimitOrders() {
   const { address, isConnected } = useAccount();
   const { isAuthenticated } = useBackendAuth();
   const queryClient = useQueryClient();
-  const { signTypedDataAsync } = useSignTypedData();
   const { signMessageAsync } = useSignMessage();
 
   // Query authenticated user's limit orders
@@ -108,7 +103,7 @@ export function useBackendLimitOrders() {
   // Prepare, sign, and submit limit order
   const createOrderMutation = useMutation({
     mutationFn: async (params: CreateLimitOrderParams) => {
-      // 1. Prepare typed order from backend
+      // 1. Prepare order from backend
       const prepRes = await limitSwapClient.post({
         path: "/limit-orders/prepare",
         json: {
@@ -122,13 +117,19 @@ export function useBackendLimitOrders() {
         },
       });
 
+      if (!prepRes.ok) {
+        const errorJson = (await prepRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(
+          errorJson.message || "Failed to prepare limit order with server.",
+        );
+      }
+
       const prepared = (await prepRes.json()) as PreparedLimitOrderResponse;
 
-      // 2. Sign prepared EIP-712 typed order with wallet
-      const signature = await signTypedDataAsync({
-        domain: prepared.domain,
-        types: prepared.types,
-        primaryType: prepared.primaryType || "Order",
+      // 2. Sign prepared message with wallet
+      const signature = await signMessageAsync({
         message: prepared.message,
       });
 
@@ -136,16 +137,23 @@ export function useBackendLimitOrders() {
       const createRes = await limitSwapClient.post({
         path: "/limit-orders",
         json: {
-          makerAsset: params.makerAsset,
-          takerAsset: params.takerAsset,
-          makerAmount: prepared.makingAmount || params.makerAmount,
-          takerAmount: prepared.takingAmount || params.takerAmount,
-          expireTime: params.expireTime,
+          makerAsset: prepared.makerAsset,
+          takerAsset: prepared.takerAsset,
+          makerAmount: prepared.makerAmount,
+          takerAmount: prepared.takerAmount,
+          expireTime: prepared.expireTime,
           signature,
           referrer: params.referrer,
           referrerFee: params.referrerFee,
         },
       });
+
+      if (!createRes.ok) {
+        const errorJson = (await createRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(errorJson.message || "Failed to submit limit order.");
+      }
 
       const result = await createRes.json();
       return result;

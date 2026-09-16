@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable no-restricted-syntax -- Web3 contract approval and balance reads require type assertions */
 
 import { useMemo, useCallback } from "react";
 import {
@@ -34,10 +33,16 @@ export function useTokenAllowance(
 ) {
   const { address, isConnected } = useAccount();
 
+  const isLimitOrder =
+    Boolean(spenderAddress) &&
+    spenderAddress?.toLowerCase() ===
+      CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS.toLowerCase();
+
   const isNativeBNB =
-    token.symbol === "BNB" ||
-    token.address.toLowerCase() ===
-      CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
+    !isLimitOrder &&
+    (token.symbol === "BNB" ||
+      token.address.toLowerCase() ===
+        CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase());
 
   const tokenAddress = useMemo(() => {
     if (!token.address || !isAddress(token.address)) return undefined;
