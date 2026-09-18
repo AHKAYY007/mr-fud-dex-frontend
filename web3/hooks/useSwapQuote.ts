@@ -38,7 +38,7 @@ export function useSwapQuote(
   buyToken: TokenItem,
   sellAmount: string,
   slippagePercent: number = 0.5,
-  debounceMs: number = 400,
+  debounceMs: number = 500,
 ) {
   const [debouncedSellAmount, setDebouncedSellAmount] = useState(sellAmount);
   const publicClient = usePublicClient();

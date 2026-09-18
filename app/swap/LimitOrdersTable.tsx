@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useAccount } from "wagmi";
+import { formatUnits } from "viem";
 import {
   useBackendLimitOrders,
   BackendLimitOrder,
@@ -11,6 +12,27 @@ import toast from "react-hot-toast";
 
 interface LimitOrdersTableProps {
   onClose?: () => void;
+}
+
+function formatOrderAmount(amount?: string, decimals = 18) {
+  if (!amount) return "0";
+  if (/^\d+$/.test(amount) && amount.length > 8) {
+    try {
+      const formatted = formatUnits(BigInt(amount), decimals);
+      const parsed = parseFloat(formatted);
+      return parsed > 0
+        ? parsed < 0.0001
+          ? parsed.toExponential(2)
+          : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 })
+        : formatted;
+    } catch {
+      return amount;
+    }
+  }
+  const parsed = parseFloat(amount);
+  return isNaN(parsed)
+    ? amount
+    : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 });
 }
 
 export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
@@ -43,29 +65,36 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
     React.useMemo(() => {
       const formattedBackend: Array<
         LimitOrder & { backendOrderHash?: string }
-      > = (backendOrders || []).map((bo: BackendLimitOrder, idx: number) => ({
-        id: bo.orderHash || bo.id || `be-order-${idx}`,
-        backendOrderHash: bo.orderHash,
-        walletAddress: bo.maker || address || "",
-        orderType: "Limit Sell",
-        sellTokenSymbol: bo.makerTokenSymbol || "TOKEN",
-        buyTokenSymbol: bo.takerTokenSymbol || "TOKEN",
-        sellAmount: bo.makerAmount,
-        buyAmount: bo.takerAmount,
-        targetPrice: (
-          parseFloat(bo.takerAmount) / (parseFloat(bo.makerAmount) || 1)
-        ).toFixed(4),
-        expiry: bo.expireTime
-          ? new Date(Number(bo.expireTime)).toLocaleDateString()
-          : "N/A",
-        status:
-          bo.status === "open" || bo.status === 1
-            ? "open"
-            : bo.status === "filled" || bo.status === 2
-              ? "filled"
-              : "cancelled",
-        createdAt: typeof bo.createdAt === "number" ? bo.createdAt : 0,
-      }));
+      > = (backendOrders || []).map((bo: BackendLimitOrder, idx: number) => {
+        const sellAmountFormatted = formatOrderAmount(bo.makerAmount);
+        const buyAmountFormatted = formatOrderAmount(bo.takerAmount);
+        const parsedSell =
+          parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
+        const parsedBuy = parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
+        const targetPrice = (parsedBuy / parsedSell).toFixed(4);
+
+        return {
+          id: bo.orderHash || bo.id || `be-order-${idx}`,
+          backendOrderHash: bo.orderHash,
+          walletAddress: bo.maker || address || "",
+          orderType: "Limit Sell",
+          sellTokenSymbol: bo.makerTokenSymbol || "TOKEN",
+          buyTokenSymbol: bo.takerTokenSymbol || "TOKEN",
+          sellAmount: sellAmountFormatted,
+          buyAmount: buyAmountFormatted,
+          targetPrice,
+          expiry: bo.expireTime
+            ? new Date(Number(bo.expireTime)).toLocaleDateString()
+            : "N/A",
+          status:
+            bo.status === "open" || bo.status === 1
+              ? "open"
+              : bo.status === "filled" || bo.status === 2
+                ? "filled"
+                : "cancelled",
+          createdAt: typeof bo.createdAt === "number" ? bo.createdAt : 0,
+        };
+      });
 
       const backendHashes = new Set(
         formattedBackend.map((o) => o.backendOrderHash).filter(Boolean),

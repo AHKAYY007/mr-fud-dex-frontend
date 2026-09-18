@@ -33,25 +33,28 @@ export function useTokenAllowance(
 ) {
   const { address, isConnected } = useAccount();
 
-  const isLimitOrder =
-    Boolean(spenderAddress) &&
+  const isLimitOrderSpender =
     spenderAddress?.toLowerCase() ===
-      CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS.toLowerCase();
+    CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS.toLowerCase();
 
   const isNativeBNB =
-    !isLimitOrder &&
-    (token.symbol === "BNB" ||
-      token.address.toLowerCase() ===
-        CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase());
+    token.symbol === "BNB" ||
+    token.address.toLowerCase() ===
+      CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
 
   const tokenAddress = useMemo(() => {
-    if (!token.address || !isAddress(token.address)) return undefined;
+    if (!token.address || !isAddress(token.address)) {
+      if (token.symbol === "BNB") {
+        return getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
+      }
+      return undefined;
+    }
     try {
       return getAddress(token.address);
     } catch {
       return undefined;
     }
-  }, [token.address]);
+  }, [token.address, token.symbol]);
 
   const targetSpender = useMemo(() => {
     if (spenderAddress && isAddress(spenderAddress)) {
@@ -119,20 +122,23 @@ export function useTokenAllowance(
     return parsedInput > parsedBal;
   }, [amount, userBalance]);
 
-  // 2. Allowance Check
+  // 2. Allowance Check (Always required for limit orders even if BNB/WBNB)
+  const shouldCheckAllowance = Boolean(
+    tokenAddress && targetSpender && (!isNativeBNB || isLimitOrderSpender),
+  );
+
   const { data: rawAllowance, refetch: refetchAllowance } = useReadContract({
-    address:
-      !isNativeBNB && tokenAddress && targetSpender ? tokenAddress : undefined,
+    address: shouldCheckAllowance ? tokenAddress : undefined,
     abi: erc20Abi,
     functionName: "allowance",
     args:
-      address && !isNativeBNB && targetSpender
+      address && shouldCheckAllowance && targetSpender
         ? [address, targetSpender]
         : undefined,
   });
 
   const needsApproval = useMemo(() => {
-    if (isNativeBNB || !isConnected) return false;
+    if (!isConnected || !shouldCheckAllowance) return false;
     const parsedAmount = parseFloat(amount);
     if (isNaN(parsedAmount) || parsedAmount <= 0) return false;
 
@@ -141,7 +147,7 @@ export function useTokenAllowance(
       return rawAllowance < requiredBigInt;
     }
     return true;
-  }, [isNativeBNB, isConnected, amount, rawAllowance, token.decimals]);
+  }, [isConnected, shouldCheckAllowance, amount, rawAllowance, token.decimals]);
 
   // 3. Approval Write Contract
   const {
@@ -157,24 +163,21 @@ export function useTokenAllowance(
 
   const approveToken = useCallback(
     async (exactAmount?: bigint) => {
-      if (!tokenAddress || !targetSpender || isNativeBNB) return;
+      if (
+        !tokenAddress ||
+        !targetSpender ||
+        (isNativeBNB && !isLimitOrderSpender)
+      ) {
+        return;
+      }
 
       try {
-        toast.loading(`Approving ${token.symbol}...`, { id: "approve-toast" });
-
-        const parsedInput = parseFloat(amount);
-        const parsedBal = parseFloat(userBalance);
-        // Approve at least the user's current token balance (or the input amount if higher)
-        // This avoids decimal rounding traps while keeping spending limit <= wallet balance for Trust Wallet
-        const approveUnits =
-          !isNaN(parsedBal) && parsedBal > 0
-            ? parseUnits(userBalance, token.decimals || 18)
-            : !isNaN(parsedInput) && parsedInput > 0
-              ? parseUnits(amount, token.decimals || 18)
-              : maxUint256;
+        const displaySymbol =
+          token.symbol === "BNB" && isLimitOrderSpender ? "WBNB" : token.symbol;
+        toast.loading(`Approving ${displaySymbol}...`, { id: "approve-toast" });
 
         const requiredAmount =
-          typeof exactAmount === "bigint" ? exactAmount : approveUnits;
+          typeof exactAmount === "bigint" ? exactAmount : maxUint256;
 
         const hash = await writeContractAsync({
           address: tokenAddress,
@@ -203,24 +206,24 @@ export function useTokenAllowance(
     [
       tokenAddress,
       isNativeBNB,
+      isLimitOrderSpender,
       token.symbol,
-      token.decimals,
-      amount,
-      userBalance,
       writeContractAsync,
       targetSpender,
     ],
   );
 
   const refetchAll = useCallback(() => {
-    if (isNativeBNB) {
+    if (isNativeBNB && !isLimitOrderSpender) {
       refetchNativeBalance();
     } else {
+      refetchNativeBalance();
       refetchErc20Balance();
       refetchAllowance();
     }
   }, [
     isNativeBNB,
+    isLimitOrderSpender,
     refetchNativeBalance,
     refetchErc20Balance,
     refetchAllowance,

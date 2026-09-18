@@ -4,7 +4,12 @@ import React, { useMemo, useEffect } from "react";
 import { formatWalletAddress } from "@/lib/utils";
 
 export type TxLifecycleStatus =
-  "idle" | "awaiting_wallet" | "pending" | "confirmed" | "failed";
+  | "idle"
+  | "awaiting_wallet"
+  | "submitting"
+  | "pending"
+  | "confirmed"
+  | "failed";
 
 export interface TransactionLifecycleModalProps {
   isOpen: boolean;
@@ -88,6 +93,17 @@ export function humanizeWeb3Error(err?: string) {
       title: "Token Transfer Blocked",
       explanation:
         "The token contract prevented the transfer or restricted trading.",
+    };
+  }
+
+  if (
+    lower.includes("openocean") ||
+    lower.includes("limit-order") ||
+    lower.includes("bad gateway")
+  ) {
+    return {
+      title: "Limit Order Submission Issue",
+      explanation: err.length > 250 ? `${err.slice(0, 250)}...` : err,
     };
   }
 
@@ -202,13 +218,33 @@ export default function TransactionLifecycleModal({
                 Confirm in Wallet
               </h3>
               <p className="text-xs text-gray-400">
-                Please approve the transaction in your connected wallet.
+                {actionTitle === "Limit Order"
+                  ? "Please sign the limit order in your connected wallet."
+                  : "Please approve the transaction in your connected wallet."}
               </p>
             </div>
           </>
         )}
 
-        {/* 2. Pending on Blockchain */}
+        {/* 2. Submitting & Indexing Order */}
+        {status === "submitting" && (
+          <>
+            <div className="w-16 h-16 rounded-full bg-[#AD46FF]/10 border border-[#AD46FF]/30 flex items-center justify-center relative">
+              <div className="w-8 h-8 rounded-full border-2 border-[#AD46FF] border-t-transparent animate-spin" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-lg font-bold text-white">
+                Submitting Order...
+              </h3>
+              <p className="text-xs text-gray-300">
+                Signature confirmed! Registering and indexing your limit order
+                on OpenOcean network...
+              </p>
+            </div>
+          </>
+        )}
+
+        {/* 3. Pending on Blockchain */}
         {status === "pending" && (
           <>
             <div className="w-16 h-16 rounded-full bg-blue-500/10 border border-blue-500/30 flex items-center justify-center relative">
@@ -227,7 +263,7 @@ export default function TransactionLifecycleModal({
           </>
         )}
 
-        {/* 3. Confirmed / Success */}
+        {/* 4. Confirmed / Success */}
         {status === "confirmed" && (
           <>
             <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
@@ -247,18 +283,22 @@ export default function TransactionLifecycleModal({
             </div>
             <div className="flex flex-col gap-1">
               <h3 className="text-lg font-bold text-white">
-                Transaction Confirmed!
+                {actionTitle === "Limit Order"
+                  ? "Limit Order Placed!"
+                  : "Transaction Confirmed!"}
               </h3>
               <p className="text-xs text-gray-300">
-                {sellAmount && buyAmount
-                  ? `Successfully swapped ${sellAmount} ${sellSymbol} for ${buyAmount} ${buySymbol}`
-                  : `Your ${actionTitle} completed successfully.`}
+                {actionTitle === "Limit Order" && sellAmount && buyAmount
+                  ? `Limit order to sell ${sellAmount} ${sellSymbol} for ${buyAmount} ${buySymbol} has been placed.`
+                  : sellAmount && buyAmount
+                    ? `Successfully swapped ${sellAmount} ${sellSymbol} for ${buyAmount} ${buySymbol}`
+                    : `Your ${actionTitle} completed successfully.`}
               </p>
             </div>
           </>
         )}
 
-        {/* 4. Failed / Reverted with Plain English Explanation */}
+        {/* 5. Failed / Reverted with Plain English Explanation */}
         {status === "failed" && (
           <>
             <div className="w-16 h-16 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center">

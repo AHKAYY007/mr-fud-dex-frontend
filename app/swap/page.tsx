@@ -343,18 +343,31 @@ function SwapContent() {
           if (receipt.status === "success") {
             refetchBalances();
             toast.dismiss("approve-toast");
-            toast.success(
-              `Approved ${sellToken.symbol}! Proceeding to swap...`,
-            );
-            // Seamlessly trigger swap transaction immediately after approval
-            await performMarketSwap();
+            if (activeTab === "limit") {
+              toast.success(
+                `Approved ${sellToken.symbol}! You can now submit your limit order.`,
+              );
+              setTxModalStatus("idle");
+            } else {
+              toast.success(
+                `Approved ${sellToken.symbol}! Proceeding to swap...`,
+              );
+              await performMarketSwap();
+            }
           } else {
             throw new Error("Approval transaction reverted on-chain.");
           }
         } else {
           refetchBalances();
           toast.dismiss("approve-toast");
-          await performMarketSwap();
+          if (activeTab === "limit") {
+            toast.success(
+              `Approved ${sellToken.symbol}! You can now submit your limit order.`,
+            );
+            setTxModalStatus("idle");
+          } else {
+            await performMarketSwap();
+          }
         }
       }
     } catch (err: unknown) {
@@ -617,15 +630,28 @@ function SwapContent() {
         }
         const expireTime = (nowMs + expiryDurationMs).toString();
 
+        const makerAsset =
+          sellToken.symbol === "BNB"
+            ? CONSTANTS.WBNB_CONTRACT_ADDRESS
+            : sellToken.address;
+
+        const takerAsset =
+          buyToken.symbol === "BNB"
+            ? CONSTANTS.WBNB_CONTRACT_ADDRESS
+            : buyToken.address;
+
         // Submit prepared & signed order to backend DB
         await createBackendLimitOrder({
-          makerAsset: sellToken.address,
-          takerAsset: buyToken.address,
+          makerAsset,
+          takerAsset,
           makerAmount: sellAmount,
           takerAmount: targetOutput,
           makerDecimals: sellToken.decimals || 18,
           takerDecimals: buyToken.decimals || 18,
           expireTime,
+          onStatusUpdate: (st) => {
+            setTxModalStatus(st);
+          },
         });
 
         // Also record in local store for immediate client UI caching

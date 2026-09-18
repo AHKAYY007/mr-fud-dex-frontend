@@ -17,6 +17,10 @@ export interface CreateLimitOrderParams {
   expireTime: string; // timestamp in ms string
   referrer?: string;
   referrerFee?: number;
+  onStatusUpdate?: (
+    status: "awaiting_wallet" | "submitting" | "confirmed",
+    detail?: string,
+  ) => void;
 }
 
 export interface BackendLimitOrder {
@@ -103,6 +107,8 @@ export function useBackendLimitOrders() {
   // Prepare, sign, and submit limit order
   const createOrderMutation = useMutation({
     mutationFn: async (params: CreateLimitOrderParams) => {
+      params.onStatusUpdate?.("awaiting_wallet", "Preparing limit order...");
+
       // 1. Prepare order from backend
       const prepRes = await limitSwapClient.post({
         path: "/limit-orders/prepare",
@@ -129,50 +135,79 @@ export function useBackendLimitOrders() {
       const prepared = (await prepRes.json()) as PreparedLimitOrderResponse;
 
       // 2. Sign prepared message with wallet
+      params.onStatusUpdate?.(
+        "awaiting_wallet",
+        "Please sign the order in your wallet",
+      );
       const signature = await signMessageAsync({
         message: prepared.message,
       });
 
-      // 3. Submit signed limit order
-      const createRes = await limitSwapClient.post({
-        path: "/limit-orders",
-        json: {
-          makerAsset: prepared.makerAsset,
-          takerAsset: prepared.takerAsset,
-          makerAmount: prepared.makerAmount,
-          takerAmount: prepared.takerAmount,
-          expireTime: prepared.expireTime,
-          signature,
-          referrer: params.referrer,
-          referrerFee: params.referrerFee,
+      // 3. Immediately transition to submitting state once signature is obtained
+      params.onStatusUpdate?.(
+        "submitting",
+        "Submitting limit order to OpenOcean network...",
+      );
+      const toastId = toast.loading(
+        "Submitting limit order to OpenOcean network...",
+        {
+          id: "limit-order-progress",
         },
-      });
+      );
 
-      if (!createRes.ok) {
-        const errorJson = (await createRes.json().catch(() => ({}))) as {
-          message?: string;
-        };
-        throw new Error(errorJson.message || "Failed to submit limit order.");
+      try {
+        // 4. Submit signed limit order
+        const createRes = await limitSwapClient.post({
+          path: "/limit-orders",
+          json: {
+            makerAsset: prepared.makerAsset,
+            takerAsset: prepared.takerAsset,
+            makerAmount: prepared.makerAmount,
+            takerAmount: prepared.takerAmount,
+            expireTime: prepared.expireTime,
+            signature,
+            referrer: params.referrer,
+            referrerFee: params.referrerFee,
+          },
+        });
+
+        if (!createRes.ok) {
+          const errorJson = (await createRes.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(errorJson.message || "Failed to submit limit order.");
+        }
+
+        const result = await createRes.json();
+        params.onStatusUpdate?.(
+          "confirmed",
+          "Limit order placed successfully!",
+        );
+        toast.success("Limit order successfully created and indexed!", {
+          id: toastId,
+        });
+        return result;
+      } catch (err) {
+        toast.dismiss(toastId);
+        throw err;
       }
-
-      const result = await createRes.json();
-      return result;
     },
     onSuccess: () => {
-      toast.success("Limit order successfully created and indexed!");
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to submit limit order: ${msg}`);
+      toast.error(`Failed to submit limit order: ${msg}`, {
+        id: "limit-order-progress",
+      });
     },
   });
 
   // Cancel limit order
   const cancelOrderMutation = useMutation({
     mutationFn: async (orderHash: string) => {
-      // Sign cancellation payload
-      const cancelMessage = `Cancel Limit Order: ${orderHash}`;
+      // Sign cancellation payload matching backend verification format
+      const cancelMessage = `orderHash:\n${orderHash}`;
       const signature = await signMessageAsync({ message: cancelMessage });
 
       const cancelRes = await limitSwapClient.post({
