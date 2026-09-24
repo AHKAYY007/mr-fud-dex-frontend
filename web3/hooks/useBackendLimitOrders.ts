@@ -132,7 +132,32 @@ export function useBackendLimitOrders() {
         );
       }
 
-      const prepared = (await prepRes.json()) as PreparedLimitOrderResponse;
+      const rawPrepared = (await prepRes.json()) as
+        | PreparedLimitOrderResponse
+        | { data?: PreparedLimitOrderResponse; message?: string };
+
+      const prepared = (
+        rawPrepared &&
+        typeof rawPrepared === "object" &&
+        "data" in rawPrepared &&
+        rawPrepared.data
+          ? rawPrepared.data
+          : rawPrepared
+      ) as PreparedLimitOrderResponse;
+
+      const messageToSign =
+        typeof prepared?.message === "string"
+          ? prepared.message
+          : typeof rawPrepared === "object" &&
+              rawPrepared &&
+              "message" in rawPrepared &&
+              typeof rawPrepared.message === "string"
+            ? rawPrepared.message
+            : undefined;
+
+      if (!messageToSign) {
+        throw new Error("Server did not return a valid message to sign.");
+      }
 
       // 2. Sign prepared message with wallet
       params.onStatusUpdate?.(
@@ -140,7 +165,7 @@ export function useBackendLimitOrders() {
         "Please sign the order in your wallet",
       );
       const signature = await signMessageAsync({
-        message: prepared.message,
+        message: messageToSign,
       });
 
       // 3. Immediately transition to submitting state once signature is obtained
@@ -160,11 +185,11 @@ export function useBackendLimitOrders() {
         const createRes = await limitSwapClient.post({
           path: "/limit-orders",
           json: {
-            makerAsset: prepared.makerAsset,
-            takerAsset: prepared.takerAsset,
-            makerAmount: prepared.makerAmount,
-            takerAmount: prepared.takerAmount,
-            expireTime: prepared.expireTime,
+            makerAsset: prepared.makerAsset || params.makerAsset,
+            takerAsset: prepared.takerAsset || params.takerAsset,
+            makerAmount: prepared.makerAmount || params.makerAmount,
+            takerAmount: prepared.takerAmount || params.takerAmount,
+            expireTime: prepared.expireTime || params.expireTime,
             signature,
             referrer: params.referrer,
             referrerFee: params.referrerFee,
@@ -197,9 +222,18 @@ export function useBackendLimitOrders() {
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to submit limit order: ${msg}`, {
-        id: "limit-order-progress",
-      });
+      if (
+        msg.toLowerCase().includes("user rejected") ||
+        msg.toLowerCase().includes("rejected")
+      ) {
+        toast.error("Signature request was rejected.", {
+          id: "limit-order-progress",
+        });
+      } else {
+        toast.error(`Failed to submit limit order: ${msg}`, {
+          id: "limit-order-progress",
+        });
+      }
     },
   });
 
