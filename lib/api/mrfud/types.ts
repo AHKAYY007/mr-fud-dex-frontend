@@ -1,3 +1,4 @@
+ 
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -93,9 +94,9 @@ export type TokenSecurityRiskResponseDto = {
   openSource?: boolean | null;
   proxy?: boolean | null;
   blacklisted?: boolean | null;
-  buyTax?: string | number | null;
-  sellTax?: string | number | null;
-  transferTax?: string | number | null;
+  buyTax?: Record<string, unknown> | null;
+  sellTax?: Record<string, unknown> | null;
+  transferTax?: Record<string, unknown> | null;
 };
 
 export type TokenSecuritySummaryResponseDto = {
@@ -147,6 +148,9 @@ export type LimitOrderDto = {
   takerAmount: string;
   expireTime: string;
   signature: string;
+  orderHash?: string;
+  makerDecimals?: number;
+  takerDecimals?: number;
   referrer?: string;
   referrerFee?: number;
   enabledDexIds?: string;
@@ -170,6 +174,11 @@ export type LimitOrderListResponseDto = {
 export type CancelLimitOrderDto = {
   orderHash: string;
   signature: string;
+  makerAsset?: string;
+  takerAsset?: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  expireTime?: string;
 };
 
 export type OhlcvCandleResponseDto = {

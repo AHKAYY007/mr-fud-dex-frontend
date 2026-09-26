@@ -3,7 +3,8 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
-import { useAccount, useSignMessage } from "wagmi";
+import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
+import { parseUnits } from "viem";
 import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
 
@@ -39,21 +40,32 @@ export interface BackendLimitOrder {
   takerTokenSymbol?: string;
 }
 
-interface PreparedLimitOrderResponse {
-  makerAsset: string;
-  takerAsset: string;
-  makerAmount: string;
-  takerAmount: string;
-  expireTime: string;
-  orderMaker: string;
-  message: string;
+export interface PreparedLimitOrderResponse {
+  makerAsset?: string;
+  takerAsset?: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  expireTime?: string;
+  orderMaker?: string;
+  orderHash?: string;
+  message?: string;
+  typedData?:
+    | {
+        domain?: Record<string, unknown>;
+        types?: Record<string, unknown>;
+        primaryType?: string;
+        message?: Record<string, unknown>;
+      }
+    | string;
 }
 
 export function useBackendLimitOrders() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, chainId } = useAccount();
+  const isTestnet = chainId === 97;
   const { isAuthenticated } = useBackendAuth();
   const queryClient = useQueryClient();
   const { signMessageAsync } = useSignMessage();
+  const { signTypedDataAsync } = useSignTypedData();
 
   // Query authenticated user's limit orders
   const {
@@ -62,12 +74,15 @@ export function useBackendLimitOrders() {
     isRefetching: isRefetchingOrders,
     refetch: refetchOrders,
   } = useQuery<BackendLimitOrder[]>({
-    queryKey: ["backend-limit-orders", address],
+    queryKey: ["backend-limit-orders", address, isTestnet],
     queryFn: async () => {
       if (!isConnected || !address || !isAuthenticated) return [];
       try {
         const res = await limitSwapClient.get({
           path: "/limit-orders",
+          query: {
+            network: isTestnet ? "testnet" : "mainnet",
+          },
         });
         const json = await res.json();
         const orderList = (
@@ -88,14 +103,17 @@ export function useBackendLimitOrders() {
       const res = await limitSwapClient.get({
         path: "/limit-orders",
         query: {
-          refresh: "true",
+          network: isTestnet ? "testnet" : "mainnet",
         },
       });
       const json = await res.json();
       const orderList = (
         Array.isArray(json) ? json : (json.data ?? [])
       ) as BackendLimitOrder[];
-      queryClient.setQueryData(["backend-limit-orders", address], orderList);
+      queryClient.setQueryData(
+        ["backend-limit-orders", address, isTestnet],
+        orderList,
+      );
       toast.success("Synchronized orders with blockchain!");
       return orderList;
     } catch {
@@ -112,6 +130,9 @@ export function useBackendLimitOrders() {
       // 1. Prepare order from backend
       const prepRes = await limitSwapClient.post({
         path: "/limit-orders/prepare",
+        query: {
+          network: isTestnet ? "testnet" : "mainnet",
+        },
         json: {
           makerAsset: params.makerAsset,
           takerAsset: params.takerAsset,
@@ -145,28 +166,101 @@ export function useBackendLimitOrders() {
           : rawPrepared
       ) as PreparedLimitOrderResponse;
 
+      // Extract EIP-712 typed data if returned
+      const rawTypedData =
+        prepared?.typedData ??
+        (typeof rawPrepared === "object" &&
+        rawPrepared &&
+        "typedData" in rawPrepared
+          ? (rawPrepared as { typedData?: unknown }).typedData
+          : undefined);
+
+      let typedDataObj:
+        | {
+            domain?: Record<string, unknown>;
+            types?: Record<string, unknown>;
+            primaryType?: string;
+            message?: Record<string, unknown>;
+          }
+        | undefined;
+
+      if (rawTypedData) {
+        if (typeof rawTypedData === "string") {
+          try {
+            typedDataObj = JSON.parse(rawTypedData);
+          } catch {
+            // ignore JSON parse error
+          }
+        } else if (typeof rawTypedData === "object" && rawTypedData !== null) {
+          typedDataObj = rawTypedData as typeof typedDataObj;
+        }
+      }
+
+      // Base unit computation for amounts (OpenOcean / backend expects base units)
+      const makerAmountBase =
+        prepared.makerAmount && /^\d+$/.test(prepared.makerAmount)
+          ? prepared.makerAmount
+          : parseUnits(params.makerAmount, params.makerDecimals).toString();
+
+      const takerAmountBase =
+        prepared.takerAmount && /^\d+$/.test(prepared.takerAmount)
+          ? prepared.takerAmount
+          : parseUnits(params.takerAmount, params.takerDecimals).toString();
+
+      const expireTime = prepared.expireTime || params.expireTime;
+      const makerAsset = prepared.makerAsset || params.makerAsset;
+      const takerAsset = prepared.takerAsset || params.takerAsset;
+
+      // Fallback deterministic order message matching backend LimitOrderService.messageForOrder
+      const fallbackOrderMessage =
+        `makerAsset:\n${makerAsset}\ntakerAsset:\n${takerAsset}\n` +
+        `makerAmount:\n${makerAmountBase}\ntakerAmount:\n${takerAmountBase}\n` +
+        `expireTime:\n${expireTime}`;
+
       const messageToSign =
-        typeof prepared?.message === "string"
+        typeof prepared?.message === "string" && prepared.message.trim() !== ""
           ? prepared.message
           : typeof rawPrepared === "object" &&
               rawPrepared &&
               "message" in rawPrepared &&
-              typeof rawPrepared.message === "string"
+              typeof rawPrepared.message === "string" &&
+              rawPrepared.message.trim() !== ""
             ? rawPrepared.message
             : undefined;
-
-      if (!messageToSign) {
-        throw new Error("Server did not return a valid message to sign.");
-      }
 
       // 2. Sign prepared message with wallet
       params.onStatusUpdate?.(
         "awaiting_wallet",
         "Please sign the order in your wallet",
       );
-      const signature = await signMessageAsync({
-        message: messageToSign,
-      });
+
+      let signature: string;
+
+      if (
+        typedDataObj &&
+        typedDataObj.domain &&
+        typedDataObj.types &&
+        typedDataObj.message
+      ) {
+        const primaryType =
+          typedDataObj.primaryType ||
+          Object.keys(typedDataObj.types).find((k) => k !== "EIP712Domain") ||
+          "Order";
+
+        const typesWithoutDomain = { ...typedDataObj.types };
+        delete typesWithoutDomain.EIP712Domain;
+
+        signature = await signTypedDataAsync({
+          domain: typedDataObj.domain as any,
+          types: typesWithoutDomain as any,
+          primaryType: primaryType as any,
+          message: typedDataObj.message as any,
+        });
+      } else {
+        signature = await signMessageAsync({
+          message: messageToSign || fallbackOrderMessage,
+        });
+      }
 
       // 3. Immediately transition to submitting state once signature is obtained
       params.onStatusUpdate?.(
@@ -184,15 +278,21 @@ export function useBackendLimitOrders() {
         // 4. Submit signed limit order
         const createRes = await limitSwapClient.post({
           path: "/limit-orders",
+          query: {
+            network: isTestnet ? "testnet" : "mainnet",
+          },
           json: {
-            makerAsset: prepared.makerAsset || params.makerAsset,
-            takerAsset: prepared.takerAsset || params.takerAsset,
-            makerAmount: prepared.makerAmount || params.makerAmount,
-            takerAmount: prepared.takerAmount || params.takerAmount,
-            expireTime: prepared.expireTime || params.expireTime,
+            makerAsset,
+            takerAsset,
+            makerAmount: makerAmountBase,
+            takerAmount: takerAmountBase,
+            expireTime,
             signature,
-            referrer: params.referrer,
-            referrerFee: params.referrerFee,
+            ...(prepared.orderHash && { orderHash: prepared.orderHash }),
+            ...(params.referrer && { referrer: params.referrer }),
+            ...(params.referrerFee !== undefined && {
+              referrerFee: params.referrerFee,
+            }),
           },
         });
 
@@ -239,13 +339,27 @@ export function useBackendLimitOrders() {
 
   // Cancel limit order
   const cancelOrderMutation = useMutation({
-    mutationFn: async (orderHash: string) => {
+    mutationFn: async (
+      orderOrHash: string | { orderHash?: string; id?: string },
+    ) => {
+      const orderHash =
+        typeof orderOrHash === "string"
+          ? orderOrHash
+          : orderOrHash?.orderHash || orderOrHash?.id || "";
+
+      if (!orderHash) {
+        throw new Error("Invalid order hash for cancellation.");
+      }
+
       // Sign cancellation payload matching backend verification format
       const cancelMessage = `orderHash:\n${orderHash}`;
       const signature = await signMessageAsync({ message: cancelMessage });
 
       const cancelRes = await limitSwapClient.post({
         path: "/limit-orders/cancel",
+        query: {
+          network: isTestnet ? "testnet" : "mainnet",
+        },
         json: {
           orderHash,
           signature,

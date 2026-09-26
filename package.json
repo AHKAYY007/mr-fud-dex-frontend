@@ -10,7 +10,7 @@
     "lint": "bun run --parallel type-check lint:eslint",
     "type-check": "tsc --noEmit",
     "lint:eslint": "eslint --fix --no-warn-ignored",
-    "sync-api": "kygger https://mrfud-limit-swap-backend-production.up.railway.app/api-json -t lib/api/mrfud/types.ts"
+    "sync-api": "kygger ../api/openapi.json -t lib/api/mrfud/types.ts"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
