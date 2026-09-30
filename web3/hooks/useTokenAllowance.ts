@@ -12,6 +12,7 @@ import {
   erc20Abi,
   parseUnits,
   formatUnits,
+  parseEther,
   maxUint256,
   isAddress,
   getAddress,
@@ -20,10 +21,55 @@ import { CONSTANTS } from "@/web3/config/constants";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
 import toast from "react-hot-toast";
 
+const WBNB_ABI = [
+  {
+    name: "deposit",
+    type: "function",
+    stateMutability: "payable",
+    inputs: [],
+    outputs: [],
+  },
+  {
+    name: "withdraw",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "wad", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    name: "balanceOf",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "owner", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    name: "allowance",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    name: "approve",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
 /**
  * useTokenAllowance:
- * - Checks user balance for sellToken
- * - Checks if sellToken requires ERC20 approval against the spender (PancakeSwap Router or Bonding Curve)
+ * - Checks user balance for sellToken (and handles native BNB vs WBNB for Limit Orders)
+ * - Checks if sellToken requires ERC20 approval against the spender
+ * - Provides 1-click in-app wrapBNB and unwrapWBNB actions
  * - Provides approveToken() action and tracks approval transaction status
  */
 export function useTokenAllowance(
@@ -35,16 +81,25 @@ export function useTokenAllowance(
 
   const isLimitOrderSpender =
     spenderAddress?.toLowerCase() ===
-    CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS.toLowerCase();
+      CONSTANTS.KYBERSWAP_BSC_LIMIT_ORDER_ADDRESS.toLowerCase() ||
+    spenderAddress?.toLowerCase() ===
+      CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS.toLowerCase();
 
   const isNativeBNB =
     token.symbol === "BNB" ||
     token.address.toLowerCase() ===
-      CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
+      "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 
   const tokenAddress = useMemo(() => {
+    if (
+      token.symbol === "BNB" ||
+      token.address.toLowerCase() ===
+        "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    ) {
+      return getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
+    }
     if (!token.address || !isAddress(token.address)) {
-      if (token.symbol === "BNB") {
+      if (token.symbol === "WBNB") {
         return getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
       }
       return undefined;
@@ -81,26 +136,48 @@ export function useTokenAllowance(
     }
   }, [spenderAddress, token.curveAddress]);
 
-  // 1. User Balance Check
+  // 1. Native BNB Balance
   const { data: nativeBalanceData, refetch: refetchNativeBalance } = useBalance(
     {
-      address: isNativeBNB && isConnected ? address : undefined,
+      address: isConnected ? address : undefined,
       chainId: 56,
     },
   );
 
+  // 2. Token ERC20 Balance
   const { data: rawErc20Balance, refetch: refetchErc20Balance } =
     useReadContract({
-      address: !isNativeBNB && tokenAddress ? tokenAddress : undefined,
+      address: !isNativeBNB ? tokenAddress : undefined,
       abi: erc20Abi,
       functionName: "balanceOf",
-      args: address && !isNativeBNB ? [address] : undefined,
+      args: address && !isNativeBNB && tokenAddress ? [address] : undefined,
     });
+
+  // 3. Dedicated WBNB Balance query for limit orders & wrapping
+  const { data: rawWbnbBalance, refetch: _refetchWbnbBalance } =
+    useReadContract({
+      address: getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS),
+      abi: erc20Abi,
+      functionName: "balanceOf",
+      args: address ? [address] : undefined,
+    });
+
+  const nativeBalance = nativeBalanceData?.formatted ?? "0";
+  const wbnbBalance =
+    typeof rawWbnbBalance === "bigint"
+      ? formatUnits(rawWbnbBalance, 18)
+      : typeof rawErc20Balance === "bigint" && token.symbol === "WBNB"
+        ? formatUnits(rawErc20Balance, token.decimals || 18)
+        : "0";
 
   const userBalance = useMemo(() => {
     if (!isConnected || !address) return "0";
+    // For limit orders, BNB always represents WBNB on-chain
+    if (isLimitOrderSpender && (isNativeBNB || token.symbol === "WBNB")) {
+      return wbnbBalance;
+    }
     if (isNativeBNB) {
-      return nativeBalanceData?.formatted ?? "0";
+      return nativeBalance;
     }
     if (typeof rawErc20Balance === "bigint") {
       return formatUnits(rawErc20Balance, token.decimals || 18);
@@ -109,20 +186,62 @@ export function useTokenAllowance(
   }, [
     isConnected,
     address,
+    isLimitOrderSpender,
     isNativeBNB,
-    nativeBalanceData,
+    token.symbol,
+    wbnbBalance,
+    nativeBalance,
     rawErc20Balance,
     token.decimals,
   ]);
 
+  // Detect if user has native BNB but needs WBNB for Limit Order
+  const needsWrap = useMemo(() => {
+    if (!isLimitOrderSpender || (!isNativeBNB && token.symbol !== "WBNB")) {
+      return false;
+    }
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) return false;
+
+    const parsedWbnb = parseFloat(wbnbBalance);
+    const parsedNative = parseFloat(nativeBalance);
+
+    // If WBNB is insufficient but user has enough Native BNB
+    return (
+      parsedWbnb < parsedAmount && parsedNative + parsedWbnb >= parsedAmount
+    );
+  }, [
+    isLimitOrderSpender,
+    isNativeBNB,
+    token.symbol,
+    amount,
+    wbnbBalance,
+    nativeBalance,
+  ]);
+
   const isInsufficientBalance = useMemo(() => {
     const parsedInput = parseFloat(amount);
-    const parsedBal = parseFloat(userBalance);
     if (isNaN(parsedInput) || parsedInput <= 0) return false;
-    return parsedInput > parsedBal;
-  }, [amount, userBalance]);
 
-  // 2. Allowance Check (Always required for limit orders even if BNB/WBNB)
+    if (isLimitOrderSpender && (isNativeBNB || token.symbol === "WBNB")) {
+      const totalAvailable =
+        parseFloat(wbnbBalance) + parseFloat(nativeBalance);
+      return parsedInput > totalAvailable;
+    }
+
+    const parsedBal = parseFloat(userBalance);
+    return parsedInput > parsedBal;
+  }, [
+    amount,
+    isLimitOrderSpender,
+    isNativeBNB,
+    token.symbol,
+    wbnbBalance,
+    nativeBalance,
+    userBalance,
+  ]);
+
+  // 3. Allowance Check (Always required for limit orders even if BNB/WBNB)
   const shouldCheckAllowance = Boolean(
     tokenAddress && targetSpender && (!isNativeBNB || isLimitOrderSpender),
   );
@@ -138,7 +257,7 @@ export function useTokenAllowance(
   });
 
   const needsApproval = useMemo(() => {
-    if (!isConnected || !shouldCheckAllowance) return false;
+    if (!isConnected || !shouldCheckAllowance || needsWrap) return false;
     const parsedAmount = parseFloat(amount);
     if (isNaN(parsedAmount) || parsedAmount <= 0) return false;
 
@@ -147,9 +266,16 @@ export function useTokenAllowance(
       return rawAllowance < requiredBigInt;
     }
     return true;
-  }, [isConnected, shouldCheckAllowance, amount, rawAllowance, token.decimals]);
+  }, [
+    isConnected,
+    shouldCheckAllowance,
+    needsWrap,
+    amount,
+    rawAllowance,
+    token.decimals,
+  ]);
 
-  // 3. Approval Write Contract
+  // 4. Contract Writes
   const {
     writeContractAsync,
     data: approveTxHash,
@@ -173,7 +299,10 @@ export function useTokenAllowance(
 
       try {
         const displaySymbol =
-          token.symbol === "BNB" && isLimitOrderSpender ? "WBNB" : token.symbol;
+          (token.symbol === "BNB" || token.symbol === "WBNB") &&
+          isLimitOrderSpender
+            ? "WBNB"
+            : token.symbol;
         toast.loading(`Approving ${displaySymbol}...`, { id: "approve-toast" });
 
         const requiredAmount =
@@ -213,29 +342,118 @@ export function useTokenAllowance(
     ],
   );
 
+  // 5. Seamless In-App 1-Click BNB -> WBNB Wrapping
+  const wrapBNB = useCallback(
+    async (wrapAmount: string) => {
+      if (!isConnected || !address) return;
+      try {
+        toast.loading(`Wrapping ${wrapAmount} BNB to WBNB...`, {
+          id: "wrap-toast",
+        });
+
+        const hash = await writeContractAsync({
+          address: CONSTANTS.WBNB_CONTRACT_ADDRESS,
+          abi: WBNB_ABI,
+          functionName: "deposit",
+          value: parseEther(wrapAmount),
+        });
+
+        toast.success(`Wrapped ${wrapAmount} BNB to WBNB!`, {
+          id: "wrap-toast",
+        });
+        await Promise.all([
+          refetchNativeBalance(),
+          refetchErc20Balance(),
+          refetchAllowance(),
+        ]);
+        return hash;
+      } catch (err: unknown) {
+        toast.dismiss("wrap-toast");
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        if (errorMsg.toLowerCase().includes("rejected")) {
+          toast.error("Wrap transaction was rejected.", { id: "wrap-toast" });
+        } else {
+          toast.error(`Failed to wrap BNB`, { id: "wrap-toast" });
+        }
+        throw err;
+      }
+    },
+    [
+      isConnected,
+      address,
+      writeContractAsync,
+      refetchNativeBalance,
+      refetchErc20Balance,
+      refetchAllowance,
+    ],
+  );
+
+  // 6. Seamless In-App 1-Click WBNB -> BNB Unwrapping
+  const unwrapWBNB = useCallback(
+    async (unwrapAmount: string) => {
+      if (!isConnected || !address) return;
+      try {
+        toast.loading(`Unwrapping ${unwrapAmount} WBNB to BNB...`, {
+          id: "unwrap-toast",
+        });
+
+        const hash = await writeContractAsync({
+          address: CONSTANTS.WBNB_CONTRACT_ADDRESS,
+          abi: WBNB_ABI,
+          functionName: "withdraw",
+          args: [parseEther(unwrapAmount)],
+        });
+
+        toast.success(`Unwrapped ${unwrapAmount} WBNB to BNB!`, {
+          id: "unwrap-toast",
+        });
+        await Promise.all([
+          refetchNativeBalance(),
+          refetchErc20Balance(),
+          refetchAllowance(),
+        ]);
+        return hash;
+      } catch (err: unknown) {
+        toast.dismiss("unwrap-toast");
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        if (errorMsg.toLowerCase().includes("rejected")) {
+          toast.error("Unwrap transaction was rejected.", {
+            id: "unwrap-toast",
+          });
+        } else {
+          toast.error(`Failed to unwrap WBNB`, { id: "unwrap-toast" });
+        }
+        throw err;
+      }
+    },
+    [
+      isConnected,
+      address,
+      writeContractAsync,
+      refetchNativeBalance,
+      refetchErc20Balance,
+      refetchAllowance,
+    ],
+  );
+
   const refetchAll = useCallback(() => {
-    if (isNativeBNB && !isLimitOrderSpender) {
-      refetchNativeBalance();
-    } else {
-      refetchNativeBalance();
-      refetchErc20Balance();
-      refetchAllowance();
-    }
-  }, [
-    isNativeBNB,
-    isLimitOrderSpender,
-    refetchNativeBalance,
-    refetchErc20Balance,
-    refetchAllowance,
-  ]);
+    refetchNativeBalance();
+    refetchErc20Balance();
+    refetchAllowance();
+  }, [refetchNativeBalance, refetchErc20Balance, refetchAllowance]);
 
   return {
     userBalance,
+    nativeBalance,
+    wbnbBalance,
+    needsWrap,
     isInsufficientBalance,
     needsApproval,
     isApproving: isApproveSubmitting || isApproveConfirming,
     isApproveSuccess,
     approveToken,
+    wrapBNB,
+    unwrapWBNB,
     refetchBalances: refetchAll,
   };
 }

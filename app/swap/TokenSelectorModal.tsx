@@ -45,10 +45,22 @@ export interface TokenItem {
   securityRisks?: string[];
 }
 
+export const NATIVE_BNB_ADDRESS = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
+
 export const TOKEN_LIST: TokenItem[] = [
   {
     symbol: "BNB",
     name: "BNB",
+    address: NATIVE_BNB_ADDRESS,
+    decimals: 18,
+    SvgIcon: BNBSvg,
+    priceUSD: 550.0,
+    change24h: 0.34,
+    isVerified: true,
+  },
+  {
+    symbol: "WBNB",
+    name: "Wrapped BNB",
     address: CONSTANTS.WBNB_CONTRACT_ADDRESS,
     decimals: 18,
     SvgIcon: BNBSvg,
@@ -138,8 +150,7 @@ function TokenRow({
   const { address } = useAccount();
   const isNativeBNB =
     token.symbol === "BNB" ||
-    token.address.toLowerCase() ===
-      CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
+    token.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
 
   // Native BNB Balance
   const { data: nativeBalanceData } = useBalance({
@@ -510,11 +521,12 @@ export default function TokenSelectorModal({
             <div className="flex flex-col divide-y divide-white/5">
               {filteredTokens.map((token) => (
                 <TokenRow
-                  key={token.address}
+                  key={`${token.symbol}_${token.address}`}
                   token={token}
                   isSelected={
+                    selectedToken?.symbol === token.symbol &&
                     selectedToken?.address.toLowerCase() ===
-                    token.address.toLowerCase()
+                      token.address.toLowerCase()
                   }
                   onSelect={handleSelectToken}
                 />

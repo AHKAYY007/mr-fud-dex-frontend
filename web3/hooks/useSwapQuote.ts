@@ -6,7 +6,7 @@ import { parseUnits, formatUnits, isAddress } from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
-import { TokenItem } from "@/app/swap/TokenSelectorModal";
+import { TokenItem, NATIVE_BNB_ADDRESS } from "@/app/swap/TokenSelectorModal";
 import { fetchOpenOceanQuote } from "@/lib/api/openocean";
 
 export interface SwapQuoteResult {
@@ -53,41 +53,55 @@ export function useSwapQuote(
   }, [sellAmount, debounceMs]);
 
   // Determine path addresses
-  const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
-  const routerAddress =
-    CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
-
-  const sellAddress = useMemo(() => {
-    return isAddress(sellToken.address)
-      ? (sellToken.address as `0x${string}`)
-      : WBNB;
-  }, [sellToken.address, WBNB]);
-
-  const buyAddress = useMemo(() => {
-    return isAddress(buyToken.address)
-      ? (buyToken.address as `0x${string}`)
-      : WBNB;
-  }, [buyToken.address, WBNB]);
+  const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS;
+  const routerAddress = CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
 
   const isSellBNB =
     sellToken.symbol === "BNB" ||
-    sellAddress.toLowerCase() === WBNB.toLowerCase();
+    sellToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
   const isBuyBNB =
     buyToken.symbol === "BNB" ||
-    buyAddress.toLowerCase() === WBNB.toLowerCase();
+    buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
+
+  const isSellWBNB = sellToken.symbol === "WBNB";
+  const isBuyWBNB = buyToken.symbol === "WBNB";
+
+  const isDirectWrap = isSellBNB && isBuyWBNB;
+  const isDirectUnwrap = isSellWBNB && isBuyBNB;
+
+  const sellAddress = useMemo(() => {
+    if (isSellBNB) return WBNB;
+    return isAddress(sellToken.address) ? sellToken.address : WBNB;
+  }, [isSellBNB, sellToken.address, WBNB]);
+
+  const buyAddress = useMemo(() => {
+    if (isBuyBNB) return WBNB;
+    return isAddress(buyToken.address) ? buyToken.address : WBNB;
+  }, [isBuyBNB, buyToken.address, WBNB]);
 
   // Route path array for DEX
   const dexPath = useMemo(() => {
+    if (isDirectWrap || isDirectUnwrap) return [sellAddress, buyAddress];
     if (sellAddress.toLowerCase() === buyAddress.toLowerCase()) return [];
     if (isSellBNB || isBuyBNB) {
       return [sellAddress, buyAddress];
     }
     return [sellAddress, WBNB, buyAddress];
-  }, [sellAddress, buyAddress, isSellBNB, isBuyBNB, WBNB]);
+  }, [
+    isDirectWrap,
+    isDirectUnwrap,
+    sellAddress,
+    buyAddress,
+    isSellBNB,
+    isBuyBNB,
+    WBNB,
+  ]);
 
   const queryKey = useMemo(
     () => [
       "swapQuote",
+      sellToken.symbol,
+      buyToken.symbol,
       sellAddress,
       buyAddress,
       debouncedSellAmount,
@@ -97,6 +111,8 @@ export function useSwapQuote(
       userAddress,
     ],
     [
+      sellToken.symbol,
+      buyToken.symbol,
       sellAddress,
       buyAddress,
       debouncedSellAmount,
@@ -122,6 +138,17 @@ export function useSwapQuote(
         };
       }
 
+      if (isDirectWrap || isDirectUnwrap) {
+        return {
+          estimatedReceive: debouncedSellAmount,
+          priceImpact: 0,
+          exchangeRate: 1,
+          minimumReceived: debouncedSellAmount,
+          routePath: [sellToken.symbol, buyToken.symbol],
+          routeType: "Direct" as const,
+        };
+      }
+
       if (sellAddress.toLowerCase() === buyAddress.toLowerCase()) {
         return {
           estimatedReceive: debouncedSellAmount,
@@ -141,7 +168,7 @@ export function useSwapQuote(
       // Case A: Internal Bonding Curve Route
       const curveAddress = sellToken.curveAddress || buyToken.curveAddress;
       if (curveAddress && isAddress(curveAddress) && publicClient) {
-        const typedCurve = curveAddress as `0x${string}`;
+        const typedCurve = curveAddress;
 
         if (isSellBNB) {
           const tokensOut = (await publicClient.readContract({
@@ -255,8 +282,8 @@ export function useSwapQuote(
             minOutUnits: minOutStr,
             routePath: [sellToken.symbol, "OpenOcean", buyToken.symbol],
             routeType: "OpenOcean Aggregator" as const,
-            txTo: ooData.to ? (ooData.to as `0x${string}`) : undefined,
-            txData: ooData.data ? (ooData.data as `0x${string}`) : undefined,
+            txTo: ooData.to ? ooData.to : undefined,
+            txData: ooData.data ? ooData.data : undefined,
             txValue: ooData.value ? BigInt(ooData.value) : undefined,
           };
         }

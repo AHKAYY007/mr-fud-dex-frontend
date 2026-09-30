@@ -3,7 +3,6 @@
 import { useMemo, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { TokenItem, TOKEN_LIST } from "@/app/swap/TokenSelectorModal";
-import { CONSTANTS } from "@/web3/config/constants";
 
 export interface RouteTokenSelectorResult {
   sellToken: TokenItem;
@@ -38,7 +37,14 @@ export function useRouteTokenSelector(
       if (!param) return fallback;
       const lower = param.toLowerCase();
 
-      // Check by symbol
+      // Check by symbol first
+      if (lower === "bnb") {
+        return TOKEN_LIST.find((t) => t.symbol === "BNB") || fallback;
+      }
+      if (lower === "wbnb") {
+        return TOKEN_LIST.find((t) => t.symbol === "WBNB") || fallback;
+      }
+
       const bySymbol = TOKEN_LIST.find((t) => t.symbol.toLowerCase() === lower);
       if (bySymbol) return bySymbol;
 
@@ -59,8 +65,12 @@ export function useRouteTokenSelector(
 
   const buyToken = useMemo(() => {
     const candidate = findTokenByParam(outputParam, defaultBuy);
-    // Ensure buyToken is not identical to sellToken
-    if (candidate.address.toLowerCase() === sellToken.address.toLowerCase()) {
+    // Ensure buyToken is not identical to sellToken (BNB vs WBNB are valid different tokens)
+    const isSame =
+      candidate.symbol === sellToken.symbol &&
+      candidate.address.toLowerCase() === sellToken.address.toLowerCase();
+
+    if (isSame) {
       return sellToken.symbol === defaultBuy.symbol ? defaultSell : defaultBuy;
     }
     return candidate;
@@ -72,17 +82,19 @@ export function useRouteTokenSelector(
       const params = new URLSearchParams(searchParams.toString());
       params.set(
         "inputCurrency",
-        newSell.address.toLowerCase() ===
-          CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()
+        newSell.symbol === "BNB"
           ? "BNB"
-          : newSell.address,
+          : newSell.symbol === "WBNB"
+            ? "WBNB"
+            : newSell.address,
       );
       params.set(
         "outputCurrency",
-        newBuy.address.toLowerCase() ===
-          CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()
+        newBuy.symbol === "BNB"
           ? "BNB"
-          : newBuy.address,
+          : newBuy.symbol === "WBNB"
+            ? "WBNB"
+            : newBuy.address,
       );
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     },
@@ -91,7 +103,11 @@ export function useRouteTokenSelector(
 
   const setSellToken = useCallback(
     (token: TokenItem) => {
-      if (token.address.toLowerCase() === buyToken.address.toLowerCase()) {
+      const isSameAsBuy =
+        token.symbol === buyToken.symbol &&
+        token.address.toLowerCase() === buyToken.address.toLowerCase();
+
+      if (isSameAsBuy) {
         updateUrlParams(token, sellToken);
       } else {
         updateUrlParams(token, buyToken);
@@ -102,7 +118,11 @@ export function useRouteTokenSelector(
 
   const setBuyToken = useCallback(
     (token: TokenItem) => {
-      if (token.address.toLowerCase() === sellToken.address.toLowerCase()) {
+      const isSameAsSell =
+        token.symbol === sellToken.symbol &&
+        token.address.toLowerCase() === sellToken.address.toLowerCase();
+
+      if (isSameAsSell) {
         updateUrlParams(buyToken, token);
       } else {
         updateUrlParams(sellToken, token);

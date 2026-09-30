@@ -25,6 +25,7 @@ import { useRouteTokenSelector } from "@/web3/hooks/useRouteTokenSelector";
 import TokenSelectorModal, {
   TokenItem,
   TOKEN_LIST,
+  NATIVE_BNB_ADDRESS,
 } from "./TokenSelectorModal";
 import SlippageSettingsModal from "./SlippageSettingsModal";
 import SwapPriceChart from "./SwapPriceChart";
@@ -139,24 +140,22 @@ function SwapContent() {
     error: quoteError,
   } = useSwapQuote(sellToken, buyToken, sellAmount, effectiveSlippage);
 
-  // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve)
+  // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
   const currentSpender = useMemo(() => {
     if (activeTab === "limit") {
-      return CONSTANTS.OPENOCEAN_BSC_LIMIT_ORDER_ADDRESS as `0x${string}`;
+      return CONSTANTS.KYBERSWAP_BSC_LIMIT_ORDER_ADDRESS;
     }
     if (sellToken.curveAddress || buyToken.curveAddress) {
       const curve = (sellToken.curveAddress || buyToken.curveAddress) as string;
-      return isAddress(curve)
-        ? (getAddress(curve) as `0x${string}`)
-        : undefined;
+      return isAddress(curve) ? getAddress(curve) : undefined;
     }
     if (routeType === "OpenOcean Aggregator" && txTo && isAddress(txTo)) {
-      return getAddress(txTo) as `0x${string}`;
+      return getAddress(txTo);
     }
     if (routeType === "PancakeSwap V2") {
-      return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+      return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
     }
-    return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
+    return CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
   }, [
     activeTab,
     sellToken.curveAddress,
@@ -168,12 +167,21 @@ function SwapContent() {
   // Balance and Allowance Check
   const {
     userBalance,
+    nativeBalance,
+    wbnbBalance: _wbnbBalance,
+    needsWrap,
     isInsufficientBalance,
     needsApproval,
     isApproving,
     approveToken,
+    wrapBNB,
+    unwrapWBNB,
     refetchBalances,
   } = useTokenAllowance(sellToken, sellAmount, currentSpender);
+
+  const isDirectWrap = sellToken.symbol === "BNB" && buyToken.symbol === "WBNB";
+  const isDirectUnwrap =
+    sellToken.symbol === "WBNB" && buyToken.symbol === "BNB";
 
   // Backend SIWE Session Authentication & DB Limit Orders
   const { isAuthenticated, authenticate } = useBackendAuth();
@@ -206,23 +214,46 @@ function SwapContent() {
 
   // Rate calculation (fallback to USD ratio if quote is not loaded yet)
   const exchangeRate = useMemo(() => {
+    if (isDirectWrap || isDirectUnwrap) return 1;
     if (liveExchangeRate > 0) return liveExchangeRate;
     const sellPrice =
-      sellToken.symbol === "BNB" ? effectiveBnbPrice : sellToken.priceUSD;
+      sellToken.symbol === "BNB" || sellToken.symbol === "WBNB"
+        ? effectiveBnbPrice
+        : sellToken.priceUSD;
     const buyPrice =
-      buyToken.symbol === "BNB" ? effectiveBnbPrice : buyToken.priceUSD;
+      buyToken.symbol === "BNB" || buyToken.symbol === "WBNB"
+        ? effectiveBnbPrice
+        : buyToken.priceUSD;
     return buyPrice > 0 ? sellPrice / buyPrice : 0;
-  }, [liveExchangeRate, sellToken, buyToken, effectiveBnbPrice]);
+  }, [
+    isDirectWrap,
+    isDirectUnwrap,
+    liveExchangeRate,
+    sellToken,
+    buyToken,
+    effectiveBnbPrice,
+  ]);
 
   // Estimated Receive Amount (Uses live quote for swap, limit multiplier for limit)
   const estimatedReceive = useMemo(() => {
     const parsed = parseFloat(sellAmount);
     if (isNaN(parsed) || parsed <= 0) return "";
+    if (isDirectWrap || isDirectUnwrap) {
+      return parsed.toString();
+    }
     if (activeTab === "limit" && limitPrice && parseFloat(limitPrice) > 0) {
       return (parsed * parseFloat(limitPrice)).toFixed(4);
     }
     return liveEstimatedReceive || (parsed * exchangeRate).toFixed(4);
-  }, [sellAmount, activeTab, limitPrice, liveEstimatedReceive, exchangeRate]);
+  }, [
+    sellAmount,
+    isDirectWrap,
+    isDirectUnwrap,
+    activeTab,
+    limitPrice,
+    liveEstimatedReceive,
+    exchangeRate,
+  ]);
 
   // Value in USD
   const sellValueUSD = useMemo(() => {
@@ -431,13 +462,13 @@ function SwapContent() {
         let execValue = txValue;
 
         if (!execTo || !execData) {
-          const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
           const isSellBNB =
             sellToken.symbol === "BNB" ||
-            sellToken.address.toLowerCase() === WBNB.toLowerCase();
+            sellToken.address.toLowerCase() ===
+              NATIVE_BNB_ADDRESS.toLowerCase();
           const isBuyBNB =
             buyToken.symbol === "BNB" ||
-            buyToken.address.toLowerCase() === WBNB.toLowerCase();
+            buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
 
           const swapRes = await fetchOpenOceanSwap({
             chainId: chainId ?? 56,
@@ -454,8 +485,8 @@ function SwapContent() {
           });
 
           if (swapRes.code === 200 && swapRes.data?.to && swapRes.data?.data) {
-            execTo = swapRes.data.to as `0x${string}`;
-            execData = swapRes.data.data as `0x${string}`;
+            execTo = swapRes.data.to;
+            execData = swapRes.data.data;
             execValue = swapRes.data.value
               ? BigInt(swapRes.data.value)
               : isSellBNB
@@ -470,8 +501,8 @@ function SwapContent() {
         }
 
         hash = await sendTransactionAsync({
-          to: execTo,
-          data: execData,
+          to: execTo as `0x${string}`,
+          data: execData as `0x${string}`,
           value: execValue || BigInt(0),
         });
       } else {
@@ -479,21 +510,24 @@ function SwapContent() {
         if (!address) {
           throw new Error("Wallet not connected");
         }
-        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS as `0x${string}`;
-        const routerAddress =
-          CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS as `0x${string}`;
-        const sellAddress = isAddress(sellToken.address)
-          ? (sellToken.address as `0x${string}`)
-          : WBNB;
-        const buyAddress = isAddress(buyToken.address)
-          ? (buyToken.address as `0x${string}`)
-          : WBNB;
+        const routerAddress = CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
+        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS;
         const isSellBNB =
           sellToken.symbol === "BNB" ||
-          sellAddress.toLowerCase() === WBNB.toLowerCase();
+          sellToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
         const isBuyBNB =
           buyToken.symbol === "BNB" ||
-          buyAddress.toLowerCase() === WBNB.toLowerCase();
+          buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
+        const sellAddress = isSellBNB
+          ? WBNB
+          : isAddress(sellToken.address)
+            ? sellToken.address
+            : WBNB;
+        const buyAddress = isBuyBNB
+          ? WBNB
+          : isAddress(buyToken.address)
+            ? buyToken.address
+            : WBNB;
 
         const path: `0x${string}`[] =
           isSellBNB || isBuyBNB
@@ -591,12 +625,80 @@ function SwapContent() {
       return;
     }
 
-    if (needsApproval) {
+    if (needsApproval && !isDirectWrap && !isDirectUnwrap && !needsWrap) {
       await handleApprove();
       return;
     }
 
-    // 1. LIMIT ORDER FLOW (OpenOcean EIP-712 Typed Signing & Backend DB indexing)
+    // A. DIRECT WRAP (BNB -> WBNB)
+    if (isDirectWrap) {
+      try {
+        setIsSwapping(true);
+        setTxModalStatus("awaiting_wallet");
+        const hash = await wrapBNB(sellAmount);
+        if (hash) {
+          setTxHash(hash);
+          setTxModalStatus("confirmed");
+          setSellAmount("");
+        } else {
+          setTxModalStatus("idle");
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setTxErrorMessage(msg);
+        setTxModalStatus("failed");
+      } finally {
+        setIsSwapping(false);
+      }
+      return;
+    }
+
+    // B. DIRECT UNWRAP (WBNB -> BNB)
+    if (isDirectUnwrap) {
+      try {
+        setIsSwapping(true);
+        setTxModalStatus("awaiting_wallet");
+        const hash = await unwrapWBNB(sellAmount);
+        if (hash) {
+          setTxHash(hash);
+          setTxModalStatus("confirmed");
+          setSellAmount("");
+        } else {
+          setTxModalStatus("idle");
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setTxErrorMessage(msg);
+        setTxModalStatus("failed");
+      } finally {
+        setIsSwapping(false);
+      }
+      return;
+    }
+
+    // C. LIMIT ORDER AUTO-WRAP STEP
+    if (activeTab === "limit" && needsWrap) {
+      try {
+        setIsSwapping(true);
+        setTxModalStatus("awaiting_wallet");
+        const hash = await wrapBNB(sellAmount);
+        if (hash) {
+          setTxHash(hash);
+          setTxModalStatus("idle");
+        } else {
+          setTxModalStatus("idle");
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setTxErrorMessage(msg);
+        setTxModalStatus("failed");
+      } finally {
+        setIsSwapping(false);
+      }
+      return;
+    }
+
+    // D. LIMIT ORDER FLOW (OpenOcean/KyberSwap EIP-712 Typed Signing & Backend DB indexing)
     if (activeTab === "limit") {
       try {
         setIsSwapping(true);
@@ -881,6 +983,13 @@ function SwapContent() {
                   {isConnected && (
                     <span className="text-[10px] text-gray-400 font-medium">
                       ({userBalance} {sellToken.symbol})
+                      {activeTab === "limit" &&
+                        (sellToken.symbol === "BNB" ||
+                          sellToken.symbol === "WBNB") && (
+                          <span className="text-[#00C3FE] ml-1">
+                            ({parseFloat(nativeBalance).toFixed(4)} Native BNB)
+                          </span>
+                        )}
                     </span>
                   )}
                 </div>
@@ -890,6 +999,16 @@ function SwapContent() {
                   </span>
                 )}
               </div>
+
+              {activeTab === "limit" && needsWrap && (
+                <div className="w-full bg-[#00C3FE]/10 border border-[#00C3FE]/30 rounded-xl p-2 text-xs text-[#00C3FE] flex items-center justify-between">
+                  <span>
+                    💡 Limit orders use <strong>WBNB</strong>. You have{" "}
+                    {parseFloat(nativeBalance).toFixed(4)} BNB available to
+                    wrap.
+                  </span>
+                </div>
+              )}
 
               <div className="w-full flex items-center justify-between gap-4">
                 <input
@@ -1413,8 +1532,11 @@ function SwapContent() {
                 ? "Switching Network..."
                 : "Switch to BNB Smart Chain"}
             </button>
-          ) : sellToken.address.toLowerCase() ===
-            buyToken.address.toLowerCase() ? (
+          ) : sellToken.symbol === buyToken.symbol ||
+            (!isDirectWrap &&
+              !isDirectUnwrap &&
+              sellToken.address.toLowerCase() ===
+                buyToken.address.toLowerCase()) ? (
             /* Rule 3: Different sell and buy tokens */
             <button
               disabled
@@ -1438,20 +1560,31 @@ function SwapContent() {
             >
               Insufficient {sellToken.symbol} Balance
             </button>
-          ) : needsApproval ? (
+          ) : activeTab === "limit" && needsWrap ? (
+            /* Seamless Limit Order Wrap Flow */
+            <button
+              onClick={handleAction}
+              disabled={isSwapping}
+              className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#00C3FE] to-[#0077D3] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {isSwapping
+                ? "Wrapping BNB..."
+                : `1. Wrap ${sellAmount} BNB to WBNB`}
+            </button>
+          ) : needsApproval && !isDirectWrap && !isDirectUnwrap ? (
             /* ERC-20 Allowance Flow */
             <button
               onClick={handleApprove}
               disabled={isApproving}
-              className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full h-[45px] rounded-[29px] bg-gradient-to-r from-[#AD46FF] to-[#00B8DB] text-white font-medium text-lg flex items-center justify-center shadow-lg hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {isApproving
                 ? "Approving..."
                 : activeTab === "limit"
-                  ? `Approve ${sellToken.symbol} for Limit Order`
+                  ? `2. Approve ${sellToken.symbol} for Limit Order`
                   : `Approve & Swap ${sellToken.symbol}`}
             </button>
-          ) : isQuoteLoading ? (
+          ) : !isDirectWrap && !isDirectUnwrap && isQuoteLoading ? (
             /* Rule 6: Quote available (loading state) */
             <button
               disabled
@@ -1459,7 +1592,7 @@ function SwapContent() {
             >
               Fetching Quote...
             </button>
-          ) : quoteError ? (
+          ) : !isDirectWrap && !isDirectUnwrap && quoteError ? (
             /* Rule 6: Quote available (error / no liquidity state) */
             <button
               disabled
@@ -1480,9 +1613,13 @@ function SwapContent() {
             <button
               onClick={handleAction}
               disabled={
-                isSwapping || (priceImpact > 5 && !isHighImpactAcknowledged)
+                isSwapping ||
+                (!isDirectWrap &&
+                  !isDirectUnwrap &&
+                  priceImpact > 5 &&
+                  !isHighImpactAcknowledged)
               }
-              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -1499,12 +1636,20 @@ function SwapContent() {
 
               <span className="text-lg font-medium text-[#00C3FE] tracking-[-0.45px]">
                 {isSwapping
-                  ? activeTab === "limit"
-                    ? "Signing Order..."
-                    : "Swapping..."
-                  : activeTab === "limit"
-                    ? "Create Limit Order"
-                    : "Swap"}
+                  ? isDirectWrap
+                    ? "Wrapping..."
+                    : isDirectUnwrap
+                      ? "Unwrapping..."
+                      : activeTab === "limit"
+                        ? "Signing Order..."
+                        : "Swapping..."
+                  : isDirectWrap
+                    ? "Wrap BNB"
+                    : isDirectUnwrap
+                      ? "Unwrap WBNB"
+                      : activeTab === "limit"
+                        ? "Create Limit Order"
+                        : "Swap"}
               </span>
             </button>
           )}
