@@ -10,7 +10,7 @@ import toast from "react-hot-toast";
 import { Copy, RefreshCw, LogOut, ChevronDown } from "lucide-react";
 
 export default function CustomConnectButton() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, isConnecting } = useAccount();
   const { disconnectAsync } = useDisconnect();
   const ripple = useRipple();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -19,7 +19,11 @@ export default function CustomConnectButton() {
   const pathname = usePathname();
   const show = pathname !== "/";
   const shortenedAddress =
-    address && isConnected ? formatWalletAddress(address) : "Connect";
+    address && isConnected
+      ? formatWalletAddress(address)
+      : isConnecting
+        ? "Connecting..."
+        : "Connect";
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -83,12 +87,16 @@ export default function CustomConnectButton() {
     <div className="relative inline-block text-left" ref={menuRef}>
       <button
         onClick={handleButtonClick}
+        disabled={isConnecting}
         className={`relative px-4 py-2 text-white rounded-full flex items-center gap-2 overflow-hidden group cursor-pointer text-sm font-medium transition-all duration-200 shadow-md ${
           isConnected
             ? "bg-[#0a2744] hover:bg-[#0e355c] border border-[#154A7E]"
             : "bg-[#00c3feca] hover:bg-[#00b0e6]"
-        }`}
+        } ${isConnecting ? "opacity-80 cursor-wait" : ""}`}
       >
+        {isConnecting && (
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />
+        )}
         <span>{shortenedAddress}</span>
         {isConnected && (
           <ChevronDown
