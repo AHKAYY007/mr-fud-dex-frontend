@@ -172,10 +172,6 @@ export function useTokenAllowance(
 
   const userBalance = useMemo(() => {
     if (!isConnected || !address) return "0";
-    // For limit orders, BNB always represents WBNB on-chain
-    if (isLimitOrderSpender && (isNativeBNB || token.symbol === "WBNB")) {
-      return wbnbBalance;
-    }
     if (isNativeBNB) {
       return nativeBalance;
     }
@@ -186,10 +182,7 @@ export function useTokenAllowance(
   }, [
     isConnected,
     address,
-    isLimitOrderSpender,
     isNativeBNB,
-    token.symbol,
-    wbnbBalance,
     nativeBalance,
     rawErc20Balance,
     token.decimals,

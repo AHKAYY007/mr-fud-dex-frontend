@@ -27,6 +27,8 @@ import { isAddress, formatUnits, erc20Abi } from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
 import { TokenSecurityResult } from "@/app/api/token-security/route";
 
+import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
+
 export interface TokenItem {
   symbol: string;
   name: string;
@@ -54,8 +56,8 @@ export const TOKEN_LIST: TokenItem[] = [
     address: NATIVE_BNB_ADDRESS,
     decimals: 18,
     SvgIcon: BNBSvg,
-    priceUSD: 550.0,
-    change24h: 0.34,
+    priceUSD: 0,
+    change24h: 0,
     isVerified: true,
   },
   {
@@ -64,8 +66,8 @@ export const TOKEN_LIST: TokenItem[] = [
     address: CONSTANTS.WBNB_CONTRACT_ADDRESS,
     decimals: 18,
     SvgIcon: BNBSvg,
-    priceUSD: 550.0,
-    change24h: 0.34,
+    priceUSD: 0,
+    change24h: 0,
     isVerified: true,
   },
   {
@@ -85,7 +87,7 @@ export const TOKEN_LIST: TokenItem[] = [
     decimals: 18,
     SvgIcon: USDCSvg,
     priceUSD: 1.0,
-    change24h: 0.01,
+    change24h: 0.0,
     isVerified: true,
   },
   {
@@ -94,8 +96,8 @@ export const TOKEN_LIST: TokenItem[] = [
     address: CONSTANTS.OCICAT_TOKEN_ADDRESS,
     decimals: 6,
     image: "/cat_bg.jpg",
-    priceUSD: 0.0000045,
-    change24h: 3.2,
+    priceUSD: 0,
+    change24h: 0,
     isVerified: true,
   },
   {
@@ -104,8 +106,8 @@ export const TOKEN_LIST: TokenItem[] = [
     address: "0x2170Ed0880ac9A755fd29B2688956BD959F933F8",
     decimals: 18,
     SvgIcon: ETHSvg,
-    priceUSD: 2450.0,
-    change24h: 8.9,
+    priceUSD: 0,
+    change24h: 0,
     isVerified: true,
   },
   {
@@ -115,7 +117,7 @@ export const TOKEN_LIST: TokenItem[] = [
     decimals: 18,
     SvgIcon: DAISvg,
     priceUSD: 1.0,
-    change24h: 0.02,
+    change24h: 0.0,
     isVerified: true,
   },
   {
@@ -124,8 +126,8 @@ export const TOKEN_LIST: TokenItem[] = [
     address: "0xcF6BB5389c92Bdda8a3747Ddb454cB7a64626C63",
     decimals: 18,
     SvgIcon: XVSSvg,
-    priceUSD: 6.85,
-    change24h: 1.15,
+    priceUSD: 0,
+    change24h: 0,
     isVerified: true,
   },
 ];
@@ -273,15 +275,28 @@ function TokenRow({
         </div>
       </div>
 
-      {/* Balance */}
-      {address && (
-        <div className="flex flex-col items-end gap-0.5">
-          <span className="text-sm font-medium text-white group-hover:text-[#00C3FE] transition-colors">
-            {formattedBalance}
+      {/* Price & Balance */}
+      <div className="flex flex-col items-end gap-0.5">
+        {address ? (
+          <>
+            <span className="text-sm font-medium text-white group-hover:text-[#00C3FE] transition-colors">
+              {formattedBalance}
+            </span>
+            <span className="text-[11px] text-sec-text">
+              {token.priceUSD > 0
+                ? `$${token.priceUSD < 0.01 ? token.priceUSD.toPrecision(3) : token.priceUSD.toFixed(2)}`
+                : "Balance"}
+            </span>
+          </>
+        ) : token.priceUSD > 0 ? (
+          <span className="text-xs text-gray-300 font-medium">
+            $
+            {token.priceUSD < 0.01
+              ? token.priceUSD.toPrecision(3)
+              : token.priceUSD.toFixed(2)}
           </span>
-          <span className="text-[11px] text-sec-text">Balance</span>
-        </div>
-      )}
+        ) : null}
+      </div>
     </button>
   );
 }
@@ -294,6 +309,15 @@ export default function TokenSelectorModal({
 }: TokenSelectorModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const { tokens: launchpadTokens } = useTokens();
+
+  // Extract extra addresses to fetch live prices for
+  const extraTokenAddresses = useMemo(() => {
+    return launchpadTokens
+      .map((lp) => lp.contractAddress)
+      .filter((addr): addr is string => Boolean(addr));
+  }, [launchpadTokens]);
+
+  const { prices: livePrices } = useLiveTokenPrices(extraTokenAddresses);
 
   // On-chain resolution for custom token address search
   const isSearchAddress = isAddress(searchQuery.trim());
@@ -339,23 +363,34 @@ export default function TokenSelectorModal({
     staleTime: 600_000,
   });
 
-  // Combine default verified tokens with Mr. FUD launchpad tokens
+  // Combine default verified tokens with Mr. FUD launchpad tokens and live market prices
   const allAvailableTokens = useMemo(() => {
     const map = new Map<string, TokenItem>();
 
-    // 1. Add verified default tokens
-    TOKEN_LIST.forEach((t) => map.set(t.address.toLowerCase(), t));
+    // 1. Add verified default tokens with live prices
+    TOKEN_LIST.forEach((t) => {
+      const key = t.address.toLowerCase();
+      const live = livePrices[key];
+      map.set(key, {
+        ...t,
+        priceUSD: live?.priceUSD ?? t.priceUSD,
+        change24h: live?.change24h ?? t.change24h,
+      });
+    });
 
-    // 2. Add tokens from Mr. FUD Launchpad
+    // 2. Add tokens from Mr. FUD Launchpad with live prices
     launchpadTokens.forEach((lp) => {
       if (lp.contractAddress && !map.has(lp.contractAddress.toLowerCase())) {
-        map.set(lp.contractAddress.toLowerCase(), {
+        const key = lp.contractAddress.toLowerCase();
+        const live = livePrices[key];
+        map.set(key, {
           symbol: lp.ticker || lp.name,
           name: lp.name,
           address: lp.contractAddress,
           decimals: 18,
           image: lp.image || "/cat_bg.jpg",
-          priceUSD: lp.currentPrice || lp.initialPrice || 0,
+          priceUSD: live?.priceUSD ?? (lp.currentPrice || lp.initialPrice || 0),
+          change24h: live?.change24h,
           curveAddress: lp.curveAddress,
           isVerified: Boolean(lp.curveAddress),
         });
@@ -370,12 +405,15 @@ export default function TokenSelectorModal({
       customName &&
       !map.has(searchAddress.toLowerCase())
     ) {
-      map.set(searchAddress.toLowerCase(), {
+      const key = searchAddress.toLowerCase();
+      const live = livePrices[key];
+      map.set(key, {
         symbol: customSymbol,
         name: customName,
         address: searchAddress,
         decimals: customDecimals ?? 18,
-        priceUSD: 0,
+        priceUSD: live?.priceUSD ?? 0,
+        change24h: live?.change24h,
         isCustom: true,
         isVerified: false,
         isHoneypot: securityAuditData?.isHoneypot,
@@ -388,6 +426,7 @@ export default function TokenSelectorModal({
     return Array.from(map.values());
   }, [
     launchpadTokens,
+    livePrices,
     isSearchAddress,
     searchAddress,
     customSymbol,

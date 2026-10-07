@@ -52,10 +52,13 @@ import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { fetchOpenOceanSwap } from "@/lib/api/openocean";
 import { CONSTANTS } from "@/web3/config/constants";
 
+import { useTokens } from "@/context/TokensContext";
+
 function SwapContent() {
   const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const publicClient = usePublicClient();
+  const { tokens: launchpadTokens } = useTokens();
 
   // Supported Network Manager (BSC 56)
   const { isCorrectNetwork, isSwitching, switchToBsc } = useNetworkManager();
@@ -76,8 +79,14 @@ function SwapContent() {
   const isInsufficientGas =
     isConnected && isCorrectNetwork && bnbGasBalance < 0.0003;
 
+  const extraTokenAddresses = useMemo(() => {
+    return launchpadTokens
+      .map((lp) => lp.contractAddress)
+      .filter((addr): addr is string => Boolean(addr));
+  }, [launchpadTokens]);
+
   const { sellToken, buyToken, setSellToken, setBuyToken, reverseTokens } =
-    useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1]);
+    useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1], extraTokenAddresses);
 
   const [activeTab, setActiveTab] = useState<"swap" | "limit" | "chart">(
     "swap",
@@ -168,7 +177,7 @@ function SwapContent() {
   const {
     userBalance,
     nativeBalance,
-    wbnbBalance: _wbnbBalance,
+    wbnbBalance,
     needsWrap,
     isInsufficientBalance,
     needsApproval,
@@ -983,13 +992,16 @@ function SwapContent() {
                   {isConnected && (
                     <span className="text-[10px] text-gray-400 font-medium">
                       ({userBalance} {sellToken.symbol})
-                      {activeTab === "limit" &&
-                        (sellToken.symbol === "BNB" ||
-                          sellToken.symbol === "WBNB") && (
-                          <span className="text-[#00C3FE] ml-1">
-                            ({parseFloat(nativeBalance).toFixed(4)} Native BNB)
-                          </span>
-                        )}
+                      {activeTab === "limit" && sellToken.symbol === "BNB" && (
+                        <span className="text-[#00C3FE] ml-1">
+                          ({parseFloat(wbnbBalance).toFixed(4)} WBNB)
+                        </span>
+                      )}
+                      {activeTab === "limit" && sellToken.symbol === "WBNB" && (
+                        <span className="text-[#00C3FE] ml-1">
+                          ({parseFloat(nativeBalance).toFixed(4)} BNB)
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -1660,7 +1672,11 @@ function SwapContent() {
               <span className="text-white font-normal">Rate</span>
               <span className="text-[#38B9FF] font-semibold flex items-center gap-1">
                 1 {sellToken.symbol} ≈{" "}
-                {exchangeRate > 0 ? exchangeRate.toFixed(2) : "550"}{" "}
+                {exchangeRate > 0
+                  ? exchangeRate >= 1
+                    ? exchangeRate.toFixed(4)
+                    : exchangeRate.toPrecision(4)
+                  : "0.00"}{" "}
                 {buyToken.symbol}
               </span>
             </div>

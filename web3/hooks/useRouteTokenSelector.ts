@@ -3,6 +3,7 @@
 import { useMemo, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { TokenItem, TOKEN_LIST } from "@/app/swap/TokenSelectorModal";
+import { useLiveTokenPrices } from "./useLiveTokenPrices";
 
 export interface RouteTokenSelectorResult {
   sellToken: TokenItem;
@@ -19,14 +20,18 @@ export interface RouteTokenSelectorResult {
  * - Synchronizes sellToken & buyToken with URL search params (?inputCurrency=...&outputCurrency=...)
  * - Preserves shareable swap links
  * - Detects if either token routes through Mr. FUD Bonding Curve vs PancakeSwap V2 Router
+ * - Incorporates real-time market prices for sellToken and buyToken
  */
 export function useRouteTokenSelector(
   defaultSell: TokenItem = TOKEN_LIST[0], // BNB
   defaultBuy: TokenItem = TOKEN_LIST[1], // USDT
+  extraAddresses: string[] = [],
 ) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const { prices: livePrices } = useLiveTokenPrices(extraAddresses);
 
   // Read tokens from URL query params if present, otherwise fallback to defaults
   const inputParam = searchParams.get("inputCurrency");
@@ -34,29 +39,44 @@ export function useRouteTokenSelector(
 
   const findTokenByParam = useCallback(
     (param: string | null, fallback: TokenItem) => {
-      if (!param) return fallback;
-      const lower = param.toLowerCase();
+      let token: TokenItem = fallback;
+      if (param) {
+        const lower = param.toLowerCase();
 
-      // Check by symbol first
-      if (lower === "bnb") {
-        return TOKEN_LIST.find((t) => t.symbol === "BNB") || fallback;
+        // Check by symbol first
+        if (lower === "bnb") {
+          token = TOKEN_LIST.find((t) => t.symbol === "BNB") || fallback;
+        } else if (lower === "wbnb") {
+          token = TOKEN_LIST.find((t) => t.symbol === "WBNB") || fallback;
+        } else {
+          const bySymbol = TOKEN_LIST.find(
+            (t) => t.symbol.toLowerCase() === lower,
+          );
+          if (bySymbol) {
+            token = bySymbol;
+          } else {
+            // Check by contract address
+            const byAddress = TOKEN_LIST.find(
+              (t) => t.address.toLowerCase() === lower,
+            );
+            if (byAddress) token = byAddress;
+          }
+        }
       }
-      if (lower === "wbnb") {
-        return TOKEN_LIST.find((t) => t.symbol === "WBNB") || fallback;
+
+      // Merge real-time price if available
+      const live = livePrices[token.address.toLowerCase()];
+      if (live && live.priceUSD > 0) {
+        return {
+          ...token,
+          priceUSD: live.priceUSD,
+          change24h: live.change24h ?? token.change24h,
+        };
       }
 
-      const bySymbol = TOKEN_LIST.find((t) => t.symbol.toLowerCase() === lower);
-      if (bySymbol) return bySymbol;
-
-      // Check by contract address
-      const byAddress = TOKEN_LIST.find(
-        (t) => t.address.toLowerCase() === lower,
-      );
-      if (byAddress) return byAddress;
-
-      return fallback;
+      return token;
     },
-    [],
+    [livePrices],
   );
 
   const sellToken = useMemo(() => {
