@@ -17,6 +17,7 @@ export function useOcicatBalance() {
     abi: OcicatABI,
     functionName: "balanceOf",
     args: address ? [address as `0x${string}`] : undefined,
+    chainId: 56,
   });
 
   return {

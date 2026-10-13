@@ -1,11 +1,8 @@
-import { http, createConfig, cookieStorage, createStorage } from "wagmi";
+import { createConfig, cookieStorage, createStorage } from "wagmi";
+import { http, fallback } from "viem";
 import { bsc } from "viem/chains";
-import { injected, walletConnect } from "wagmi/connectors";
-import { env } from "@/lib/env";
 import { CONSTANTS } from "@/web3/config/constants";
-import { onboard } from "./onboard.config";
-
-export const projectId = env.NEXT_PUBLIC_PROJECT_ID;
+import { web3OnboardConnector } from "./web3OnboardConnector";
 
 export const config = createConfig({
   chains: [bsc],
@@ -14,35 +11,12 @@ export const config = createConfig({
     storage: cookieStorage,
   }),
   transports: {
-    [bsc.id]: http(CONSTANTS.BSC_RPC_URL),
+    [bsc.id]: fallback([
+      http("https://binance.llamarpc.com", { batch: true }),
+      http("https://bsc-dataseed2.binance.org", { batch: true }),
+      http("https://bsc-dataseed1.binance.org", { batch: true }),
+      http(CONSTANTS.BSC_RPC_URL, { batch: true }),
+    ]),
   },
-  connectors: [
-    injected({
-      target() {
-        if (typeof window !== "undefined") {
-          const activeWallet = onboard.state.get().wallets[0];
-          if (activeWallet?.provider) {
-            return {
-              id: "onboard-active-wallet",
-              name: activeWallet.label || "Connected Wallet",
-              provider: activeWallet.provider,
-            };
-          }
-          if (window.ethereum) {
-            return {
-              id: "injected",
-              name: "Injected",
-              provider: window.ethereum,
-            };
-          }
-        }
-        return undefined;
-      },
-      shimDisconnect: true,
-    }),
-    walletConnect({
-      projectId,
-      showQrModal: false, // Handled by Web3-Onboard
-    }),
-  ],
+  connectors: [web3OnboardConnector()],
 });
