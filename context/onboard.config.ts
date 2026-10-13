@@ -1,10 +1,89 @@
+/* eslint-disable no-restricted-syntax, require-await -- EIP-1193 custom injected wallet inspection and SSR mock */
 import { init } from "@web3-onboard/react";
 import injectedModule, { ProviderLabel } from "@web3-onboard/injected-wallets";
+import type { InjectedWalletModule } from "@web3-onboard/injected-wallets/dist/types";
 import walletConnectModule from "@web3-onboard/walletconnect";
 import coinbaseModule from "@web3-onboard/coinbase";
 import { env } from "@/lib/env";
 import { CONSTANTS } from "@/web3/config/constants";
 import logo2 from "@/public/mrfud logo2.png";
+
+// Dedicated, collision-resistant custom injected wallet modules.
+// Handles multi-wallet extension environments (e.g. Trust Wallet + MetaMask co-existing)
+// and prevents otherProviderFlagsExist from incorrectly rejecting MetaMask or missing Trust Wallet.
+const metamaskCustom: InjectedWalletModule = {
+  label: ProviderLabel.MetaMask,
+  injectedNamespace: "ethereum" as any,
+  checkProviderIdentity: () => {
+    if (typeof window === "undefined") return false;
+    const eth = (window as any).ethereum;
+    if (eth?.providers?.length) {
+      return eth.providers.some(
+        (p: any) => p.isMetaMask && !p.isTrust && !p.isTokenPocket,
+      );
+    }
+    return Boolean(eth?.isMetaMask && !eth?.isTrust);
+  },
+  getIcon: async () =>
+    (await import("@web3-onboard/injected-wallets/dist/icons/metamask.js"))
+      .default,
+  getInterface: async () => {
+    let provider: any = undefined;
+    if (typeof window !== "undefined") {
+      const eth = (window as any).ethereum;
+      if (eth?.providers?.length) {
+        provider = eth.providers.find(
+          (p: any) => p.isMetaMask && !p.isTrust && !p.isTokenPocket,
+        );
+      }
+      if (!provider && eth?.isMetaMask && !eth?.isTrust) {
+        provider = eth;
+      }
+      if (!provider && eth?.isMetaMask) {
+        provider = eth;
+      }
+    }
+    return { provider: provider || (window as any).ethereum };
+  },
+  platforms: ["all"],
+  externalUrl: "https://metamask.io/download/",
+};
+
+const trustCustom: InjectedWalletModule = {
+  label: ProviderLabel.Trust,
+  injectedNamespace: "trustwallet" as any,
+  checkProviderIdentity: () => {
+    if (typeof window === "undefined") return false;
+    const tw = (window as any).trustwallet;
+    if (tw?.ethereum || tw?.request) return true;
+    const eth = (window as any).ethereum;
+    if (eth?.providers?.length) {
+      return eth.providers.some((p: any) => p.isTrust);
+    }
+    return Boolean(eth?.isTrust);
+  },
+  getIcon: async () =>
+    (await import("@web3-onboard/injected-wallets/dist/icons/trust.js"))
+      .default,
+  getInterface: async () => {
+    let provider: any = undefined;
+    if (typeof window !== "undefined") {
+      const tw = (window as any).trustwallet;
+      if (tw?.ethereum) provider = tw.ethereum;
+      else if (tw?.request) provider = tw;
+      const eth = (window as any).ethereum;
+      if (!provider && eth?.providers?.length) {
+        provider = eth.providers.find((p: any) => p.isTrust);
+      }
+      if (!provider && eth?.isTrust) {
+        provider = eth;
+      }
+    }
+    return { provider: provider || (window as any).ethereum };
+  },
+  platforms: ["all"],
+  externalUrl: "https://trustwallet.com/browser-extension",
+};
 
 const createOnboard = () => {
   if (typeof window === "undefined") {
@@ -23,13 +102,7 @@ const createOnboard = () => {
   }
 
   const injected = injectedModule({
-    displayUnavailable: [
-      ProviderLabel.MetaMask,
-      ProviderLabel.Trust,
-      ProviderLabel.Binance,
-      ProviderLabel.Coinbase,
-      ProviderLabel.OKXWallet,
-    ],
+    custom: [metamaskCustom, trustCustom],
     sort: (wallets) => {
       const order = [
         ProviderLabel.MetaMask,

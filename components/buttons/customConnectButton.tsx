@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useAccount, useDisconnect } from "wagmi";
 import { modal, disconnectAllWallets } from "@/context/AppKitProvider";
+import { onboard } from "@/context/onboard.config";
 import { formatWalletAddress } from "@/lib/utils";
 import { useRipple } from "@/hooks/useRipple";
 import toast from "react-hot-toast";
@@ -15,12 +16,25 @@ export default function CustomConnectButton() {
   const ripple = useRipple();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [onboardAddress, setOnboardAddress] = useState<string | null>(null);
+
+  useEffect(() => {
+    const wallets$ = onboard.state.select("wallets");
+    const sub = wallets$.subscribe((wallets) => {
+      const active = wallets[0]?.accounts[0]?.address;
+      setOnboardAddress(active || null);
+    });
+    return () => sub.unsubscribe();
+  }, []);
+
+  const activeAddress = address || onboardAddress;
+  const isWalletConnected = isConnected || Boolean(onboardAddress);
 
   const pathname = usePathname();
   const show = pathname !== "/";
   const shortenedAddress =
-    address && isConnected
-      ? formatWalletAddress(address)
+    activeAddress && isWalletConnected
+      ? formatWalletAddress(activeAddress)
       : isConnecting
         ? "Connecting..."
         : "Connect";
@@ -42,7 +56,7 @@ export default function CustomConnectButton() {
 
   const handleButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     ripple(e);
-    if (!isConnected) {
+    if (!isWalletConnected) {
       modal.open();
     } else {
       setMenuOpen((prev) => !prev);
@@ -50,8 +64,8 @@ export default function CustomConnectButton() {
   };
 
   const handleCopyAddress = async () => {
-    if (address) {
-      await navigator.clipboard.writeText(address);
+    if (activeAddress) {
+      await navigator.clipboard.writeText(activeAddress);
       toast.success("Address copied to clipboard!");
       setMenuOpen(false);
     }
@@ -89,7 +103,7 @@ export default function CustomConnectButton() {
         onClick={handleButtonClick}
         disabled={isConnecting}
         className={`relative px-4 py-2 text-white rounded-full flex items-center gap-2 overflow-hidden group cursor-pointer text-sm font-medium transition-all duration-200 shadow-md ${
-          isConnected
+          isWalletConnected
             ? "bg-[#0a2744] hover:bg-[#0e355c] border border-[#154A7E]"
             : "bg-[#00c3feca] hover:bg-[#00b0e6]"
         } ${isConnecting ? "opacity-80 cursor-wait" : ""}`}
@@ -98,7 +112,7 @@ export default function CustomConnectButton() {
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />
         )}
         <span>{shortenedAddress}</span>
-        {isConnected && (
+        {isWalletConnected && (
           <ChevronDown
             className={`w-4 h-4 transition-transform duration-200 ${
               menuOpen ? "rotate-180" : ""
@@ -109,12 +123,12 @@ export default function CustomConnectButton() {
       </button>
 
       {/* Connected Options Dropdown */}
-      {isConnected && menuOpen && (
+      {isWalletConnected && menuOpen && (
         <div className="absolute right-0 max-sm:-right-4 mt-2 w-52 rounded-xl bg-[#061325] border border-[#154A7E] shadow-2xl py-2 z-[999] text-white animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md">
           <div className="px-3 py-2 border-b border-[#154A7E]/60 mb-1">
             <p className="text-xs text-gray-400">Connected Wallet</p>
             <p className="text-sm font-semibold truncate text-[#00C3FE]">
-              {address}
+              {activeAddress}
             </p>
           </div>
 

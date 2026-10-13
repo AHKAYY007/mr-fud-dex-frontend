@@ -14,6 +14,7 @@ export function useTokenBalance(tokenAddress: `0x${string}`) {
     abi: OcicatABI,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
+    chainId: 56,
   });
 
   const balance =
