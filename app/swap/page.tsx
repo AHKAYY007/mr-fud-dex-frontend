@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax -- Web3 calldata hex assertions and contract addressing require type assertions */
 "use client";
 
-import React, { useState, useMemo, Suspense } from "react";
+import React, { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -54,7 +54,7 @@ import { CONSTANTS } from "@/web3/config/constants";
 
 import { useTokens } from "@/context/TokensContext";
 
-function SwapContent() {
+export default function SwapPage() {
   const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
   const publicClient = usePublicClient();
@@ -2079,19 +2079,5 @@ function SwapContent() {
         selectedToken={modalMode === "sell" ? sellToken : buyToken}
       />
     </div>
-  );
-}
-
-export default function SwapPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="w-full min-h-screen bg-[#0077D3] flex items-center justify-center text-white text-sm">
-          Loading Swap...
-        </div>
-      }
-    >
-      <SwapContent />
-    </Suspense>
   );
 }

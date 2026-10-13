@@ -14,7 +14,7 @@ import logo2 from "@/public/mrfud logo2.png";
 const metamaskCustom: InjectedWalletModule = {
   label: ProviderLabel.MetaMask,
   injectedNamespace: "ethereum" as any,
-  checkProviderIdentity: () => {
+  checkProviderIdentity: ({ provider }) => {
     if (typeof window === "undefined") return false;
     const eth = (window as any).ethereum;
     if (eth?.providers?.length) {
@@ -22,7 +22,10 @@ const metamaskCustom: InjectedWalletModule = {
         (p: any) => p.isMetaMask && !p.isTrust && !p.isTokenPocket,
       );
     }
-    return Boolean(eth?.isMetaMask && !eth?.isTrust);
+    return Boolean(
+      (provider?.isMetaMask && !provider?.isTrust) ||
+      (eth?.isMetaMask && !eth?.isTrust),
+    );
   },
   getIcon: async () =>
     (await import("@web3-onboard/injected-wallets/dist/icons/metamask.js"))
@@ -52,7 +55,7 @@ const metamaskCustom: InjectedWalletModule = {
 const trustCustom: InjectedWalletModule = {
   label: ProviderLabel.Trust,
   injectedNamespace: "trustwallet" as any,
-  checkProviderIdentity: () => {
+  checkProviderIdentity: ({ provider }) => {
     if (typeof window === "undefined") return false;
     const tw = (window as any).trustwallet;
     if (tw?.ethereum || tw?.request) return true;
@@ -60,7 +63,7 @@ const trustCustom: InjectedWalletModule = {
     if (eth?.providers?.length) {
       return eth.providers.some((p: any) => p.isTrust);
     }
-    return Boolean(eth?.isTrust);
+    return Boolean(provider?.isTrust || eth?.isTrust);
   },
   getIcon: async () =>
     (await import("@web3-onboard/injected-wallets/dist/icons/trust.js"))

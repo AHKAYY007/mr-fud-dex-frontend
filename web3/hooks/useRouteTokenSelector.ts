@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useCallback } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useMemo, useCallback, useState, useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { TokenItem, TOKEN_LIST } from "@/app/swap/TokenSelectorModal";
 import { useLiveTokenPrices } from "./useLiveTokenPrices";
 
@@ -18,7 +18,7 @@ export interface RouteTokenSelectorResult {
 /**
  * useRouteTokenSelector:
  * - Synchronizes sellToken & buyToken with URL search params (?inputCurrency=...&outputCurrency=...)
- * - Preserves shareable swap links
+ * - Preserves shareable swap links without triggering Next.js SSR Suspense bailouts
  * - Detects if either token routes through Mr. FUD Bonding Curve vs PancakeSwap V2 Router
  * - Incorporates real-time market prices for sellToken and buyToken
  */
@@ -29,13 +29,11 @@ export function useRouteTokenSelector(
 ) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   const { prices: livePrices } = useLiveTokenPrices(extraAddresses);
 
-  // Read tokens from URL query params if present, otherwise fallback to defaults
-  const inputParam = searchParams.get("inputCurrency");
-  const outputParam = searchParams.get("outputCurrency");
+  const [sellToken, setSellTokenState] = useState<TokenItem>(defaultSell);
+  const [buyToken, setBuyTokenState] = useState<TokenItem>(defaultBuy);
 
   const findTokenByParam = useCallback(
     (param: string | null, fallback: TokenItem) => {
@@ -64,109 +62,152 @@ export function useRouteTokenSelector(
         }
       }
 
-      // Merge real-time price if available
-      const live = livePrices[token.address.toLowerCase()];
-      if (live && live.priceUSD > 0) {
-        return {
-          ...token,
-          priceUSD: live.priceUSD,
-          change24h: live.change24h ?? token.change24h,
-        };
-      }
-
       return token;
     },
-    [livePrices],
+    [],
   );
 
-  const sellToken = useMemo(() => {
-    return findTokenByParam(inputParam, defaultSell);
-  }, [inputParam, findTokenByParam, defaultSell]);
+  // Sync from URL search params on mount and on popstate
+  useEffect(() => {
+    if (typeof window === "undefined") return;
 
-  const buyToken = useMemo(() => {
-    const candidate = findTokenByParam(outputParam, defaultBuy);
-    // Ensure buyToken is not identical to sellToken (BNB vs WBNB are valid different tokens)
-    const isSame =
-      candidate.symbol === sellToken.symbol &&
-      candidate.address.toLowerCase() === sellToken.address.toLowerCase();
+    const parseParams = () => {
+      const params = new URLSearchParams(window.location.search);
+      const inputParam = params.get("inputCurrency");
+      const outputParam = params.get("outputCurrency");
 
-    if (isSame) {
-      return sellToken.symbol === defaultBuy.symbol ? defaultSell : defaultBuy;
+      let resolvedSell = defaultSell;
+      if (inputParam) {
+        resolvedSell = findTokenByParam(inputParam, defaultSell);
+        setSellTokenState(resolvedSell);
+      }
+
+      if (outputParam) {
+        const candidateBuy = findTokenByParam(outputParam, defaultBuy);
+        const isSame =
+          candidateBuy.symbol === resolvedSell.symbol &&
+          candidateBuy.address.toLowerCase() ===
+            resolvedSell.address.toLowerCase();
+
+        const resolvedBuy = isSame
+          ? resolvedSell.symbol === defaultBuy.symbol
+            ? defaultSell
+            : defaultBuy
+          : candidateBuy;
+
+        setBuyTokenState(resolvedBuy);
+      }
+    };
+
+    parseParams();
+    window.addEventListener("popstate", parseParams);
+    return () => window.removeEventListener("popstate", parseParams);
+  }, [defaultSell, defaultBuy, findTokenByParam]);
+
+  // Merge live prices
+  const effectiveSellToken = useMemo(() => {
+    const live = livePrices[sellToken.address.toLowerCase()];
+    if (live && live.priceUSD > 0) {
+      return {
+        ...sellToken,
+        priceUSD: live.priceUSD,
+        change24h: live.change24h ?? sellToken.change24h,
+      };
     }
-    return candidate;
-  }, [outputParam, findTokenByParam, defaultBuy, defaultSell, sellToken]);
+    return sellToken;
+  }, [sellToken, livePrices]);
 
-  // Update query params when tokens change
+  const effectiveBuyToken = useMemo(() => {
+    const live = livePrices[buyToken.address.toLowerCase()];
+    if (live && live.priceUSD > 0) {
+      return {
+        ...buyToken,
+        priceUSD: live.priceUSD,
+        change24h: live.change24h ?? buyToken.change24h,
+      };
+    }
+    return buyToken;
+  }, [buyToken, livePrices]);
+
+  // Update query params and state when tokens change
   const updateUrlParams = useCallback(
     (newSell: TokenItem, newBuy: TokenItem) => {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set(
-        "inputCurrency",
-        newSell.symbol === "BNB"
-          ? "BNB"
-          : newSell.symbol === "WBNB"
-            ? "WBNB"
-            : newSell.address,
-      );
-      params.set(
-        "outputCurrency",
-        newBuy.symbol === "BNB"
-          ? "BNB"
-          : newBuy.symbol === "WBNB"
-            ? "WBNB"
-            : newBuy.address,
-      );
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      setSellTokenState(newSell);
+      setBuyTokenState(newBuy);
+
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        params.set(
+          "inputCurrency",
+          newSell.symbol === "BNB"
+            ? "BNB"
+            : newSell.symbol === "WBNB"
+              ? "WBNB"
+              : newSell.address,
+        );
+        params.set(
+          "outputCurrency",
+          newBuy.symbol === "BNB"
+            ? "BNB"
+            : newBuy.symbol === "WBNB"
+              ? "WBNB"
+              : newBuy.address,
+        );
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      }
     },
-    [router, pathname, searchParams],
+    [router, pathname],
   );
 
   const setSellToken = useCallback(
     (token: TokenItem) => {
       const isSameAsBuy =
-        token.symbol === buyToken.symbol &&
-        token.address.toLowerCase() === buyToken.address.toLowerCase();
+        token.symbol === effectiveBuyToken.symbol &&
+        token.address.toLowerCase() === effectiveBuyToken.address.toLowerCase();
 
       if (isSameAsBuy) {
-        updateUrlParams(token, sellToken);
+        updateUrlParams(token, effectiveSellToken);
       } else {
-        updateUrlParams(token, buyToken);
+        updateUrlParams(token, effectiveBuyToken);
       }
     },
-    [buyToken, sellToken, updateUrlParams],
+    [effectiveBuyToken, effectiveSellToken, updateUrlParams],
   );
 
   const setBuyToken = useCallback(
     (token: TokenItem) => {
       const isSameAsSell =
-        token.symbol === sellToken.symbol &&
-        token.address.toLowerCase() === sellToken.address.toLowerCase();
+        token.symbol === effectiveSellToken.symbol &&
+        token.address.toLowerCase() ===
+          effectiveSellToken.address.toLowerCase();
 
       if (isSameAsSell) {
-        updateUrlParams(buyToken, token);
+        updateUrlParams(effectiveBuyToken, token);
       } else {
-        updateUrlParams(sellToken, token);
+        updateUrlParams(effectiveSellToken, token);
       }
     },
-    [buyToken, sellToken, updateUrlParams],
+    [effectiveBuyToken, effectiveSellToken, updateUrlParams],
   );
 
   const reverseTokens = useCallback(() => {
-    updateUrlParams(buyToken, sellToken);
-  }, [buyToken, sellToken, updateUrlParams]);
+    updateUrlParams(effectiveBuyToken, effectiveSellToken);
+  }, [effectiveBuyToken, effectiveSellToken, updateUrlParams]);
 
   // Determine routing category
   const isBondingCurveRoute = useMemo(() => {
-    return Boolean(sellToken.curveAddress || buyToken.curveAddress);
-  }, [sellToken, buyToken]);
+    return Boolean(
+      effectiveSellToken.curveAddress || effectiveBuyToken.curveAddress,
+    );
+  }, [effectiveSellToken, effectiveBuyToken]);
 
   const isCustomToken = useMemo(() => {
-    return Boolean(sellToken.isCustom || buyToken.isCustom);
-  }, [sellToken, buyToken]);
+    return Boolean(effectiveSellToken.isCustom || effectiveBuyToken.isCustom);
+  }, [effectiveSellToken, effectiveBuyToken]);
 
   return {
-    sellToken,
-    buyToken,
+    sellToken: effectiveSellToken,
+    buyToken: effectiveBuyToken,
     isCustomToken,
     isBondingCurveRoute,
     setSellToken,
