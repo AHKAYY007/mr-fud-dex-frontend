@@ -14,10 +14,12 @@ export const limitSwapKy = ky.create({
   },
   timeout: 30000,
   retry: {
-    limit: 1,
-    methods: ["get"],
-    statusCodes: [408, 500, 502, 503, 504],
-    delay: (attemptCount) => Math.min(300 * 2 ** (attemptCount - 1), 1000),
+    limit: 4,
+    methods: ["get", "post", "put", "delete", "patch"],
+    statusCodes: [408, 429, 500, 502, 503, 504],
+    retryOnTimeout: true,
+    delay: (attemptCount) =>
+      Math.min(2000 * Math.pow(2, attemptCount - 1), 16000),
   },
 });
 
