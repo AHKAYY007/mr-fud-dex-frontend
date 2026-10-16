@@ -16,6 +16,7 @@ export interface CreateLimitOrderParams {
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string; // timestamp in ms string
+  priceType?: "cap" | "market";
   referrer?: string;
   referrerFee?: number;
   onStatusUpdate?: (
@@ -141,6 +142,7 @@ export function useBackendLimitOrders() {
           makerDecimals: params.makerDecimals,
           takerDecimals: params.takerDecimals,
           expireTime: params.expireTime,
+          priceType: params.priceType,
         },
       });
 

@@ -7,22 +7,26 @@ interface SlippageSettingsModalProps {
   onClose: () => void;
   slippage: number;
   onSlippageChange: (val: number) => void;
+  isAuto?: boolean;
+  onIsAutoChange?: (val: boolean) => void;
   deadlineMinutes: number;
   onDeadlineChange: (val: number) => void;
 }
 
-const PRESET_SLIPPAGES = [0.1, 0.5, 1.0];
+const PRESET_SLIPPAGES = [0.5, 1.0];
 
 export default function SlippageSettingsModal({
   isOpen,
   onClose,
   slippage,
   onSlippageChange,
+  isAuto = false,
+  onIsAutoChange,
   deadlineMinutes,
   onDeadlineChange,
 }: SlippageSettingsModalProps) {
   const [customSlippage, setCustomSlippage] = useState<string>(
-    PRESET_SLIPPAGES.includes(slippage) ? "" : slippage.toString(),
+    isAuto || PRESET_SLIPPAGES.includes(slippage) ? "" : slippage.toString(),
   );
   const [customDeadline, setCustomDeadline] = useState<string>(
     deadlineMinutes.toString(),
@@ -42,11 +46,18 @@ export default function SlippageSettingsModal({
   if (!isOpen) return null;
 
   const handleSelectPreset = (val: number) => {
+    onIsAutoChange?.(false);
     onSlippageChange(val);
     setCustomSlippage("");
   };
 
+  const handleSelectAuto = () => {
+    onIsAutoChange?.(true);
+    setCustomSlippage("");
+  };
+
   const handleCustomSlippageInput = (valStr: string) => {
+    onIsAutoChange?.(false);
     setCustomSlippage(valStr);
     const parsed = parseFloat(valStr);
     if (!isNaN(parsed) && parsed > 0 && parsed <= 50) {
@@ -62,8 +73,8 @@ export default function SlippageSettingsModal({
     }
   };
 
-  const isHighSlippage = slippage > 5;
-  const isVeryLowSlippage = slippage < 0.05 && slippage > 0;
+  const isHighSlippage = !isAuto && slippage > 5;
+  const isVeryLowSlippage = !isAuto && slippage < 0.05 && slippage > 0;
 
   return (
     <div
@@ -109,38 +120,60 @@ export default function SlippageSettingsModal({
               Slippage Tolerance
             </span>
             <span className="text-xs font-semibold text-[#00C3FE]">
-              {slippage}%
+              {isAuto ? "Auto" : `${slippage}%`}
             </span>
           </div>
 
           <div className="grid grid-cols-4 gap-2">
-            {PRESET_SLIPPAGES.map((p) => {
-              const isSelected = !customSlippage && slippage === p;
-              return (
-                <button
-                  key={p}
-                  onClick={() => handleSelectPreset(p)}
-                  className={`h-9 rounded-xl text-xs font-semibold transition-all border ${
-                    isSelected
-                      ? "bg-[#00C3FE] text-black border-[#00C3FE] shadow-md shadow-[#00C3FE]/20"
-                      : "bg-white/5 hover:bg-white/10 text-white border-white/10"
-                  }`}
-                >
-                  {p}% {p === 0.5 ? "(Auto)" : ""}
-                </button>
-              );
-            })}
+            {/* 0.5% Option */}
+            <button
+              type="button"
+              onClick={() => handleSelectPreset(0.5)}
+              className={`h-9 rounded-xl text-xs font-semibold transition-all border ${
+                !isAuto && !customSlippage && slippage === 0.5
+                  ? "bg-[#00C3FE] text-black border-[#00C3FE] shadow-md shadow-[#00C3FE]/20"
+                  : "bg-white/5 hover:bg-white/10 text-white border-white/10"
+              }`}
+            >
+              0.5%
+            </button>
 
-            {/* Custom Slippage Input */}
+            {/* 1% Option */}
+            <button
+              type="button"
+              onClick={() => handleSelectPreset(1.0)}
+              className={`h-9 rounded-xl text-xs font-semibold transition-all border ${
+                !isAuto && !customSlippage && slippage === 1.0
+                  ? "bg-[#00C3FE] text-black border-[#00C3FE] shadow-md shadow-[#00C3FE]/20"
+                  : "bg-white/5 hover:bg-white/10 text-white border-white/10"
+              }`}
+            >
+              1%
+            </button>
+
+            {/* Auto Option */}
+            <button
+              type="button"
+              onClick={handleSelectAuto}
+              className={`h-9 rounded-xl text-xs font-semibold transition-all border ${
+                isAuto && !customSlippage
+                  ? "bg-[#00C3FE] text-black border-[#00C3FE] shadow-md shadow-[#00C3FE]/20"
+                  : "bg-white/5 hover:bg-white/10 text-white border-white/10"
+              }`}
+            >
+              Auto
+            </button>
+
+            {/* Others / Custom Input */}
             <div className="relative">
               <input
                 type="number"
                 inputMode="decimal"
-                placeholder="Custom"
+                placeholder="Others"
                 value={customSlippage}
                 onChange={(e) => handleCustomSlippageInput(e.target.value)}
                 className={`w-full h-9 rounded-xl bg-white/5 border px-2 text-xs font-semibold text-white placeholder-gray-500 outline-none pr-5 text-center transition-all ${
-                  customSlippage
+                  !isAuto && customSlippage
                     ? "border-[#00C3FE] bg-white/10"
                     : "border-white/10"
                 }`}

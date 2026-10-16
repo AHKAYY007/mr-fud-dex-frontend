@@ -35,7 +35,78 @@ function formatOrderAmount(amount?: string, decimals = 18) {
     : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 });
 }
 
-export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  onClose?: () => void;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  error?: Error;
+}
+
+export class LimitOrdersErrorBoundary extends React.Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.warn("LimitOrders error caught by boundary:", error, errorInfo);
+  }
+
+  handleRetry = () => {
+    this.setState({ hasError: false, error: undefined });
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl">
+          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            <span className="text-xs font-bold text-white">
+              Your Limit Orders
+            </span>
+            {this.props.onClose && (
+              <button
+                onClick={this.props.onClose}
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div className="py-6 flex flex-col items-center justify-center text-center gap-2">
+            <p className="text-gray-300 text-xs font-medium">
+              Unable to load limit orders from the current wallet RPC provider.
+            </p>
+            <p className="text-gray-400 text-[11px] max-w-sm">
+              Your wallet provider may be using a temporary session or private
+              RPC. You can still create and manage orders once connected to
+              standard BSC network.
+            </p>
+            <button
+              onClick={this.handleRetry}
+              className="mt-2 px-3.5 py-1.5 bg-[#00C3FE] hover:bg-[#00b0e5] text-black font-semibold rounded-lg text-xs transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
   const { address, isConnected } = useAccount();
   const [activeTab, setActiveTab] = useState<"open" | "history">("open");
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -51,27 +122,48 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
     refreshOrders,
   } = useBackendLimitOrders();
 
-  // Local fallback store
-  const localOrders = useLimitOrderStore((state) =>
-    state.getOrdersByWallet(address),
-  );
+  // Local fallback store (select stable state.orders reference to prevent infinite re-render loop)
+  const storeOrders = useLimitOrderStore((state) => state.orders);
   const cancelLocalOrder = useLimitOrderStore((state) => state.cancelOrder);
   const updateOrderPrice = useLimitOrderStore(
     (state) => state.updateOrderPrice,
   );
 
+  const localOrders = React.useMemo(() => {
+    if (!address) return storeOrders || [];
+    const normalized = address.toLowerCase();
+    return (storeOrders || []).filter(
+      (o) =>
+        o.walletAddress === "all" ||
+        o.walletAddress.toLowerCase() === normalized,
+    );
+  }, [storeOrders, address]);
+
   // Combine backend orders with local orders (avoiding duplicates by orderHash or id)
   const allOrders: Array<LimitOrder & { backendOrderHash?: string }> =
     React.useMemo(() => {
+      const safeBackend = Array.isArray(backendOrders) ? backendOrders : [];
+      const safeLocal = Array.isArray(localOrders) ? localOrders : [];
+
       const formattedBackend: Array<
         LimitOrder & { backendOrderHash?: string }
-      > = (backendOrders || []).map((bo: BackendLimitOrder, idx: number) => {
+      > = safeBackend.map((bo: BackendLimitOrder, idx: number) => {
         const sellAmountFormatted = formatOrderAmount(bo.makerAmount);
         const buyAmountFormatted = formatOrderAmount(bo.takerAmount);
         const parsedSell =
           parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
         const parsedBuy = parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
         const targetPrice = (parsedBuy / parsedSell).toFixed(4);
+
+        let expiryStr = "N/A";
+        if (bo.expireTime) {
+          const num = Number(bo.expireTime);
+          const d =
+            !isNaN(num) && num > 0 ? new Date(num) : new Date(bo.expireTime);
+          if (!isNaN(d.getTime())) {
+            expiryStr = d.toLocaleDateString();
+          }
+        }
 
         return {
           id: bo.orderHash || bo.id || `be-order-${idx}`,
@@ -83,9 +175,7 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
           sellAmount: sellAmountFormatted,
           buyAmount: buyAmountFormatted,
           targetPrice,
-          expiry: bo.expireTime
-            ? new Date(Number(bo.expireTime)).toLocaleDateString()
-            : "N/A",
+          expiry: expiryStr,
           status:
             bo.status === "open" || bo.status === 1
               ? "open"
@@ -100,7 +190,7 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
         formattedBackend.map((o) => o.backendOrderHash).filter(Boolean),
       );
 
-      const nonDuplicateLocal = localOrders.filter(
+      const nonDuplicateLocal = safeLocal.filter(
         (lo) => !lo.orderHash || !backendHashes.has(lo.orderHash),
       );
 
@@ -344,5 +434,13 @@ export default function LimitOrdersTable({ onClose }: LimitOrdersTableProps) {
         </div>
       )}
     </div>
+  );
+}
+
+export default function LimitOrdersTable(props: LimitOrdersTableProps) {
+  return (
+    <LimitOrdersErrorBoundary onClose={props.onClose}>
+      <LimitOrdersTableInternal {...props} />
+    </LimitOrdersErrorBoundary>
   );
 }

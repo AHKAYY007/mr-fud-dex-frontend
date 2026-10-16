@@ -12,6 +12,7 @@ import { fetchOpenOceanQuote } from "@/lib/api/openocean";
 export interface SwapQuoteResult {
   estimatedReceive: string;
   priceImpact: number;
+  effectiveSlippage: number;
   exchangeRate: number;
   minimumReceived: string;
   minOutUnits?: string;
@@ -26,19 +27,30 @@ export interface SwapQuoteResult {
   refetchQuote: () => void;
 }
 
+const STABLECOIN_SYMBOLS = new Set([
+  "USDT",
+  "USDC",
+  "BUSD",
+  "DAI",
+  "FDUSD",
+  "TUSD",
+  "USDD",
+]);
+
 /**
  * useSwapQuote:
  * - Computes real-time swap routing and quotes via TanStack React Query
  * - If token is in internal bonding curve: queries getTokensOut() or getMinEthOut()
  * - If token is graduated or standard BEP-20: queries OpenOcean DEX Aggregator API with fallback to PancakeSwap V2
- * - Includes automatic debouncing, slippage tolerance calculation, and price impact estimation
+ * - Supports real dynamic auto-slippage (stablecoin pair detection, GoPlus token taxes, and price impact scaling)
  */
 export function useSwapQuote(
   sellToken: TokenItem,
   buyToken: TokenItem,
   sellAmount: string,
-  slippagePercent: number = 0.5,
+  slippagePercent: number = 1.0,
   debounceMs: number = 500,
+  isAutoSlippage: boolean = false,
 ) {
   const [debouncedSellAmount, setDebouncedSellAmount] = useState(sellAmount);
   const publicClient = usePublicClient();
@@ -105,7 +117,7 @@ export function useSwapQuote(
       sellAddress,
       buyAddress,
       debouncedSellAmount,
-      slippagePercent,
+      isAutoSlippage ? "auto" : slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
       userAddress,
@@ -116,6 +128,7 @@ export function useSwapQuote(
       sellAddress,
       buyAddress,
       debouncedSellAmount,
+      isAutoSlippage,
       slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
@@ -126,11 +139,34 @@ export function useSwapQuote(
   const { data, isLoading, error, refetch } = useQuery({
     queryKey,
     queryFn: async () => {
+      const isStablecoinPair =
+        STABLECOIN_SYMBOLS.has(sellToken.symbol.toUpperCase()) &&
+        STABLECOIN_SYMBOLS.has(buyToken.symbol.toUpperCase());
+
+      const maxTokenTax = Math.max(
+        sellToken.sellTax || 0,
+        buyToken.buyTax || 0,
+        buyToken.sellTax || 0,
+      );
+
+      const defaultAutoSlippage = isStablecoinPair
+        ? 0.1
+        : maxTokenTax > 0
+          ? Math.ceil(maxTokenTax + 1.0)
+          : 1.0;
+
+      const fallbackSlippage = isAutoSlippage
+        ? defaultAutoSlippage
+        : maxTokenTax > 0
+          ? Math.max(slippagePercent, Math.ceil(maxTokenTax + 0.5))
+          : slippagePercent;
+
       const parsedAmount = parseFloat(debouncedSellAmount);
       if (isNaN(parsedAmount) || parsedAmount <= 0) {
         return {
           estimatedReceive: "",
           priceImpact: 0,
+          effectiveSlippage: fallbackSlippage,
           exchangeRate: 0,
           minimumReceived: "",
           routePath: [],
@@ -142,6 +178,7 @@ export function useSwapQuote(
         return {
           estimatedReceive: debouncedSellAmount,
           priceImpact: 0,
+          effectiveSlippage: 0,
           exchangeRate: 1,
           minimumReceived: debouncedSellAmount,
           routePath: [sellToken.symbol, buyToken.symbol],
@@ -153,6 +190,7 @@ export function useSwapQuote(
         return {
           estimatedReceive: debouncedSellAmount,
           priceImpact: 0,
+          effectiveSlippage: 0,
           exchangeRate: 1,
           minimumReceived: debouncedSellAmount,
           routePath: [sellToken.symbol],
@@ -169,6 +207,13 @@ export function useSwapQuote(
       const curveAddress = sellToken.curveAddress || buyToken.curveAddress;
       if (curveAddress && isAddress(curveAddress) && publicClient) {
         const typedCurve = curveAddress;
+        const curveEffectiveSlippage = isAutoSlippage
+          ? maxTokenTax > 0
+            ? Math.ceil(maxTokenTax + 1.0)
+            : 1.0
+          : maxTokenTax > 0
+            ? Math.max(slippagePercent, Math.ceil(maxTokenTax + 0.5))
+            : slippagePercent;
 
         if (isSellBNB) {
           const tokensOut = (await publicClient.readContract({
@@ -182,7 +227,7 @@ export function useSwapQuote(
           const rate = parseFloat(formattedOut) / parsedAmount;
 
           const slippageFactor = BigInt(
-            Math.floor((100 - slippagePercent) * 1000),
+            Math.floor((100 - curveEffectiveSlippage) * 1000),
           );
           const minOutBigInt = (tokensOut * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
@@ -193,6 +238,7 @@ export function useSwapQuote(
           return {
             estimatedReceive: parseFloat(formattedOut).toFixed(4),
             priceImpact: 0.1,
+            effectiveSlippage: curveEffectiveSlippage,
             exchangeRate: rate,
             minimumReceived: minOut,
             minOutUnits: minOutStr,
@@ -211,7 +257,7 @@ export function useSwapQuote(
           const rate = parseFloat(formattedOut) / parsedAmount;
 
           const slippageFactor = BigInt(
-            Math.floor((100 - slippagePercent) * 1000),
+            Math.floor((100 - curveEffectiveSlippage) * 1000),
           );
           const minOutBigInt = (ethOut * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
@@ -220,6 +266,7 @@ export function useSwapQuote(
           return {
             estimatedReceive: parseFloat(formattedOut).toFixed(4),
             priceImpact: 0.1,
+            effectiveSlippage: curveEffectiveSlippage,
             exchangeRate: rate,
             minimumReceived: minOut,
             minOutUnits: minOutStr,
@@ -231,6 +278,10 @@ export function useSwapQuote(
 
       // Case B: OpenOcean Aggregator Route
       try {
+        const initialSlippage = isAutoSlippage
+          ? defaultAutoSlippage
+          : slippagePercent;
+
         const openOceanRes = await fetchOpenOceanQuote({
           inTokenAddress: isSellBNB
             ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
@@ -239,7 +290,7 @@ export function useSwapQuote(
             ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
             : buyAddress,
           amount: debouncedSellAmount,
-          slippage: slippagePercent,
+          slippage: initialSlippage,
           account: userAddress,
         });
 
@@ -251,23 +302,42 @@ export function useSwapQuote(
           );
           const outNum = parseFloat(rawOut);
           const rate = outNum / parsedAmount;
+          const impact = parseFloat(ooData.price_impact || "0");
 
-          let minOutBigInt: bigint;
-          if (ooData.minOutAmount) {
-            minOutBigInt = BigInt(ooData.minOutAmount);
+          let finalSlippage = initialSlippage;
+          if (isAutoSlippage) {
+            if (isStablecoinPair) {
+              finalSlippage = 0.1;
+            } else if (maxTokenTax > 0) {
+              finalSlippage = Math.ceil(maxTokenTax + 1.0);
+            } else if (impact > 0.5) {
+              finalSlippage = Math.min(
+                49,
+                Math.max(1.0, Math.ceil(impact * 1.25)),
+              );
+            } else {
+              finalSlippage = 1.0;
+            }
           } else {
-            const slippageFactor = BigInt(
-              Math.floor((100 - slippagePercent) * 1000),
-            );
-            minOutBigInt =
-              (BigInt(ooData.outAmount) * slippageFactor) / BigInt(100000);
+            if (maxTokenTax > 0) {
+              finalSlippage = Math.max(
+                slippagePercent,
+                Math.ceil(maxTokenTax + 0.5),
+              );
+            } else {
+              finalSlippage = slippagePercent;
+            }
           }
+
+          const slippageFactor = BigInt(
+            Math.floor((100 - finalSlippage) * 1000),
+          );
+          const minOutBigInt =
+            (BigInt(ooData.outAmount) * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
           const minOut = parseFloat(
             formatUnits(minOutBigInt, buyToken.decimals || 18),
           ).toFixed(4);
-
-          const impact = parseFloat(ooData.price_impact || "0");
 
           return {
             estimatedReceive:
@@ -277,6 +347,7 @@ export function useSwapQuote(
                   : outNum.toFixed(4)
                 : "0.00",
             priceImpact: Number(impact.toFixed(2)),
+            effectiveSlippage: finalSlippage,
             exchangeRate: rate,
             minimumReceived: minOut,
             minOutUnits: minOutStr,
@@ -308,13 +379,6 @@ export function useSwapQuote(
       const outNum = parseFloat(formattedOut);
       const rate = outNum / parsedAmount;
 
-      const slippageFactor = BigInt(Math.floor((100 - slippagePercent) * 1000));
-      const minOutBigInt = (finalAmountOut * slippageFactor) / BigInt(100000);
-      const minOutStr = minOutBigInt.toString();
-      const minOut = parseFloat(
-        formatUnits(minOutBigInt, buyToken.decimals || 18),
-      ).toFixed(4);
-
       let impact = 0.05;
       if (sellToken.priceUSD > 0 && buyToken.priceUSD > 0) {
         const expectedOutUSD = parsedAmount * sellToken.priceUSD;
@@ -326,6 +390,35 @@ export function useSwapQuote(
           );
         }
       }
+
+      let finalSlippage = fallbackSlippage;
+      if (isAutoSlippage) {
+        if (isStablecoinPair) {
+          finalSlippage = 0.1;
+        } else if (maxTokenTax > 0) {
+          finalSlippage = Math.ceil(maxTokenTax + 1.0);
+        } else if (impact > 0.5) {
+          finalSlippage = Math.min(49, Math.max(1.0, Math.ceil(impact * 1.25)));
+        } else {
+          finalSlippage = 1.0;
+        }
+      } else {
+        if (maxTokenTax > 0) {
+          finalSlippage = Math.max(
+            slippagePercent,
+            Math.ceil(maxTokenTax + 0.5),
+          );
+        } else {
+          finalSlippage = slippagePercent;
+        }
+      }
+
+      const slippageFactor = BigInt(Math.floor((100 - finalSlippage) * 1000));
+      const minOutBigInt = (finalAmountOut * slippageFactor) / BigInt(100000);
+      const minOutStr = minOutBigInt.toString();
+      const minOut = parseFloat(
+        formatUnits(minOutBigInt, buyToken.decimals || 18),
+      ).toFixed(4);
 
       const pathSymbols = dexPath.map((addr) => {
         if (addr.toLowerCase() === sellAddress.toLowerCase())
@@ -343,6 +436,7 @@ export function useSwapQuote(
               : outNum.toFixed(4)
             : "0.00",
         priceImpact: Number(impact.toFixed(2)),
+        effectiveSlippage: finalSlippage,
         exchangeRate: rate,
         minimumReceived: minOut,
         minOutUnits: minOutStr,
@@ -360,6 +454,26 @@ export function useSwapQuote(
   return {
     estimatedReceive: data?.estimatedReceive ?? "",
     priceImpact: data?.priceImpact ?? 0,
+    effectiveSlippage:
+      data?.effectiveSlippage ??
+      (isAutoSlippage
+        ? STABLECOIN_SYMBOLS.has(sellToken.symbol.toUpperCase()) &&
+          STABLECOIN_SYMBOLS.has(buyToken.symbol.toUpperCase())
+          ? 0.1
+          : Math.max(
+                sellToken.sellTax || 0,
+                buyToken.buyTax || 0,
+                buyToken.sellTax || 0,
+              ) > 0
+            ? Math.ceil(
+                Math.max(
+                  sellToken.sellTax || 0,
+                  buyToken.buyTax || 0,
+                  buyToken.sellTax || 0,
+                ) + 1.0,
+              )
+            : 1.0
+        : slippagePercent),
     exchangeRate: data?.exchangeRate ?? 0,
     minimumReceived: data?.minimumReceived ?? "",
     minOutUnits: data?.minOutUnits,

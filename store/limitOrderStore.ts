@@ -7,6 +7,7 @@ export interface LimitOrder {
   id: string;
   walletAddress: string;
   orderType: "Limit Sell" | "Limit Buy";
+  priceType?: "cap" | "market";
   sellTokenSymbol: string;
   buyTokenSymbol: string;
   sellAmount: string;

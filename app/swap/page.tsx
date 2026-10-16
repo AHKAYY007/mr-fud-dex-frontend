@@ -1,7 +1,7 @@
 /* eslint-disable no-restricted-syntax -- Web3 calldata hex assertions and contract addressing require type assertions */
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -19,6 +19,9 @@ import {
   BNB as BNBSvg,
   USDC as USDCSvg,
   ETH as ETHSvg,
+  USDT as USDTSvg,
+  DAI as DAISvg,
+  XVS as XVSSvg,
   Eye as EyeSvg,
 } from "@/components/svgs";
 import { useRouteTokenSelector } from "@/web3/hooks/useRouteTokenSelector";
@@ -53,10 +56,16 @@ import { fetchOpenOceanSwap } from "@/lib/api/openocean";
 import { CONSTANTS } from "@/web3/config/constants";
 
 import { useTokens } from "@/context/TokensContext";
+import { useTokenSparklines } from "@/hooks/useTokenSparklines";
 
 export default function SwapPage() {
   const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
+  const {
+    bnb: bnbSparkline,
+    usdc: usdcSparkline,
+    eth: ethSparkline,
+  } = useTokenSparklines();
   const publicClient = usePublicClient();
   const { tokens: launchpadTokens } = useTokens();
 
@@ -96,10 +105,15 @@ export default function SwapPage() {
   );
   const [sellAmount, setSellAmount] = useState<string>("");
   const [limitPrice, setLimitPrice] = useState<string>("");
+  const [priceType, setPriceType] = useState<"cap" | "market">("cap");
+  const [appliedPercentage, setAppliedPercentage] = useState<number | null>(
+    null,
+  );
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
 
   // Slippage & Transaction Settings State
-  const [userSlippage, setUserSlippage] = useState<number>(0.5);
+  const [userSlippage, setUserSlippage] = useState<number>(1.0);
+  const [isAutoSlippage, setIsAutoSlippage] = useState<boolean>(true);
   const [deadlineMinutes, setDeadlineMinutes] = useState<number>(20);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isHighImpactAcknowledged, setIsHighImpactAcknowledged] =
@@ -113,13 +127,6 @@ export default function SwapPage() {
       buyToken.sellTax || 0,
     );
   }, [sellToken.sellTax, buyToken.buyTax, buyToken.sellTax]);
-
-  const effectiveSlippage = useMemo(() => {
-    if (maxTokenTax > 0) {
-      return Math.max(userSlippage, Math.ceil(maxTokenTax + 0.5));
-    }
-    return userSlippage;
-  }, [userSlippage, maxTokenTax]);
 
   // Honeypot detection hard block
   const isHoneypotDetected = Boolean(
@@ -137,6 +144,7 @@ export default function SwapPage() {
   const {
     estimatedReceive: liveEstimatedReceive,
     priceImpact,
+    effectiveSlippage,
     exchangeRate: liveExchangeRate,
     minimumReceived,
     minOutUnits: exactMinOutUnits,
@@ -147,7 +155,14 @@ export default function SwapPage() {
     txValue,
     isLoading: isQuoteLoading,
     error: quoteError,
-  } = useSwapQuote(sellToken, buyToken, sellAmount, effectiveSlippage);
+  } = useSwapQuote(
+    sellToken,
+    buyToken,
+    sellAmount,
+    userSlippage,
+    500,
+    isAutoSlippage,
+  );
 
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
   const currentSpender = useMemo(() => {
@@ -263,6 +278,22 @@ export default function SwapPage() {
     liveEstimatedReceive,
     exchangeRate,
   ]);
+
+  // Synchronize limit price when Market Price type is active
+  useEffect(() => {
+    if (activeTab === "limit" && priceType === "market" && exchangeRate > 0) {
+      const formatted =
+        exchangeRate >= 1
+          ? exchangeRate >= 100
+            ? exchangeRate.toFixed(2)
+            : exchangeRate.toFixed(4)
+          : exchangeRate.toPrecision(4);
+      const timer = setTimeout(() => {
+        setLimitPrice(formatted);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab, priceType, exchangeRate]);
 
   // Value in USD
   const sellValueUSD = useMemo(() => {
@@ -760,20 +791,34 @@ export default function SwapPage() {
           makerDecimals: sellToken.decimals || 18,
           takerDecimals: buyToken.decimals || 18,
           expireTime,
+          priceType,
           onStatusUpdate: (st) => {
             setTxModalStatus(st);
           },
         });
 
+        const isBuyingCheaper =
+          (appliedPercentage !== null && appliedPercentage < 0) ||
+          (parseFloat(limitPrice) < exchangeRate && parseFloat(limitPrice) > 0);
+
+        const currentTargetPrice =
+          limitPrice ||
+          (exchangeRate >= 1
+            ? exchangeRate >= 100
+              ? exchangeRate.toFixed(2)
+              : exchangeRate.toFixed(4)
+            : exchangeRate.toPrecision(4));
+
         // Also record in local store for immediate client UI caching
         useLimitOrderStore.getState().addOrder({
           walletAddress: address,
-          orderType: "Limit Sell",
+          orderType: isBuyingCheaper ? "Limit Buy" : "Limit Sell",
+          priceType,
           sellTokenSymbol: sellToken.symbol,
           buyTokenSymbol: buyToken.symbol,
           sellAmount: sellAmount,
           buyAmount: targetOutput,
-          targetPrice: limitPrice || exchangeRate.toFixed(2),
+          targetPrice: currentTargetPrice,
           stopLossPrice: addSL ? stopLossPrice : undefined,
           takeProfitPrice: addTP ? takeProfitPrice : undefined,
           expiry: expiry,
@@ -782,10 +827,11 @@ export default function SwapPage() {
         setTxModalStatus("confirmed");
         setIsSwapping(false);
         toast.success(
-          `Limit order saved to DB: Sell ${sellAmount} ${sellToken.symbol} at ${limitPrice || exchangeRate.toFixed(2)} ${buyToken.symbol}!`,
+          `Limit order saved to DB: ${isBuyingCheaper ? "Buy" : "Sell"} ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
         );
         setSellAmount("");
         setLimitPrice("");
+        setAppliedPercentage(null);
       } catch (err: unknown) {
         setIsSwapping(false);
         const msg = err instanceof Error ? err.message : String(err);
@@ -801,36 +847,77 @@ export default function SwapPage() {
 
   // 1-Click Retry with increased slippage
   const handleIncreaseSlippageRetry = () => {
-    setUserSlippage((prev) => Math.max(prev * 2, 1.0));
+    setIsAutoSlippage(false);
+    setUserSlippage((prev) => Math.max(prev * 2, 2.0));
     setTxModalStatus("idle");
     setTimeout(() => {
       handleAction();
     }, 200);
   };
 
-  // Percentage adjust helper for limit order target price
+  // Percentage adjust helper for limit order target price (supports negative for buying cheaper and positive for selling higher)
   const handleApplyPercentage = (pct: number) => {
+    setAppliedPercentage(pct);
+    setPriceType("cap");
     const baseRate = exchangeRate > 0 ? exchangeRate : 550;
     const adjusted = baseRate * (1 + pct / 100);
-    setLimitPrice(adjusted.toFixed(2));
+    const formatted =
+      adjusted >= 1
+        ? adjusted >= 100
+          ? adjusted.toFixed(2)
+          : adjusted.toFixed(4)
+        : adjusted.toPrecision(4);
+    setLimitPrice(formatted);
   };
 
-  // Ticker items
-  const tickerItems = [
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
-    { symbol: "USDC", price: "$450", change: "+8.9%", Icon: USDCSvg },
+  // Ticker items populated with real live data
+  const baseTickerTokens = [
     {
       symbol: "BNB",
-      price: `$${Math.round(effectiveBnbPrice)}`,
-      change: "+0.34%",
+      price: `$${bnbSparkline.priceUSD > 0 ? bnbSparkline.priceUSD.toFixed(2) : Math.round(effectiveBnbPrice)}`,
+      change: `${bnbSparkline.isPositive ? "+" : ""}${bnbSparkline.change24h.toFixed(2)}%`,
+      isPositive: bnbSparkline.isPositive,
       Icon: BNBSvg,
     },
-    { symbol: "ETH", price: "$450", change: "+8.9%", Icon: ETHSvg },
+    {
+      symbol: "USDC",
+      price: `$${usdcSparkline.priceUSD > 0 ? usdcSparkline.priceUSD.toFixed(2) : "1.00"}`,
+      change: `${usdcSparkline.isPositive ? "+" : ""}${usdcSparkline.change24h.toFixed(2)}%`,
+      isPositive: usdcSparkline.isPositive,
+      Icon: USDCSvg,
+    },
+    {
+      symbol: "ETH",
+      price: `$${ethSparkline.priceUSD > 0 ? ethSparkline.priceUSD.toFixed(2) : "2500.00"}`,
+      change: `${ethSparkline.isPositive ? "+" : ""}${ethSparkline.change24h.toFixed(2)}%`,
+      isPositive: ethSparkline.isPositive,
+      Icon: ETHSvg,
+    },
+    {
+      symbol: "USDT",
+      price: "$1.00",
+      change: "+0.01%",
+      isPositive: true,
+      Icon: USDTSvg,
+    },
+    {
+      symbol: "DAI",
+      price: "$1.00",
+      change: "+0.00%",
+      isPositive: true,
+      Icon: DAISvg,
+    },
+    {
+      symbol: "XVS",
+      price: "$5.85",
+      change: "+0.45%",
+      isPositive: true,
+      Icon: XVSSvg,
+    },
   ];
+
+  // Repeat sequence cleanly to populate full banner width
+  const tickerItems = [...baseTickerTokens, ...baseTickerTokens];
 
   return (
     <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center pb-24 overflow-x-hidden">
@@ -849,7 +936,11 @@ export default function SwapPage() {
                 <span className="text-xs font-normal text-white leading-4">
                   {item.price}
                 </span>
-                <span className="text-xs font-normal text-[#67C94D] leading-4">
+                <span
+                  className={`text-xs font-normal leading-4 ${
+                    item.isPositive ? "text-[#67C94D]" : "text-[#FF4B4B]"
+                  }`}
+                >
                   {item.change}
                 </span>
               </div>
@@ -954,12 +1045,7 @@ export default function SwapPage() {
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
-                <span>{effectiveSlippage}%</span>
-                {maxTokenTax > 0 && (
-                  <span className="text-[9px] text-[#00C950] font-bold">
-                    Auto
-                  </span>
-                )}
+                <span>{isAutoSlippage ? "Auto" : `${userSlippage}%`}</span>
               </button>
             </div>
           </div>
@@ -1206,7 +1292,14 @@ export default function SwapPage() {
                   <div className="w-full flex items-center justify-between">
                     <div className="flex items-center gap-1">
                       <span className="text-[9px] font-bold text-[#A2DAEC] uppercase tracking-wider">
-                        SELL HIGHER
+                        {appliedPercentage !== null && appliedPercentage < 0
+                          ? "BUY CHEAPER"
+                          : appliedPercentage !== null && appliedPercentage > 0
+                            ? "SELL HIGHER"
+                            : parseFloat(limitPrice) < exchangeRate &&
+                                parseFloat(limitPrice) > 0
+                              ? "BUY CHEAPER"
+                              : "SELL HIGHER"}
                       </span>
                       <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[7px] text-white">
                         $
@@ -1229,58 +1322,136 @@ export default function SwapPage() {
                       inputMode="decimal"
                       placeholder="0.00"
                       value={limitPrice}
-                      onChange={(e) => setLimitPrice(e.target.value)}
+                      onChange={(e) => {
+                        setLimitPrice(e.target.value);
+                        setAppliedPercentage(null);
+                        setPriceType("cap");
+                      }}
                       className="w-full bg-transparent text-[30px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px]"
                     />
 
-                    <button
-                      onClick={() => setLimitPrice(exchangeRate.toFixed(2))}
-                      className="flex items-center gap-1 bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full px-2.5 py-1 min-w-max shadow-sm hover:opacity-90 active:scale-95 transition-all"
-                    >
-                      <span className="text-xs font-medium text-[#DFE2F2]">
-                        Price
-                      </span>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        className="text-[#C3C5D9]"
+                    {/* Price Type Selector: Price Cap vs Market Price */}
+                    <div className="flex items-center bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full p-0.5 shadow-sm min-w-max">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPriceType("cap");
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
+                          priceType === "cap"
+                            ? "bg-[#00C3FE] text-black shadow-sm font-semibold"
+                            : "text-[#DFE2F2] hover:text-white"
+                        }`}
                       >
-                        <path
-                          d="M7 16L3 12M3 12L7 8M3 12H21M17 8L21 12M21 12L17 16"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
+                        Price Cap
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPriceType("market");
+                          setAppliedPercentage(null);
+                          const formatted =
+                            exchangeRate > 0
+                              ? exchangeRate >= 1
+                                ? exchangeRate >= 100
+                                  ? exchangeRate.toFixed(2)
+                                  : exchangeRate.toFixed(4)
+                                : exchangeRate.toPrecision(4)
+                              : "";
+                          setLimitPrice(formatted);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
+                          priceType === "market"
+                            ? "bg-[#00C3FE] text-black shadow-sm font-semibold"
+                            : "text-[#DFE2F2] hover:text-white"
+                        }`}
+                      >
+                        Market Price
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="w-full flex items-center justify-between">
+                  <div className="w-full flex items-center justify-between flex-wrap gap-2">
                     <span className="text-sm font-normal text-[rgba(195,197,217,0.6)]">
                       ${limitPriceUSD}
                     </span>
 
-                    <div className="flex items-center gap-1.5">
+                    {/* Quick Percentage Presets: Negative values for buying cheaper, Positive values for selling higher */}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-[10px] text-gray-400 font-medium mr-0.5">
+                        Buy cheaper:
+                      </span>
                       <button
-                        onClick={() => handleApplyPercentage(50)}
-                        className="h-6 px-2.5 bg-[#174975] rounded-[5px] text-xs font-medium text-[#DFE2F2] hover:opacity-90 active:scale-95 transition-all"
+                        type="button"
+                        onClick={() => handleApplyPercentage(-50)}
+                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === -50
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
                       >
-                        +50%
+                        -50%
                       </button>
                       <button
+                        type="button"
+                        onClick={() => handleApplyPercentage(-20)}
+                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === -20
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
+                      >
+                        -20%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPercentage(-10)}
+                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === -10
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
+                      >
+                        -10%
+                      </button>
+
+                      <div className="h-3 w-[1px] bg-white/10 mx-0.5" />
+
+                      <span className="text-[10px] text-gray-400 font-medium mr-0.5">
+                        Sell higher:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPercentage(10)}
+                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === 10
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
+                      >
+                        +10%
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleApplyPercentage(20)}
-                        className="h-6 px-2.5 bg-[#174975] rounded-[5px] text-xs font-medium text-[#DFE2F2] hover:opacity-90 active:scale-95 transition-all"
+                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === 20
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
                       >
                         +20%
                       </button>
                       <button
-                        onClick={() => handleApplyPercentage(10)}
-                        className="h-6 px-2 bg-[#174975] rounded-[5px] text-xs font-medium text-white hover:opacity-90 active:scale-95 transition-all"
+                        type="button"
+                        onClick={() => handleApplyPercentage(50)}
+                        className={`h-6 px-2.5 rounded-[5px] text-xs font-medium transition-all ${
+                          appliedPercentage === 50
+                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
+                        }`}
                       >
-                        +10%
+                        +50%
                       </button>
                     </div>
                   </div>
@@ -1633,11 +1804,24 @@ export default function SwapPage() {
               }
               className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
-              <div className="absolute left-0 top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <div
+                className="absolute top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center transition-all duration-700 ease-in-out"
+                style={{
+                  left: isSwapping ? "calc(100% - 61px)" : "0px",
+                }}
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  className={`text-[#00C3FE] transition-transform duration-300 ${
+                    isSwapping ? "animate-pulse translate-x-1" : ""
+                  }`}
+                >
                   <path
                     d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#00C3FE"
+                    stroke="currentColor"
                     strokeWidth="1.5"
                     strokeMiterlimit="10"
                     strokeLinecap="round"
@@ -1847,6 +2031,8 @@ export default function SwapPage() {
           onClose={() => setIsSettingsOpen(false)}
           slippage={userSlippage}
           onSlippageChange={(val) => setUserSlippage(val)}
+          isAuto={isAutoSlippage}
+          onIsAutoChange={(val) => setIsAutoSlippage(val)}
           deadlineMinutes={deadlineMinutes}
           onDeadlineChange={(val) => setDeadlineMinutes(val)}
         />
@@ -1960,10 +2146,23 @@ export default function SwapPage() {
 
               <div className="flex flex-col items-end">
                 <span className="text-sm font-medium text-white leading-tight">
-                  ${Math.round(effectiveBnbPrice)}
+                  $
+                  {bnbSparkline.priceUSD > 0
+                    ? bnbSparkline.priceUSD.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })
+                    : Math.round(effectiveBnbPrice)}
                 </span>
-                <span className="text-[9px] font-medium text-[#67C94D] leading-tight">
-                  +0.34%
+                <span
+                  className={`text-[9px] font-medium leading-tight ${
+                    bnbSparkline.isPositive
+                      ? "text-[#67C94D]"
+                      : "text-[#FF4B4B]"
+                  }`}
+                >
+                  {bnbSparkline.isPositive ? "+" : ""}
+                  {bnbSparkline.change24h.toFixed(2)}%
                 </span>
               </div>
             </div>
@@ -1972,14 +2171,16 @@ export default function SwapPage() {
             <div className="hidden lg:block w-full h-8 z-10 mt-auto">
               <svg
                 className="w-full h-full"
-                viewBox="0 0 180 40"
+                viewBox="0 0 180 36"
                 fill="none"
                 preserveAspectRatio="none"
               >
                 <path
-                  d="M0 25 Q 15 35, 30 20 T 60 28 T 90 15 T 120 22 T 150 10 T 180 18"
-                  stroke="#67C94D"
+                  d={bnbSparkline.svgPath}
+                  stroke={bnbSparkline.isPositive ? "#67C94D" : "#FF4B4B"}
                   strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   fill="none"
                 />
               </svg>
@@ -2001,17 +2202,29 @@ export default function SwapPage() {
                     <VerifiedBadge size="sm" />
                   </div>
                   <span className="text-[9px] text-[#C3C5D9] font-medium leading-tight">
-                    {formatWalletAddress(TOKEN_LIST[2].address)}
+                    {formatWalletAddress(
+                      TOKEN_LIST[3]?.address || TOKEN_LIST[2].address,
+                    )}
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-col items-end">
                 <span className="text-sm font-medium text-white leading-tight">
-                  $1.00
+                  $
+                  {usdcSparkline.priceUSD > 0
+                    ? usdcSparkline.priceUSD.toFixed(2)
+                    : "1.00"}
                 </span>
-                <span className="text-[9px] font-medium text-[#67C94D] leading-tight">
-                  +0.01%
+                <span
+                  className={`text-[9px] font-medium leading-tight ${
+                    usdcSparkline.isPositive
+                      ? "text-[#67C94D]"
+                      : "text-[#FF4B4B]"
+                  }`}
+                >
+                  {usdcSparkline.isPositive ? "+" : ""}
+                  {usdcSparkline.change24h.toFixed(2)}%
                 </span>
               </div>
             </div>
@@ -2020,14 +2233,16 @@ export default function SwapPage() {
             <div className="hidden lg:block w-full h-8 z-10 mt-auto">
               <svg
                 className="w-full h-full"
-                viewBox="0 0 180 40"
+                viewBox="0 0 180 36"
                 fill="none"
                 preserveAspectRatio="none"
               >
                 <path
-                  d="M0 20 Q 20 10, 40 25 T 80 18 T 120 22 T 150 12 T 180 20"
-                  stroke="#67C94D"
+                  d={usdcSparkline.svgPath}
+                  stroke={usdcSparkline.isPositive ? "#67C94D" : "#FF4B4B"}
                   strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   fill="none"
                 />
               </svg>

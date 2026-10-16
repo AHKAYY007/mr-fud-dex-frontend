@@ -4,7 +4,7 @@
 import axios from "axios";
 import { env } from "@/lib/env";
 
-const BACKEND_URL = env.BACKEND_URL;
+const BACKEND_URL = env.BACKEND_URL.replace(/\/+$/, "");
 
 export interface CreateTokenPayload {
   name: string;
@@ -52,7 +52,7 @@ export async function createToken(payload: CreateTokenPayload) {
 
 export async function fetchAllTokens() {
   try {
-    const response = await axios.get(`${BACKEND_URL}/api/v1/tokens/`);
+    const response = await axios.get(`${BACKEND_URL}/api/v1/tokens`);
 
     // Handle both array and paginated response formats
     if (Array.isArray(response.data)) {
@@ -70,7 +70,10 @@ export async function fetchAllTokens() {
 
     return [];
   } catch (error) {
-    console.error("Error fetching all tokens:", (error as Error).message);
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return [];
+    }
+    console.warn("Notice fetching all tokens:", (error as Error).message);
     return [];
   }
 }
@@ -79,7 +82,7 @@ export async function fetchTokens(page: number = 1, limit: number = 20) {
   try {
     // Try with pagination first
     const response = await axios.get(
-      `${BACKEND_URL}/api/v1/tokens/?limit=${limit}`,
+      `${BACKEND_URL}/api/v1/tokens?limit=${limit}`,
     );
 
     // Check if response has pagination structure
@@ -102,7 +105,16 @@ export async function fetchTokens(page: number = 1, limit: number = 20) {
       hasMore: endIndex < allTokens.length,
     };
   } catch (error) {
-    console.error("Error fetching tokens:", (error as Error).message);
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return {
+        tokens: [],
+        total: 0,
+        totalPages: 0,
+        currentPage: 1,
+        hasMore: false,
+      };
+    }
+    console.warn("Notice fetching tokens:", (error as Error).message);
     return {
       tokens: [],
       total: 0,
@@ -127,7 +139,7 @@ type BuyPayload = {
 
 export const buyToken = async (data: BuyPayload) => {
   try {
-    console.log("🚀 Sending buy payload to backend:", data);
+    console.info("Sending buy payload to backend:", data);
     const response = await axios.post(
       `${BACKEND_URL}/api/v1/transactions/buy`,
       data,
@@ -137,7 +149,7 @@ export const buyToken = async (data: BuyPayload) => {
         },
       },
     );
-    console.log("✅ BuyToken response:", response.data);
+    console.info("BuyToken response:", response.data);
     return { success: true, data: response.data };
   } catch (error: unknown) {
     if (axios.isAxiosError(error) && error.response) {
@@ -166,7 +178,7 @@ export const sellToken = async (data: BuyPayload) => {
         },
       },
     );
-    console.log("sell payload sent: ", data);
+    console.info("sell payload sent: ", data);
 
     // console.log("SellToken response:", response.data);
     return { success: true, data: response.data };
@@ -227,7 +239,7 @@ export async function createCampaign(campaignPayload: CampaignPayload) {
 
 export async function fetchAllCampaigns() {
   try {
-    const response = await axios.get(`${BACKEND_URL}/api/v1/campaigns/`);
+    const response = await axios.get(`${BACKEND_URL}/api/v1/campaigns`);
 
     // Handle both array and paginated response formats
     if (Array.isArray(response.data)) {
@@ -245,7 +257,10 @@ export async function fetchAllCampaigns() {
 
     return [];
   } catch (error) {
-    console.error("Error fetching all campaigns:", (error as Error).message);
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return [];
+    }
+    console.warn("Notice fetching all campaigns:", (error as Error).message);
     return [];
   }
 }
@@ -254,7 +269,7 @@ export async function fetchCampaigns(page: number = 1, limit: number = 12) {
   try {
     // Try with pagination first
     const response = await axios.get(
-      `${BACKEND_URL}/api/v1/campaigns/?page=${page}&limit=${limit}`,
+      `${BACKEND_URL}/api/v1/campaigns?page=${page}&limit=${limit}`,
     );
 
     // Check if response has pagination structure
@@ -277,7 +292,16 @@ export async function fetchCampaigns(page: number = 1, limit: number = 12) {
       hasMore: endIndex < allCampaigns.length,
     };
   } catch (error) {
-    console.error("Error fetching campaigns:", (error as Error).message);
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return {
+        campaigns: [],
+        total: 0,
+        totalPages: 0,
+        currentPage: 1,
+        hasMore: false,
+      };
+    }
+    console.warn("Notice fetching campaigns:", (error as Error).message);
     return {
       campaigns: [],
       total: 0,
@@ -290,7 +314,7 @@ export async function fetchCampaigns(page: number = 1, limit: number = 12) {
 
 export async function fetchOcicatTokenPrice() {
   const pairAddress = "0x1df65d3a75AeCd000A9c17c97E99993aF01DbcD1";
-  const apiUrl = `https://api.dexscreener.com/latest/dex/pairs/bsc/0x1df65d3a75AeCd000A9c17c97E99993aF01DbcD1`;
+  const apiUrl = `https://api.dexscreener.com/latest/dex/pairs/bsc/${pairAddress}`;
 
   try {
     const response = await axios.get(apiUrl);
@@ -391,11 +415,7 @@ export interface CreateCommentPayload {
 
 export async function createComment(payload: CreateCommentPayload) {
   try {
-    const response = await axios.post(
-      `${BACKEND_URL}/api/v1/comments`,
-      payload,
-    );
-    // console.log("Comment created:", response.data);
+    await axios.post(`${BACKEND_URL}/api/v1/comments`, payload);
   } catch (error) {
     console.error("Error creating comment:", (error as Error).message);
   }

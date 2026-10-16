@@ -148,6 +148,13 @@ const createOnboard = () => {
         rpcUrl: CONSTANTS.BSC_RPC_URL,
         blockExplorerUrl: "https://bscscan.com",
       },
+      {
+        id: "0x61", // 97 in hex (BSC Testnet)
+        token: "tBNB",
+        label: "BNB Smart Chain Testnet",
+        rpcUrl: "https://data-seed-prebsc-1-s1.binance.org:8545",
+        blockExplorerUrl: "https://testnet.bscscan.com",
+      },
     ],
     appMetadata: {
       name: "MrFud.fun",

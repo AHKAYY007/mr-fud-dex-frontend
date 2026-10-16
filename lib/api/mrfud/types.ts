@@ -1,4 +1,3 @@
- 
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -127,6 +126,7 @@ export type PrepareLimitOrderDto = {
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string;
+  priceType?: "cap" | "market";
 };
 
 export type LimitOrderPrepareResponseDto = {
