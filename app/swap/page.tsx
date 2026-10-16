@@ -153,6 +153,7 @@ export default function SwapPage() {
     txTo,
     txData,
     txValue,
+    isRateLimited,
     isLoading: isQuoteLoading,
     error: quoteError,
   } = useSwapQuote(
@@ -160,7 +161,7 @@ export default function SwapPage() {
     buyToken,
     sellAmount,
     userSlippage,
-    500,
+    1500,
     isAutoSlippage,
   );
 
@@ -452,10 +453,12 @@ export default function SwapPage() {
   // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
   const performMarketSwap = async () => {
     setIsSwapping(true);
+    setTxHash(undefined);
+    setTxErrorMessage(undefined);
     setTxModalStatus("awaiting_wallet");
 
     try {
-      let hash: `0x${string}`;
+      let hash: `0x${string}` | undefined = undefined;
       const ZERO_ADDRESS =
         "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
 
@@ -495,13 +498,93 @@ export default function SwapPage() {
             args: [amountIn, minEthOut, ZERO_ADDRESS],
           });
         }
-      } else if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
-        // Case B: OpenOcean Aggregator Swap
-        let execTo = txTo;
-        let execData = txData;
-        let execValue = txValue;
+      } else {
+        // Handle DEX aggregator with graceful on-chain fallback
+        let openOceanSuccess = false;
 
-        if (!execTo || !execData) {
+        if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
+          let execTo = txTo;
+          let execData = txData;
+          let execValue = txValue;
+
+          if (!execTo || !execData) {
+            const isSellBNB =
+              sellToken.symbol === "BNB" ||
+              sellToken.address.toLowerCase() ===
+                NATIVE_BNB_ADDRESS.toLowerCase();
+            const isBuyBNB =
+              buyToken.symbol === "BNB" ||
+              buyToken.address.toLowerCase() ===
+                NATIVE_BNB_ADDRESS.toLowerCase();
+
+            try {
+              const swapRes = await fetchOpenOceanSwap({
+                chainId: chainId ?? 56,
+                account: address,
+                inTokenAddress: isSellBNB
+                  ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+                  : sellToken.address,
+                outTokenAddress: isBuyBNB
+                  ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+                  : buyToken.address,
+                amount: sellAmount,
+                inTokenDecimals: sellToken.decimals || 18,
+                slippage: effectiveSlippage.toString(),
+              });
+
+              if (
+                swapRes.code === 200 &&
+                swapRes.data?.to &&
+                swapRes.data?.data
+              ) {
+                execTo = swapRes.data.to;
+                execData = swapRes.data.data;
+                execValue = swapRes.data.value
+                  ? BigInt(swapRes.data.value)
+                  : isSellBNB
+                    ? parseEther(sellAmount)
+                    : BigInt(0);
+              }
+            } catch (ooErr) {
+              console.warn(
+                "OpenOcean swap preparation failed or rate-limited. Falling back to PancakeSwap V2:",
+                ooErr,
+              );
+            }
+          }
+
+          if (execTo && execData) {
+            try {
+              hash = await sendTransactionAsync({
+                to: execTo as `0x${string}`,
+                data: execData as `0x${string}`,
+                value: execValue || BigInt(0),
+              });
+              openOceanSuccess = true;
+            } catch (txErr) {
+              // If user rejected wallet approval, propagate error directly
+              const errStr = String(txErr);
+              if (
+                errStr.includes("User rejected") ||
+                errStr.includes("User denied")
+              ) {
+                throw txErr;
+              }
+              console.warn(
+                "OpenOcean execution rejected on-chain, falling back to PancakeSwap V2 router:",
+                txErr,
+              );
+            }
+          }
+        }
+
+        // Case C: Standard PancakeSwap V2 Execution (Direct or Fallback)
+        if (!openOceanSuccess) {
+          if (!address) {
+            throw new Error("Wallet not connected");
+          }
+          const routerAddress = CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
+          const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS;
           const isSellBNB =
             sellToken.symbol === "BNB" ||
             sellToken.address.toLowerCase() ===
@@ -509,108 +592,69 @@ export default function SwapPage() {
           const isBuyBNB =
             buyToken.symbol === "BNB" ||
             buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
+          const sellAddress = isSellBNB
+            ? WBNB
+            : isAddress(sellToken.address)
+              ? sellToken.address
+              : WBNB;
+          const buyAddress = isBuyBNB
+            ? WBNB
+            : isAddress(buyToken.address)
+              ? buyToken.address
+              : WBNB;
 
-          const swapRes = await fetchOpenOceanSwap({
-            chainId: chainId ?? 56,
-            account: address,
-            inTokenAddress: isSellBNB
-              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
-              : sellToken.address,
-            outTokenAddress: isBuyBNB
-              ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
-              : buyToken.address,
-            amount: sellAmount,
-            inTokenDecimals: sellToken.decimals || 18,
-            slippage: effectiveSlippage.toString(),
-          });
+          const path: `0x${string}`[] =
+            isSellBNB || isBuyBNB
+              ? [sellAddress, buyAddress]
+              : [sellAddress, WBNB, buyAddress];
 
-          if (swapRes.code === 200 && swapRes.data?.to && swapRes.data?.data) {
-            execTo = swapRes.data.to;
-            execData = swapRes.data.data;
-            execValue = swapRes.data.value
-              ? BigInt(swapRes.data.value)
-              : isSellBNB
-                ? parseEther(sellAmount)
-                : BigInt(0);
+          const deadline = BigInt(
+            Math.floor(Date.now() / 1000) + (deadlineMinutes || 20) * 60,
+          );
+          const amountInUnits = parseUnits(
+            sellAmount,
+            sellToken.decimals || 18,
+          );
+          const minOutUnits = exactMinOutUnits
+            ? BigInt(exactMinOutUnits)
+            : parseUnits(
+                minimumReceived && parseFloat(minimumReceived) > 0
+                  ? minimumReceived
+                  : "0",
+                buyToken.decimals || 18,
+              );
+
+          if (isSellBNB) {
+            hash = await writeContractAsync({
+              address: routerAddress,
+              abi: PancakeRouterABI,
+              functionName:
+                "swapExactETHForTokensSupportingFeeOnTransferTokens",
+              args: [minOutUnits, path, address, deadline],
+              value: amountInUnits,
+            });
+          } else if (isBuyBNB) {
+            hash = await writeContractAsync({
+              address: routerAddress,
+              abi: PancakeRouterABI,
+              functionName:
+                "swapExactTokensForETHSupportingFeeOnTransferTokens",
+              args: [amountInUnits, minOutUnits, path, address, deadline],
+            });
           } else {
-            throw new Error(
-              swapRes.error ||
-                "Failed to fetch OpenOcean swap transaction data.",
-            );
+            hash = await writeContractAsync({
+              address: routerAddress,
+              abi: PancakeRouterABI,
+              functionName:
+                "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+              args: [amountInUnits, minOutUnits, path, address, deadline],
+            });
           }
         }
+      }
 
-        hash = await sendTransactionAsync({
-          to: execTo as `0x${string}`,
-          data: execData as `0x${string}`,
-          value: execValue || BigInt(0),
-        });
-      } else {
-        // Case C: Standard PancakeSwap V2 Execution (Universal Fallback)
-        if (!address) {
-          throw new Error("Wallet not connected");
-        }
-        const routerAddress = CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS;
-        const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS;
-        const isSellBNB =
-          sellToken.symbol === "BNB" ||
-          sellToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
-        const isBuyBNB =
-          buyToken.symbol === "BNB" ||
-          buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
-        const sellAddress = isSellBNB
-          ? WBNB
-          : isAddress(sellToken.address)
-            ? sellToken.address
-            : WBNB;
-        const buyAddress = isBuyBNB
-          ? WBNB
-          : isAddress(buyToken.address)
-            ? buyToken.address
-            : WBNB;
-
-        const path: `0x${string}`[] =
-          isSellBNB || isBuyBNB
-            ? [sellAddress, buyAddress]
-            : [sellAddress, WBNB, buyAddress];
-
-        const deadline = BigInt(
-          Math.floor(Date.now() / 1000) + (deadlineMinutes || 20) * 60,
-        );
-        const amountInUnits = parseUnits(sellAmount, sellToken.decimals || 18);
-        const minOutUnits = exactMinOutUnits
-          ? BigInt(exactMinOutUnits)
-          : parseUnits(
-              minimumReceived && parseFloat(minimumReceived) > 0
-                ? minimumReceived
-                : "0",
-              buyToken.decimals || 18,
-            );
-
-        if (isSellBNB) {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName: "swapExactETHForTokensSupportingFeeOnTransferTokens",
-            args: [minOutUnits, path, address, deadline],
-            value: amountInUnits,
-          });
-        } else if (isBuyBNB) {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens",
-            args: [amountInUnits, minOutUnits, path, address, deadline],
-          });
-        } else {
-          hash = await writeContractAsync({
-            address: routerAddress,
-            abi: PancakeRouterABI,
-            functionName:
-              "swapExactTokensForTokensSupportingFeeOnTransferTokens",
-            args: [amountInUnits, minOutUnits, path, address, deadline],
-          });
-        }
+      if (!hash) {
+        throw new Error("No transaction was executed.");
       }
 
       setTxHash(hash);
@@ -868,6 +912,20 @@ export default function SwapPage() {
           : adjusted.toFixed(4)
         : adjusted.toPrecision(4);
     setLimitPrice(formatted);
+  };
+
+  const handleSelectMarketPrice = () => {
+    setPriceType("market");
+    setAppliedPercentage(null);
+    if (exchangeRate > 0) {
+      const formatted =
+        exchangeRate >= 1
+          ? exchangeRate >= 100
+            ? exchangeRate.toFixed(2)
+            : exchangeRate.toFixed(4)
+          : exchangeRate.toPrecision(4);
+      setLimitPrice(formatted);
+    }
   };
 
   // Ticker items populated with real live data
@@ -1288,56 +1346,39 @@ export default function SwapPage() {
             {/* Limit Order Specific Controls */}
             {activeTab === "limit" && (
               <div className="w-full flex flex-col gap-3 pt-1 animate-in fade-in duration-200">
-                <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-2">
+                <div className="w-full bg-[#031C32] rounded-[20px] p-4 flex flex-col gap-3">
+                  {/* Top Header Row: Status Label & Price Cap / Market Price Switcher */}
                   <div className="w-full flex items-center justify-between">
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-[#A2DAEC] uppercase tracking-wider">
-                        {appliedPercentage !== null && appliedPercentage < 0
-                          ? "BUY CHEAPER"
-                          : appliedPercentage !== null && appliedPercentage > 0
-                            ? "SELL HIGHER"
-                            : parseFloat(limitPrice) < exchangeRate &&
-                                parseFloat(limitPrice) > 0
-                              ? "BUY CHEAPER"
-                              : "SELL HIGHER"}
-                      </span>
-                      <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[7px] text-white">
-                        $
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] font-bold text-[#A2DAEC] uppercase tracking-wider">
+                          {appliedPercentage !== null && appliedPercentage < 0
+                            ? "BUY CHEAPER"
+                            : appliedPercentage !== null &&
+                                appliedPercentage > 0
+                              ? "SELL HIGHER"
+                              : parseFloat(limitPrice) < exchangeRate &&
+                                  parseFloat(limitPrice) > 0
+                                ? "BUY CHEAPER"
+                                : "SELL HIGHER"}
+                        </span>
+                        <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[7px] text-white">
+                          $
+                        </div>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-[#A2DAEC] uppercase">
-                        GASLESS : EIP-712
-                      </span>
-                      <span className="text-[9px] text-[#00C950] font-semibold">
+                      <span className="text-[9px] text-[#00C950] font-semibold bg-[#00C950]/10 px-1.5 py-0.5 rounded border border-[#00C950]/20">
                         ⚡ ZERO GAS
                       </span>
                     </div>
-                  </div>
-
-                  <div className="w-full flex items-center justify-between gap-4">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={limitPrice}
-                      onChange={(e) => {
-                        setLimitPrice(e.target.value);
-                        setAppliedPercentage(null);
-                        setPriceType("cap");
-                      }}
-                      className="w-full bg-transparent text-[30px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px]"
-                    />
 
                     {/* Price Type Selector: Price Cap vs Market Price */}
-                    <div className="flex items-center bg-[#174975] border border-[rgba(66,70,86,0.1)] rounded-full p-0.5 shadow-sm min-w-max">
+                    <div className="flex items-center bg-[#174975] border border-white/10 rounded-full p-0.5 shadow-sm">
                       <button
                         type="button"
                         onClick={() => {
                           setPriceType("cap");
                         }}
-                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
                           priceType === "cap"
                             ? "bg-[#00C3FE] text-black shadow-sm font-semibold"
                             : "text-[#DFE2F2] hover:text-white"
@@ -1347,20 +1388,8 @@ export default function SwapPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setPriceType("market");
-                          setAppliedPercentage(null);
-                          const formatted =
-                            exchangeRate > 0
-                              ? exchangeRate >= 1
-                                ? exchangeRate >= 100
-                                  ? exchangeRate.toFixed(2)
-                                  : exchangeRate.toFixed(4)
-                                : exchangeRate.toPrecision(4)
-                              : "";
-                          setLimitPrice(formatted);
-                        }}
-                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
+                        onClick={handleSelectMarketPrice}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
                           priceType === "market"
                             ? "bg-[#00C3FE] text-black shadow-sm font-semibold"
                             : "text-[#DFE2F2] hover:text-white"
@@ -1371,89 +1400,109 @@ export default function SwapPage() {
                     </div>
                   </div>
 
-                  <div className="w-full flex items-center justify-between flex-wrap gap-2">
+                  {/* Price Input Row */}
+                  <div className="w-full flex flex-col gap-1">
+                    <div className="w-full flex items-baseline justify-between gap-3">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={limitPrice}
+                        onChange={(e) => {
+                          setLimitPrice(e.target.value);
+                          setAppliedPercentage(null);
+                          setPriceType("cap");
+                        }}
+                        className="w-full bg-transparent text-[32px] font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-tight"
+                      />
+                      <span className="text-xs font-medium text-gray-400 shrink-0">
+                        {buyToken.symbol} per {sellToken.symbol}
+                      </span>
+                    </div>
                     <span className="text-sm font-normal text-[rgba(195,197,217,0.6)]">
                       ${limitPriceUSD}
                     </span>
+                  </div>
 
-                    {/* Quick Percentage Presets: Negative values for buying cheaper, Positive values for selling higher */}
-                    <div className="flex items-center gap-1 flex-wrap">
-                      <span className="text-[10px] text-gray-400 font-medium mr-0.5">
-                        Buy cheaper:
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(-50)}
-                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === -50
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        -50%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(-20)}
-                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === -20
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        -20%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(-10)}
-                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === -10
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        -10%
-                      </button>
-
-                      <div className="h-3 w-[1px] bg-white/10 mx-0.5" />
-
-                      <span className="text-[10px] text-gray-400 font-medium mr-0.5">
-                        Sell higher:
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(10)}
-                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === 10
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        +10%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(20)}
-                        className={`h-6 px-2 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === 20
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        +20%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPercentage(50)}
-                        className={`h-6 px-2.5 rounded-[5px] text-xs font-medium transition-all ${
-                          appliedPercentage === 50
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:opacity-90 active:scale-95"
-                        }`}
-                      >
-                        +50%
-                      </button>
-                    </div>
+                  {/* Clean Single Horizontal Preset Bar */}
+                  <div className="grid grid-cols-7 gap-1.5 w-full pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(-50)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === -50
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      -50%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(-20)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === -20
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      -20%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(-10)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === -10
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      -10%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSelectMarketPrice}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "market"
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      Market
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(10)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === 10
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      +10%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(20)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === 20
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      +20%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPercentage(50)}
+                      className={`h-7 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center ${
+                        priceType === "cap" && appliedPercentage === 50
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] text-[#DFE2F2] hover:text-white hover:bg-[#1f5c94] active:scale-95"
+                      }`}
+                    >
+                      +50%
+                    </button>
                   </div>
                 </div>
 
@@ -1612,6 +1661,22 @@ export default function SwapPage() {
               </div>
             )}
           </div>
+
+          {/* DEX Aggregator Rate Limit Notification Banner */}
+          {isRateLimited && !isHoneypotDetected && (
+            <div className="w-full rounded-xl p-3 text-xs flex items-center justify-between gap-2.5 bg-[#00C3FE]/10 border border-[#00C3FE]/30 text-[#DFE2F2] animate-in fade-in duration-200">
+              <div className="flex items-center gap-2">
+                <span className="text-sm">⚡</span>
+                <span className="text-[11px] leading-tight">
+                  Aggregator busy — auto-routing via{" "}
+                  <strong className="text-white">PancakeSwap V2</strong> router.
+                </span>
+              </div>
+              <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#00C3FE]/20 text-[#00C3FE] uppercase tracking-wider">
+                Fallback Active
+              </span>
+            </div>
+          )}
 
           {/* Honeypot Hard Block Banner */}
           {isHoneypotDetected && (
@@ -1805,10 +1870,12 @@ export default function SwapPage() {
               className="w-full h-[45px] rounded-[29px] bg-white relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               <div
-                className="absolute top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center transition-all duration-700 ease-in-out"
-                style={{
-                  left: isSwapping ? "calc(100% - 61px)" : "0px",
-                }}
+                className="absolute top-0 bottom-0 w-[61px] bg-[#00C3FE]/15 rounded-[31px] flex items-center justify-center pointer-events-none"
+                style={
+                  isSwapping
+                    ? { animation: "swapArrowGlider 2.8s ease-in-out infinite" }
+                    : { left: "0px", transition: "left 0.4s ease-out" }
+                }
               >
                 <svg
                   width="24"

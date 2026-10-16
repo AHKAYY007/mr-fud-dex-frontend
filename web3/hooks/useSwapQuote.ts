@@ -23,6 +23,7 @@ export interface SwapQuoteResult {
   txData?: `0x${string}`;
   txValue?: bigint;
   isLoading: boolean;
+  isRateLimited: boolean;
   error: string | null;
   refetchQuote: () => void;
 }
@@ -49,7 +50,7 @@ export function useSwapQuote(
   buyToken: TokenItem,
   sellAmount: string,
   slippagePercent: number = 1.0,
-  debounceMs: number = 500,
+  debounceMs: number = 1500,
   isAutoSlippage: boolean = false,
 ) {
   const [debouncedSellAmount, setDebouncedSellAmount] = useState(sellAmount);
@@ -277,6 +278,7 @@ export function useSwapQuote(
       }
 
       // Case B: OpenOcean Aggregator Route
+      let isAggregatorRateLimited = false;
       try {
         const initialSlippage = isAutoSlippage
           ? defaultAutoSlippage
@@ -293,6 +295,10 @@ export function useSwapQuote(
           slippage: initialSlippage,
           account: userAddress,
         });
+
+        if (openOceanRes.code === 429) {
+          isAggregatorRateLimited = true;
+        }
 
         if (openOceanRes.code === 200 && openOceanRes.data) {
           const ooData = openOceanRes.data;
@@ -356,6 +362,7 @@ export function useSwapQuote(
             txTo: ooData.to ? ooData.to : undefined,
             txData: ooData.data ? ooData.data : undefined,
             txValue: ooData.value ? BigInt(ooData.value) : undefined,
+            isRateLimited: false,
           };
         }
       } catch {
@@ -442,11 +449,12 @@ export function useSwapQuote(
         minOutUnits: minOutStr,
         routePath: pathSymbols,
         routeType: "PancakeSwap V2" as const,
+        isRateLimited: isAggregatorRateLimited,
       };
     },
     enabled: Boolean(parseFloat(debouncedSellAmount) > 0),
-    staleTime: 25_000,
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: false,
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -483,6 +491,7 @@ export function useSwapQuote(
     txData: data?.txData,
     txValue: data?.txValue,
     isLoading,
+    isRateLimited: Boolean(data?.isRateLimited),
     error: error ? "Insufficient liquidity for this trade" : null,
     refetchQuote: refetch,
   };

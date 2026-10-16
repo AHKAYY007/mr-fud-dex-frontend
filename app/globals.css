@@ -98,6 +98,29 @@
       background: transparent;
     }
   }
+
+  @keyframes swapArrowGlider {
+    0% {
+      left: 0px;
+      opacity: 1;
+    }
+    85% {
+      left: calc(100% - 61px);
+      opacity: 1;
+    }
+    92% {
+      left: calc(100% - 61px);
+      opacity: 0.2;
+    }
+    96% {
+      left: 0px;
+      opacity: 0.2;
+    }
+    100% {
+      left: 0px;
+      opacity: 1;
+    }
+  }
 }
 * {
   outline: none !important;

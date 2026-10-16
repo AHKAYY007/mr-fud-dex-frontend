@@ -4,7 +4,7 @@ import axios from "axios";
 
 const fetchFreshBNBPrice = () => {
   return Promise.any([
-    // Binance public ticker (fastest, ~50-80ms)
+    // Binance public ticker (fastest, ~50-80ms, no API key needed)
     axios
       .get("https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT", {
         timeout: 3000,
@@ -12,18 +12,6 @@ const fetchFreshBNBPrice = () => {
       .then((res) => {
         const val = parseFloat(res.data?.price);
         if (isNaN(val) || val <= 0) throw new Error("Invalid Binance price");
-        return val;
-      }),
-
-    // CryptoCompare public price API (reliable secondary)
-    axios
-      .get("https://min-api.cryptocompare.com/data/price?fsym=BNB&tsyms=USD", {
-        timeout: 3000,
-      })
-      .then((res) => {
-        const val = parseFloat(res.data?.USD);
-        if (isNaN(val) || val <= 0)
-          throw new Error("Invalid CryptoCompare price");
         return val;
       }),
 
