@@ -26,7 +26,7 @@ export interface TransactionLifecycleModalProps {
   onIncreaseSlippageRetry?: () => void;
 }
 
-export function humanizeWeb3Error(err?: string) {
+export function humanizeWeb3Error(err?: string, actionTitle?: string) {
   if (!err) {
     return {
       title: "Transaction Failed",
@@ -34,6 +34,7 @@ export function humanizeWeb3Error(err?: string) {
     };
   }
 
+  const isLimit = actionTitle?.toLowerCase().includes("limit");
   const lower = err.toLowerCase();
 
   if (lower.includes("rejected") || lower.includes("denied")) {
@@ -44,9 +45,10 @@ export function humanizeWeb3Error(err?: string) {
   }
 
   if (
-    lower.includes("insufficient_output_amount") ||
-    lower.includes("slippage") ||
-    lower.includes("transfer_failed")
+    !isLimit &&
+    (lower.includes("insufficient_output_amount") ||
+      lower.includes("slippage") ||
+      lower.includes("transfer_failed"))
   ) {
     return {
       title: "Price Moved Too Fast",
@@ -128,8 +130,8 @@ export default function TransactionLifecycleModal({
   onIncreaseSlippageRetry,
 }: TransactionLifecycleModalProps) {
   const parsedError = useMemo(
-    () => humanizeWeb3Error(errorMessage),
-    [errorMessage],
+    () => humanizeWeb3Error(errorMessage, actionTitle),
+    [errorMessage, actionTitle],
   );
 
   useEffect(() => {
