@@ -37,6 +37,7 @@ export interface TokenItem {
   SvgIcon?: FC<ComponentProps<"svg">>;
   image?: string;
   priceUSD: number;
+  marketCap?: number;
   change24h?: number;
   curveAddress?: string;
   isCustom?: boolean;

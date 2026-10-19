@@ -98,36 +98,55 @@
       background: transparent;
     }
   }
+}
 
-  @keyframes swapArrowGlider {
-    0% {
-      left: 0px;
-      opacity: 1;
-    }
-    85% {
-      left: calc(100% - 61px);
-      opacity: 1;
-    }
-    92% {
-      left: calc(100% - 61px);
-      opacity: 0.2;
-    }
-    96% {
-      left: 0px;
-      opacity: 0.2;
-    }
-    100% {
-      left: 0px;
-      opacity: 1;
-    }
+@theme inline {
+  --font-inter: var(--font-inter, 'Inter', sans-serif);
+  --font-geist: var(--font-geist, 'Geist', 'GeistVF', sans-serif);
+  --font-sans: var(--font-inter, 'Inter', sans-serif);
+}
+
+@keyframes swapArrowGlider {
+  0% {
+    left: 0px;
+    opacity: 1;
+  }
+  75% {
+    left: calc(100% - 61px);
+    opacity: 1;
+  }
+  85% {
+    left: calc(100% - 61px);
+    opacity: 0.2;
+  }
+  90% {
+    left: 0px;
+    opacity: 0;
+  }
+  100% {
+    left: 0px;
+    opacity: 1;
   }
 }
+
+.animate-swap-arrow-glider {
+  animation: swapArrowGlider 2.8s ease-in-out infinite;
+  will-change: left, opacity;
+}
+
 * {
   outline: none !important;
 }
 
 @font-face {
   font-family: 'GeistVF';
+  src: url('/fonts/GeistVF.woff') format('woff');
+  font-weight: 100 900; /* supports variable range */
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist';
   src: url('/fonts/GeistVF.woff') format('woff');
   font-weight: 100 900; /* supports variable range */
   font-style: normal;
@@ -149,7 +168,6 @@
 }
 
 :root {
-  --font-geist-sans: 'GeistVF';
   --GasoekOne-Regular: "GasoekOne-Regular";
   --geometric-slabserif-703-bold-condensed-bt:'geometric-slabserif-703-bold-condensed-bt';
 }
@@ -175,8 +193,16 @@ input[type="number"] {
     font-family: var(--geometric-slabserif-703-bold-condensed-bt), sans-serif;
 }
 
+.font-inter, [class*="font-['Inter']"] {
+  font-family: var(--font-inter, 'Inter', sans-serif) !important;
+}
+
+.font-geist, [class*="font-['Geist']"] {
+  font-family: var(--font-geist, 'Geist', 'GeistVF', sans-serif) !important;
+}
+
 body {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-inter, 'Inter', sans-serif);
 }
 
 

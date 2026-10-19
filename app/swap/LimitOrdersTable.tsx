@@ -8,10 +8,76 @@ import {
   BackendLimitOrder,
 } from "@/web3/hooks/useBackendLimitOrders";
 import { useLimitOrderStore, LimitOrder } from "@/store/limitOrderStore";
+import { formatWalletAddress, toPlainString } from "@/lib/utils";
+import {
+  BNB as BNBSvg,
+  USDC as USDCSvg,
+  ETH as ETHSvg,
+  USDT as USDTSvg,
+  DAI as DAISvg,
+  XVS as XVSSvg,
+} from "@/components/svgs";
 import toast from "react-hot-toast";
 
 interface LimitOrdersTableProps {
   onClose?: () => void;
+}
+
+function TokenIcon({ symbol, size = 29 }: { symbol: string; size?: number }) {
+  const s = symbol.toUpperCase();
+  const style = { width: `${size}px`, height: `${size}px` };
+
+  if (s === "BNB" || s === "WBNB") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <BNBSvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+  if (s === "USDC") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <USDCSvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+  if (s === "ETH") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <ETHSvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+  if (s === "USDT") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <USDTSvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+  if (s === "DAI") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <DAISvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+  if (s === "XVS") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <XVSSvg className="w-full h-full rounded-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={style}
+      className="rounded-full bg-gradient-to-br from-[#00C3FE] to-[#0077D3] flex items-center justify-center text-white text-[9px] font-bold shrink-0 uppercase shadow-sm"
+    >
+      {symbol.slice(0, 2)}
+    </div>
+  );
 }
 
 function formatOrderAmount(amount?: string, decimals = 18) {
@@ -22,17 +88,62 @@ function formatOrderAmount(amount?: string, decimals = 18) {
       const parsed = parseFloat(formatted);
       return parsed > 0
         ? parsed < 0.0001
-          ? parsed.toExponential(2)
+          ? toPlainString(formatted)
           : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 })
-        : formatted;
+        : toPlainString(formatted);
     } catch {
-      return amount;
+      return toPlainString(amount);
     }
   }
   const parsed = parseFloat(amount);
   return isNaN(parsed)
-    ? amount
-    : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    ? toPlainString(amount)
+    : parsed < 0.0001 && parsed > 0
+      ? toPlainString(amount)
+      : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 });
+}
+
+function formatOrderTimestamp(timestamp?: number): string {
+  if (!timestamp) return "";
+  const d = new Date(timestamp);
+  if (isNaN(d.getTime())) return "";
+  const day = d.getDate();
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const month = months[d.getMonth()];
+  const year = d.getFullYear();
+  const hours = String(d.getHours()).padStart(2, "0");
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  const secs = String(d.getSeconds()).padStart(2, "0");
+  return `${day} ${month}, ${year} . ${hours}:${mins}:${secs} (+01)`;
+}
+
+function formatTimeAgo(timestamp: number): string {
+  if (!timestamp) return "3 mths ago";
+  const diffMs = Date.now() - timestamp;
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  const diffDays = Math.floor(diffHrs / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+  const diffMonths = Math.floor(diffDays / 30);
+  if (diffMonths < 12) return `${diffMonths} mths ago`;
+  return `${diffMonths} mths ago`;
 }
 
 interface ErrorBoundaryProps {
@@ -72,7 +183,7 @@ export class LimitOrdersErrorBoundary extends React.Component<
         <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <span className="text-xs font-bold text-white">
-              Your Limit Orders
+              Your Limit orders
             </span>
             {this.props.onClose && (
               <button
@@ -86,11 +197,6 @@ export class LimitOrdersErrorBoundary extends React.Component<
           <div className="py-6 flex flex-col items-center justify-center text-center gap-2">
             <p className="text-gray-300 text-xs font-medium">
               Unable to load limit orders from the current wallet RPC provider.
-            </p>
-            <p className="text-gray-400 text-[11px] max-w-sm">
-              Your wallet provider may be using a temporary session or private
-              RPC. You can still create and manage orders once connected to
-              standard BSC network.
             </p>
             <button
               onClick={this.handleRetry}
@@ -108,26 +214,18 @@ export class LimitOrdersErrorBoundary extends React.Component<
 
 function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
   const { address, isConnected } = useAccount();
-  const [activeTab, setActiveTab] = useState<"open" | "history">("open");
-  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const [editPrice, setEditPrice] = useState<string>("");
 
   // Backend orders & live cancel
   const {
     orders: backendOrders,
     isLoadingOrders,
-    isRefetchingOrders,
     cancelOrder: cancelBackendOrder,
     isCancellingOrder,
-    refreshOrders,
   } = useBackendLimitOrders();
 
-  // Local fallback store (select stable state.orders reference to prevent infinite re-render loop)
+  // Local fallback store
   const storeOrders = useLimitOrderStore((state) => state.orders);
   const cancelLocalOrder = useLimitOrderStore((state) => state.cancelOrder);
-  const updateOrderPrice = useLimitOrderStore(
-    (state) => state.updateOrderPrice,
-  );
 
   const localOrders = React.useMemo(() => {
     if (!address) return storeOrders || [];
@@ -139,7 +237,7 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
     );
   }, [storeOrders, address]);
 
-  // Combine backend orders with local orders (avoiding duplicates by orderHash or id)
+  // Combine backend orders with local orders
   const allOrders: Array<LimitOrder & { backendOrderHash?: string }> =
     React.useMemo(() => {
       const safeBackend = Array.isArray(backendOrders) ? backendOrders : [];
@@ -168,6 +266,8 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
         return {
           id: bo.orderHash || bo.id || `be-order-${idx}`,
           backendOrderHash: bo.orderHash,
+          txHash: bo.orderHash,
+          orderHash: bo.orderHash,
           walletAddress: bo.maker || address || "",
           orderType: "Limit Sell",
           sellTokenSymbol: bo.makerTokenSymbol || "TOKEN",
@@ -197,11 +297,6 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
       return [...formattedBackend, ...nonDuplicateLocal];
     }, [backendOrders, localOrders, address]);
 
-  const openOrders = allOrders.filter((o) => o.status === "open");
-  const historyOrders = allOrders.filter((o) => o.status !== "open");
-
-  const displayedOrders = activeTab === "open" ? openOrders : historyOrders;
-
   const handleCancel = async (
     order: LimitOrder & { backendOrderHash?: string },
   ) => {
@@ -222,212 +317,221 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
     }
   };
 
-  const handleStartEdit = (order: LimitOrder) => {
-    setEditingOrderId(order.id);
-    setEditPrice(order.targetPrice);
-  };
-
-  const handleSaveEdit = (orderId: string) => {
-    if (!editPrice || parseFloat(editPrice) <= 0) {
-      toast.error("Please enter a valid target price");
-      return;
-    }
-    updateOrderPrice(orderId, editPrice);
-    setEditingOrderId(null);
-    toast.success("Updated limit order target price!");
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success("Order hash copied to clipboard!");
   };
 
   return (
-    <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl animate-in fade-in duration-200">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between border-b border-white/10 pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveTab("open")}
-            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
-              activeTab === "open"
-                ? "bg-[#00C3FE] text-black shadow-md shadow-[#00C3FE]/20"
-                : "text-gray-400 hover:text-white"
-            }`}
+    <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-200">
+      {/* 1. Header: Matching uploaded_media_1792250826042.png */}
+      <div className="w-full flex items-center justify-between py-1">
+        <span className="font-['Geist'] text-white text-base md:text-lg font-medium">
+          Your Limit orders
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-[#38B9FF] hover:text-white transition-colors cursor-pointer p-1"
+          title={onClose ? "Close limit orders" : "Toggle limit orders"}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            Open Orders ({openOrders.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("history")}
-            className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
-              activeTab === "history"
-                ? "bg-[#00C3FE] text-black shadow-md shadow-[#00C3FE]/20"
-                : "text-gray-400 hover:text-white"
-            }`}
-          >
-            Order History ({historyOrders.length})
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => refreshOrders()}
-            disabled={isLoadingOrders || isRefetchingOrders}
-            title="Refresh order statuses from blockchain"
-            className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition-colors border border-white/10 disabled:opacity-40 flex items-center gap-1 text-xs"
-          >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className={isRefetchingOrders ? "animate-spin" : ""}
-            >
-              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
-            </svg>
-            <span className="hidden sm:inline text-[11px]">Sync</span>
-          </button>
-
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
-            >
-              ✕
-            </button>
-          )}
-        </div>
+            <path d="M6 9L12 15L18 9" />
+          </svg>
+        </button>
       </div>
 
-      {/* Orders List / Table */}
+      {/* Subheader History */}
+      <span className="font-['Inter'] font-medium text-xs text-white">
+        History
+      </span>
+
+      {/* Orders List matching Figma Frame 1000003209 */}
       {isLoadingOrders ? (
-        <div className="w-full py-8 flex flex-col items-center justify-center text-center gap-1.5">
+        <div className="w-full bg-[#154A7E] rounded-[11px] py-8 flex flex-col items-center justify-center text-center gap-1.5 shadow-md">
           <span className="text-gray-400 text-xs animate-pulse">
-            Loading orders from backend database...
+            Loading orders...
           </span>
         </div>
-      ) : displayedOrders.length === 0 ? (
-        <div className="w-full py-8 flex flex-col items-center justify-center text-center gap-1.5">
-          <span className="text-gray-400 text-xs">
-            {activeTab === "open"
-              ? "No open limit orders found."
-              : "No past limit orders found."}
+      ) : allOrders.length === 0 ? (
+        <div className="w-full bg-[#154A7E] rounded-[11px] py-8 flex flex-col items-center justify-center text-center gap-1.5 shadow-md">
+          <span className="text-gray-300 text-xs">
+            No limit orders or history found.
           </span>
           {!isConnected && (
-            <span className="text-[11px] text-gray-500">
+            <span className="text-[11px] text-gray-400">
               Connect your wallet to see your active orders.
             </span>
           )}
         </div>
       ) : (
-        <div className="w-full flex flex-col gap-2 overflow-x-auto">
-          {displayedOrders.map((order) => {
-            const isEditing = editingOrderId === order.id;
+        <div className="w-full flex flex-col gap-2.5">
+          {/* Limit Orders (Open, Filled, Cancelled) */}
+          {allOrders.map((order) => {
+            const hash =
+              order.txHash ||
+              order.backendOrderHash ||
+              order.orderHash ||
+              (order.id.startsWith("0x") ? order.id : undefined);
+
+            const displayHash = hash || order.walletAddress || "";
 
             return (
               <div
                 key={order.id}
-                className="w-full bg-white/5 border border-white/10 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                className="w-full bg-[#154A7E] rounded-[11px] p-[14px_13px] flex flex-col gap-2 shadow-md hover:bg-[#1a558f] transition-all"
               >
-                {/* Order Information */}
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white flex items-center gap-1">
-                      {order.sellTokenSymbol}
-                      <span className="text-gray-400 font-normal">→</span>
-                      {order.buyTokenSymbol}
-                    </span>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
-                        order.status === "open"
-                          ? "bg-[#00C3FE]/20 text-[#00C3FE] border border-[#00C3FE]/30"
-                          : order.status === "filled"
-                            ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                            : "bg-red-500/20 text-red-400 border border-red-500/30"
-                      }`}
-                    >
-                      {order.status}
-                    </span>
-                    {order.backendOrderHash ? (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
-                        Backend DB
-                      </span>
-                    ) : (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
-                        EIP-712 Gasless
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
-                    <span>
-                      Selling:{" "}
-                      <strong className="text-gray-200">
-                        {order.sellAmount} {order.sellTokenSymbol}
-                      </strong>
-                    </span>
-                    <span>
-                      Est. Receive:{" "}
-                      <strong className="text-gray-200">
-                        {order.buyAmount} {order.buyTokenSymbol}
-                      </strong>
-                    </span>
-                    <span>
-                      Expires:{" "}
-                      <strong className="text-gray-300">{order.expiry}</strong>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Target Price & Action Buttons */}
-                <div className="flex items-center gap-3 self-end sm:self-center">
-                  <div className="flex flex-col items-end">
-                    <span className="text-[10px] text-gray-400">
-                      Target Price
-                    </span>
-                    {isEditing ? (
-                      <div className="flex items-center gap-1 mt-0.5">
-                        <input
-                          type="number"
-                          value={editPrice}
-                          onChange={(e) => setEditPrice(e.target.value)}
-                          className="w-20 h-7 bg-white/10 border border-[#00C3FE] rounded px-1.5 text-xs text-white outline-none text-right"
-                        />
-                        <button
-                          onClick={() => handleSaveEdit(order.id)}
-                          className="h-7 px-2 bg-[#00C3FE] text-black font-bold rounded text-[10px] hover:opacity-90"
-                        >
-                          Save
-                        </button>
-                        <button
-                          onClick={() => setEditingOrderId(null)}
-                          className="h-7 px-1.5 bg-white/10 text-gray-300 rounded text-[10px] hover:text-white"
-                        >
-                          ✕
-                        </button>
+                {/* 1. Top Header Row: Status Badge & Actions (Copy & Share/Link) */}
+                <div className="w-full flex items-center justify-between">
+                  {/* Status Pill matching Figma: Frame 1000003213 */}
+                  <div className="flex items-center gap-1.5">
+                    {order.status === "open" ? (
+                      <div className="border border-[#008C3B] rounded-[90px] px-2 py-0.5 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-[#00FF6C]" />
+                        <span className="font-['Geist'] text-[9px] text-[#00FF6C] font-normal leading-none">
+                          Open
+                        </span>
+                      </div>
+                    ) : order.status === "filled" ? (
+                      <div className="border border-[#777777] rounded-[90px] px-2 py-0.5 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-[#F0F0F0]" />
+                        <span className="font-['Geist'] text-[9px] text-[#F0F0F0] font-normal leading-none">
+                          Filled
+                        </span>
                       </div>
                     ) : (
-                      <span className="font-semibold text-white">
-                        {order.targetPrice} {order.buyTokenSymbol}
-                      </span>
+                      <div className="border border-red-500/50 rounded-[90px] px-2 py-0.5 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-red-400" />
+                        <span className="font-['Geist'] text-[9px] text-red-400 font-normal leading-none">
+                          Cancelled
+                        </span>
+                      </div>
                     )}
                   </div>
 
-                  {order.status === "open" && !isEditing && (
-                    <div className="flex items-center gap-1.5">
+                  {/* Actions: Copy & Share Buttons (Frame 1000003258 in Figma) */}
+                  <div className="flex items-center gap-1">
+                    {order.status === "open" && (
                       <button
-                        onClick={() => handleStartEdit(order)}
-                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-[11px] font-semibold transition-colors border border-white/10"
-                      >
-                        Edit
-                      </button>
-                      <button
+                        type="button"
                         onClick={() => handleCancel(order)}
                         disabled={isCancellingOrder}
-                        className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[11px] font-semibold transition-colors border border-red-500/30 disabled:opacity-50"
+                        title="Cancel Limit Order"
+                        className="px-1.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[9px] font-medium transition-colors border border-red-500/30 mr-0.5 cursor-pointer disabled:opacity-50"
                       >
-                        {isCancellingOrder ? "Cancelling..." : "Cancel"}
+                        {isCancellingOrder ? "..." : "Cancel"}
                       </button>
-                    </div>
-                  )}
+                    )}
+
+                    {/* Direct BscScan Link */}
+                    {displayHash && (
+                      <a
+                        href={
+                          displayHash.startsWith("0x")
+                            ? `https://bscscan.com/tx/${displayHash}`
+                            : `https://bscscan.com/search?q=${displayHash}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="View transaction on BscScan"
+                        className="h-5 px-1.5 rounded-full bg-[#2582C9] hover:bg-[#2e91db] active:scale-95 flex items-center gap-1 text-[#00C3FE] hover:text-white transition-all cursor-pointer font-['Inter'] text-[9px] font-medium"
+                      >
+                        <span>
+                          {displayHash.startsWith("0x")
+                            ? `${displayHash.slice(0, 4)}...${displayHash.slice(-3)}`
+                            : "View"}
+                        </span>
+                        <svg
+                          width="9"
+                          height="9"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                          <polyline points="15 3 21 3 21 9" />
+                          <line x1="10" y1="14" x2="21" y2="3" />
+                        </svg>
+                      </a>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(displayHash || order.id)}
+                      title="Copy Order Hash / Link"
+                      className="w-5 h-5 rounded-full bg-[#2582C9] hover:bg-[#2e91db] active:scale-95 flex items-center justify-center text-[#00C3FE] hover:text-white transition-all cursor-pointer"
+                    >
+                      <svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <rect
+                          x="9"
+                          y="9"
+                          width="13"
+                          height="13"
+                          rx="2"
+                          ry="2"
+                        />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
+
+                {/* 2. Middle Row: Overlapping Token Circles & Amounts (Frame 1000003257 in Figma) */}
+                <div className="flex items-center gap-[9px]">
+                  {/* Overlapping Token Circles (29px each) */}
+                  <div className="relative w-[51px] h-[29px] shrink-0">
+                    <div className="absolute left-0 top-0 z-0">
+                      <TokenIcon symbol={order.sellTokenSymbol} size={29} />
+                    </div>
+                    <div className="absolute left-[22px] top-0 z-10 border-2 border-[#154A7E] rounded-full">
+                      <TokenIcon symbol={order.buyTokenSymbol} size={29} />
+                    </div>
+                  </div>
+
+                  {/* Amounts column: Frame 1000003256 in Figma */}
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-['Geist'] text-[11px] font-normal text-white leading-tight">
+                      {order.sellAmount} {order.sellTokenSymbol}
+                    </span>
+                    <span className="font-['Geist'] text-[11px] font-normal text-white leading-tight">
+                      {order.buyAmount} {order.buyTokenSymbol}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. Footer Row: Only for filled / non-open orders (Frame 1000003260 in Figma) */}
+                {order.status !== "open" && (
+                  <div className="flex flex-col gap-[5px] pt-0.5">
+                    <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                      1 {order.sellTokenSymbol} ≈ {order.targetPrice}{" "}
+                      {order.buyTokenSymbol}
+                    </span>
+                    <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                      {order.createdAt > 0
+                        ? formatOrderTimestamp(order.createdAt)
+                        : order.expiry || "Active"}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })}

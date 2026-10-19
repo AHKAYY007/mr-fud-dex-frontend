@@ -16,8 +16,21 @@ import { env } from "@/lib/env";
 import logo2 from "@/public/mrfud logo2.png";
 import { BNBPriceProvider } from "@/web3/hooks/BNBPriceContext";
 import type { Metadata } from "next";
+import { Inter, Geist } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "MrFud.fun",
@@ -76,7 +89,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${geist.variable}`}
+      suppressHydrationWarning
+    >
       <body
         className={`antialiased overflow-x-hidden screen-minus-5rem flex-col flex w-full h-full items-start justify-start bg-[#0077D3]`}
       >

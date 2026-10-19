@@ -8,6 +8,8 @@ import { NATIVE_BNB_ADDRESS } from "@/app/swap/TokenSelectorModal";
 export interface LiveTokenPrice {
   priceUSD: number;
   change24h?: number;
+  marketCap?: number;
+  fdv?: number;
 }
 
 export type TokenPriceMap = Record<string, LiveTokenPrice>;
@@ -33,6 +35,8 @@ interface DexScreenerTokenItem {
   priceChange?: {
     h24?: number;
   };
+  marketCap?: number;
+  fdv?: number;
 }
 
 async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
@@ -72,12 +76,15 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
         res.data.forEach((item) => {
           const addr = item.baseToken?.address?.toLowerCase();
           const pUsd = parseFloat(item.priceUsd || "0");
+          const mCap = item.marketCap || item.fdv || 0;
           if (addr && !isNaN(pUsd) && pUsd > 0) {
             // Keep the first / best price returned by DexScreener
             if (!priceMap[addr]) {
               priceMap[addr] = {
                 priceUSD: pUsd,
                 change24h: item.priceChange?.h24,
+                marketCap: mCap,
+                fdv: item.fdv,
               };
             }
           }
@@ -88,11 +95,21 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
     console.warn("Failed to fetch live token prices from DexScreener:", err);
   }
 
-  // Ensure Native BNB address gets the same price as WBNB
+  // Ensure Native BNB address gets the same price & market cap as WBNB
   const wbnbKey = CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
   if (priceMap[wbnbKey]) {
-    priceMap[NATIVE_BNB_ADDRESS.toLowerCase()] = priceMap[wbnbKey];
-    priceMap["0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"] = priceMap[wbnbKey];
+    const bnbMCap =
+      priceMap[wbnbKey].marketCap && priceMap[wbnbKey].marketCap > 0
+        ? priceMap[wbnbKey].marketCap
+        : priceMap[wbnbKey].priceUSD * 145_000_000; // ~145M BNB circulating supply
+    priceMap[NATIVE_BNB_ADDRESS.toLowerCase()] = {
+      ...priceMap[wbnbKey],
+      marketCap: bnbMCap,
+    };
+    priceMap["0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"] = {
+      ...priceMap[wbnbKey],
+      marketCap: bnbMCap,
+    };
   }
 
   return priceMap;

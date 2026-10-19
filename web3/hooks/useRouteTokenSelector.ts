@@ -104,7 +104,7 @@ export function useRouteTokenSelector(
     return () => window.removeEventListener("popstate", parseParams);
   }, [defaultSell, defaultBuy, findTokenByParam]);
 
-  // Merge live prices
+  // Merge live prices & market caps
   const effectiveSellToken = useMemo(() => {
     const live = livePrices[sellToken.address.toLowerCase()];
     if (live && live.priceUSD > 0) {
@@ -112,6 +112,7 @@ export function useRouteTokenSelector(
         ...sellToken,
         priceUSD: live.priceUSD,
         change24h: live.change24h ?? sellToken.change24h,
+        marketCap: live.marketCap ?? sellToken.marketCap,
       };
     }
     return sellToken;
@@ -124,6 +125,7 @@ export function useRouteTokenSelector(
         ...buyToken,
         priceUSD: live.priceUSD,
         change24h: live.change24h ?? buyToken.change24h,
+        marketCap: live.marketCap ?? buyToken.marketCap,
       };
     }
     return buyToken;

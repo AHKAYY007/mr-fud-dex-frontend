@@ -350,3 +350,80 @@ export function formatToTwoDecimalsRoundedUp(input: number | string): string {
     maximumFractionDigits: 2,
   });
 }
+
+/**
+ * Converts any number or string representation to a plain decimal string,
+ * completely avoiding scientific notation (e.g. 1e-7 -> 0.0000001).
+ */
+export function toPlainString(num: number | string | undefined | null): string {
+  if (num === undefined || num === null) return "";
+  const str = String(num).trim();
+  if (!str) return "";
+  if (!str.toLowerCase().includes("e")) {
+    return str;
+  }
+
+  const [lead, expStr] = str.toLowerCase().split("e");
+  const exp = parseInt(expStr, 10);
+  if (isNaN(exp)) return str;
+
+  const isNegative = lead.startsWith("-");
+  const unsignedLead = isNegative ? lead.slice(1) : lead;
+  const [intPart, decPart = ""] = unsignedLead.split(".");
+  const fullDigits = intPart + decPart;
+  let decIndex = intPart.length + exp;
+
+  if (decIndex <= 0) {
+    const leadingZeros = "0".repeat(Math.abs(decIndex));
+    return (isNegative ? "-" : "") + "0." + leadingZeros + fullDigits;
+  } else if (decIndex >= fullDigits.length) {
+    const trailingZeros = "0".repeat(decIndex - fullDigits.length);
+    return (isNegative ? "-" : "") + fullDigits + trailingZeros;
+  } else {
+    return (
+      (isNegative ? "-" : "") +
+      fullDigits.slice(0, decIndex) +
+      "." +
+      fullDigits.slice(decIndex)
+    );
+  }
+}
+
+/**
+ * Returns dynamic Tailwind text size classes based on digit length
+ * so values never overflow or get clipped in input fields.
+ */
+export function getDynamicFontSize(
+  val: string | number | undefined | null,
+): string {
+  const str = toPlainString(val);
+  const len = str.length;
+  if (len <= 8) return "text-[30px] leading-[36px]";
+  if (len <= 11) return "text-[24px] leading-[30px]";
+  if (len <= 14) return "text-[20px] leading-[26px]";
+  if (len <= 18) return "text-[16px] leading-[22px]";
+  if (len <= 24) return "text-[13px] leading-[18px]";
+  return "text-[11px] leading-[15px]";
+}
+
+/**
+ * Formats a market price according to specification:
+ * - When the value is large (>= 1): Show to 3 decimal places.
+ * - When the value is small (< 1): Keep the leading zeros in front, without scientific "e" notation.
+ */
+export function formatMarketPrice(
+  val: number | string | undefined | null,
+): string {
+  if (val === undefined || val === null || val === "") return "0.00";
+  const num = typeof val === "string" ? parseFloat(val) : val;
+  if (isNaN(num) || num <= 0) return "0.00";
+
+  if (num >= 1) {
+    return num.toLocaleString("en-US", {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    });
+  }
+
+  return toPlainString(num.toString());
+}
