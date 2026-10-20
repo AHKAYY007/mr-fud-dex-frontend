@@ -1906,24 +1906,31 @@ export default function SwapPage() {
                   </div>
 
                   {/* Preset Pills following direction & Custom Percentage Input */}
-                  <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
-                    {([-50, -20, -10, 10, 20, 50] as const).map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => {
-                          setIsCustomPercentActive(false);
-                          handleApplyPercentage(pct);
-                        }}
-                        className={`flex-1 h-6 min-w-[32px] px-1 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer ${
-                          appliedPercentage === pct && !isCustomPercentActive
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
-                        }`}
-                      >
-                        {pct > 0 ? `+${pct}%` : `${pct}%`}
-                      </button>
-                    ))}
+                  {/* Sell Higher shows +discounts, Buy Cheaper shows -discounts */}
+                  {(() => {
+                    const presetPercentages =
+                      limitDirection === "buy"
+                        ? [-50, -20, -10]
+                        : [10, 20, 50];
+                    return (
+                      <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
+                        {presetPercentages.map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => {
+                              setIsCustomPercentActive(false);
+                              handleApplyPercentage(pct);
+                            }}
+                            className={`flex-1 h-6 min-w-[32px] px-1 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer ${
+                              appliedPercentage === pct && !isCustomPercentActive
+                                ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                                : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
+                            }`}
+                          >
+                            {pct > 0 ? `+${pct}%` : `${pct}%`}
+                          </button>
+                        ))}
 
                     {/* Custom Percentage Input Option */}
                     {isCustomPercentActive ? (
@@ -1964,19 +1971,15 @@ export default function SwapPage() {
                           );
                         }}
                         title="Input percentage yourself"
-                        className={`h-6 px-1.5 min-w-[48px] rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center gap-0.5 cursor-pointer transition-all shrink-0 ${
+                         className={`h-6 px-1.5 min-w-[48px] rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center gap-0.5 cursor-pointer transition-all shrink-0 ${
                           appliedPercentage !== null &&
-                          ![-50, -20, -10, 10, 20, 50].includes(
-                            appliedPercentage,
-                          )
+                          !presetPercentages.includes(appliedPercentage)
                             ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
                             : "bg-[#174975] hover:bg-[#1e588b] text-white"
                         }`}
                       >
                         {appliedPercentage !== null &&
-                        ![-50, -20, -10, 10, 20, 50].includes(
-                          appliedPercentage,
-                        ) &&
+                        !presetPercentages.includes(appliedPercentage) &&
                         customPercentage ? (
                           <span>
                             {customPercentage.startsWith("+") ||
@@ -1990,7 +1993,9 @@ export default function SwapPage() {
                         )}
                       </button>
                     )}
-                  </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Add SL & Add TP Toggles */}
