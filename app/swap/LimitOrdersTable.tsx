@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { useAccount } from "wagmi";
 import { formatUnits } from "viem";
 import {
@@ -8,7 +8,7 @@ import {
   BackendLimitOrder,
 } from "@/web3/hooks/useBackendLimitOrders";
 import { useLimitOrderStore, LimitOrder } from "@/store/limitOrderStore";
-import { formatWalletAddress, toPlainString } from "@/lib/utils";
+import { toPlainString } from "@/lib/utils";
 import {
   BNB as BNBSvg,
   USDC as USDCSvg,
@@ -103,7 +103,7 @@ function formatOrderAmount(amount?: string, decimals = 18) {
       : parsed.toLocaleString(undefined, { maximumFractionDigits: 6 });
 }
 
-function formatOrderTimestamp(timestamp?: number): string {
+function formatOrderTimestamp(timestamp?: number) {
   if (!timestamp) return "";
   const d = new Date(timestamp);
   if (isNaN(d.getTime())) return "";
@@ -128,22 +128,6 @@ function formatOrderTimestamp(timestamp?: number): string {
   const mins = String(d.getMinutes()).padStart(2, "0");
   const secs = String(d.getSeconds()).padStart(2, "0");
   return `${day} ${month}, ${year} . ${hours}:${mins}:${secs} (+01)`;
-}
-
-function formatTimeAgo(timestamp: number): string {
-  if (!timestamp) return "3 mths ago";
-  const diffMs = Date.now() - timestamp;
-  const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return "Just now";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHrs = Math.floor(diffMin / 60);
-  if (diffHrs < 24) return `${diffHrs}h ago`;
-  const diffDays = Math.floor(diffHrs / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  const diffMonths = Math.floor(diffDays / 30);
-  if (diffMonths < 12) return `${diffMonths} mths ago`;
-  return `${diffMonths} mths ago`;
 }
 
 interface ErrorBoundaryProps {
@@ -294,7 +278,9 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
         (lo) => !lo.orderHash || !backendHashes.has(lo.orderHash),
       );
 
-      return [...formattedBackend, ...nonDuplicateLocal];
+      return [...formattedBackend, ...nonDuplicateLocal].sort(
+        (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+      );
     }, [backendOrders, localOrders, address]);
 
   const handleCancel = async (

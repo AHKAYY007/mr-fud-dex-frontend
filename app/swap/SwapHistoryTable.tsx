@@ -3,6 +3,9 @@
 import React from "react";
 import { useAccount } from "wagmi";
 import { useSwapHistoryStore } from "@/store/swapHistoryStore";
+import type { SwapTransaction } from "@/store/swapHistoryStore";
+import { useBackendSwapHistory } from "@/web3/hooks/useBackendSwapHistory";
+import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
 import {
   BNB as BNBSvg,
   USDC as USDCSvg,
@@ -97,18 +100,30 @@ export default function SwapHistoryTable({
 }: SwapHistoryTableProps) {
   const { address, isConnected } = useAccount();
   const transactions = useSwapHistoryStore((state) => state.transactions);
+  const { isAuthenticated } = useBackendAuth();
+  const { data: backendTransactions } = useBackendSwapHistory(isAuthenticated);
 
   const userTransactions = React.useMemo(() => {
-    const list = transactions || [];
-    const filtered = !address
-      ? list
-      : list.filter(
+    const localList = transactions || [];
+    const backendList = backendTransactions || [];
+    const localOnly = !address
+      ? localList
+      : localList.filter(
           (t) =>
             t.walletAddress === "all" ||
             t.walletAddress.toLowerCase() === address.toLowerCase(),
         );
-    return [...filtered].sort((a, b) => b.timestamp - a.timestamp);
-  }, [transactions, address]);
+
+    // Merge backend records (server-side, session-scoped) with local device records.
+    // Backend entries win over same-hash duplicates, then sort newest first.
+    const merged = new Map<string, SwapTransaction>();
+    for (const tx of [...localOnly, ...backendList]) {
+      merged.set(tx.txHash.toLowerCase(), tx);
+    }
+    return Array.from(merged.values()).sort(
+      (a, b) => (b.timestamp || 0) - (a.timestamp || 0),
+    );
+  }, [transactions, address, backendTransactions]);
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -167,7 +182,7 @@ export default function SwapHistoryTable({
       {userTransactions.length === 0 ? (
         <div className="w-full bg-[#004A7C] rounded-[15px] p-6 flex flex-col items-center justify-center text-center gap-1.5 shadow-md">
           <span className="text-gray-300 text-xs">
-            No past swap transactions recorded on this device yet.
+            No past swap transactions yet.
           </span>
           {!isConnected && (
             <span className="text-[11px] text-gray-400">

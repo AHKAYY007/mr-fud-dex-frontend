@@ -376,6 +376,7 @@ export default function TokenSelectorModal({
         ...t,
         priceUSD: live?.priceUSD ?? t.priceUSD,
         change24h: live?.change24h ?? t.change24h,
+        marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
       });
     });
 
@@ -392,6 +393,7 @@ export default function TokenSelectorModal({
           image: lp.image || "/cat_bg.jpg",
           priceUSD: live?.priceUSD ?? (lp.currentPrice || lp.initialPrice || 0),
           change24h: live?.change24h,
+          marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
           curveAddress: lp.curveAddress,
           isVerified: Boolean(lp.curveAddress),
         });
@@ -415,6 +417,7 @@ export default function TokenSelectorModal({
         decimals: customDecimals ?? 18,
         priceUSD: live?.priceUSD ?? 0,
         change24h: live?.change24h,
+        marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
         isCustom: true,
         isVerified: false,
         isHoneypot: securityAuditData?.isHoneypot,

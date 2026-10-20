@@ -61,6 +61,8 @@ import TransactionLifecycleModal, {
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { fetchOpenOceanSwap } from "@/lib/api/openocean";
+import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
+import { recordBackendSwap } from "@/web3/hooks/useBackendSwapHistory";
 import { CONSTANTS } from "@/web3/config/constants";
 
 import { useTokens } from "@/context/TokensContext";
@@ -117,6 +119,9 @@ export default function SwapPage() {
       .map((lp) => lp.contractAddress)
       .filter((addr): addr is string => Boolean(addr));
   }, [launchpadTokens]);
+
+  // Live token price & market cap map (DexScreener, 20s refresh)
+  const { prices: livePriceMap } = useLiveTokenPrices(extraTokenAddresses);
 
   const { sellToken, buyToken, setSellToken, setBuyToken, reverseTokens } =
     useRouteTokenSelector(TOKEN_LIST[0], TOKEN_LIST[1], extraTokenAddresses);
@@ -297,23 +302,33 @@ export default function SwapPage() {
   }, [buyToken, effectiveBnbPrice]);
 
   const sellTokenMarketCap = useMemo(() => {
+    const liveMc = livePriceMap[sellToken.address?.toLowerCase()]?.marketCap;
+    if (liveMc && liveMc > 0) return liveMc;
     if (sellToken.marketCap && sellToken.marketCap > 0)
       return sellToken.marketCap;
-    if (sellToken.symbol === "BNB" || sellToken.symbol === "WBNB")
-      return effectiveBnbPrice * 145_000_000;
-    if (sellToken.symbol === "USDT" || sellToken.symbol === "USDC")
-      return 120_000_000_000;
+    if (sellToken.symbol === "BNB" || sellToken.symbol === "WBNB") {
+      const bnbMc =
+        livePriceMap[NATIVE_BNB_ADDRESS.toLowerCase()]?.marketCap ||
+        livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
+      if (bnbMc && bnbMc > 0) return bnbMc;
+      return effectiveBnbPrice > 0 ? effectiveBnbPrice * 145_000_000 : 0;
+    }
     return 0;
-  }, [sellToken, effectiveBnbPrice]);
+  }, [sellToken, effectiveBnbPrice, livePriceMap]);
 
   const buyTokenMarketCap = useMemo(() => {
+    const liveMc = livePriceMap[buyToken.address?.toLowerCase()]?.marketCap;
+    if (liveMc && liveMc > 0) return liveMc;
     if (buyToken.marketCap && buyToken.marketCap > 0) return buyToken.marketCap;
-    if (buyToken.symbol === "BNB" || buyToken.symbol === "WBNB")
-      return effectiveBnbPrice * 145_000_000;
-    if (buyToken.symbol === "USDT" || buyToken.symbol === "USDC")
-      return 120_000_000_000;
+    if (buyToken.symbol === "BNB" || buyToken.symbol === "WBNB") {
+      const bnbMc =
+        livePriceMap[NATIVE_BNB_ADDRESS.toLowerCase()]?.marketCap ||
+        livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
+      if (bnbMc && bnbMc > 0) return bnbMc;
+      return effectiveBnbPrice > 0 ? effectiveBnbPrice * 145_000_000 : 0;
+    }
     return 0;
-  }, [buyToken, effectiveBnbPrice]);
+  }, [buyToken, effectiveBnbPrice, livePriceMap]);
 
   // Target token based on limit order direction
   const targetToken = limitDirection === "buy" ? buyToken : sellToken;
@@ -813,6 +828,23 @@ export default function SwapPage() {
           setSwapProgress(100);
           setTxModalStatus("confirmed");
           refetchBalances();
+          // Best-effort server-side history record for the authenticated wallet
+          if (isAuthenticated) {
+            recordBackendSwap({
+              txHash: hash,
+              chainId: 56,
+              inToken:
+                sellToken.symbol === "BNB"
+                  ? NATIVE_BNB_ADDRESS
+                  : sellToken.address,
+              outToken:
+                buyToken.symbol === "BNB"
+                  ? NATIVE_BNB_ADDRESS
+                  : buyToken.address,
+              amount: sellAmount,
+              status: "confirmed",
+            });
+          }
           useSwapHistoryStore.getState().addTransaction({
             id: hash,
             txHash: hash,
@@ -1390,6 +1422,7 @@ export default function SwapPage() {
                 onClick={() => {
                   setActiveTab("swap");
                   setIsSwapping(false);
+                  setSwapProgress(0);
                 }}
                 className={`px-[14px] py-[6px] rounded-[101px] font-geist text-[10px] leading-[16px] transition-colors cursor-pointer ${
                   activeTab === "swap"
@@ -1403,6 +1436,7 @@ export default function SwapPage() {
                 onClick={() => {
                   setActiveTab("limit");
                   setIsSwapping(false);
+                  setSwapProgress(0);
                 }}
                 className={`px-[14px] py-[6px] rounded-[101px] font-geist text-[10px] leading-[16px] transition-colors cursor-pointer ${
                   activeTab === "limit"
@@ -1770,32 +1804,6 @@ export default function SwapPage() {
                         <SmallTokenIcon symbol={targetToken.symbol} />
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsSettingsOpen(true)}
-                      className="flex items-center gap-1.5 text-[#2E6C85] hover:text-[#38B9FF] transition-colors cursor-pointer shrink-0"
-                    >
-                      <span className="font-geist text-[9px] font-medium uppercase tracking-wider">
-                        SLIPPAGE :{" "}
-                        {isAutoSlippage ? "AUTO" : `${userSlippage}%`}
-                      </span>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="shrink-0"
-                      >
-                        <path
-                          d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
                   </div>
 
                   {/* Live Market Price & Price Cap (Market Cap) Reference Bar */}

@@ -296,7 +296,12 @@ export function useTokenAllowance(
           isLimitOrderSpender
             ? "WBNB"
             : token.symbol;
-        toast.loading(`Approving ${displaySymbol}...`, { id: "approve-toast" });
+        toast.loading(
+          displaySymbol === "WBNB" && isLimitOrderSpender
+            ? "Approving WBNB (BNB is wrapped for limit orders)..."
+            : `Approving ${displaySymbol}...`,
+          { id: "approve-toast" },
+        );
 
         const requiredAmount =
           typeof exactAmount === "bigint" ? exactAmount : maxUint256;

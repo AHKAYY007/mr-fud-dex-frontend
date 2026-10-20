@@ -27,35 +27,7 @@ interface SwapHistoryState {
 export const useSwapHistoryStore = create<SwapHistoryState>()(
   persist(
     (set, get) => ({
-      transactions: [
-        {
-          id: "tx-sample-2",
-          txHash:
-            "0x5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e9d4a8e2b7c6f1a5e3d2b0c9f8a7e6d",
-          walletAddress: "all",
-          type: "Wrap",
-          sellTokenSymbol: "BNB",
-          sellAmount: "1.0",
-          buyTokenSymbol: "WBNB",
-          buyAmount: "1.0",
-          timestamp: Date.now() - 3600000 * 24,
-          status: "confirmed",
-        },
-        {
-          id: "tx-sample-figma",
-          txHash:
-            "0x9d4a8e2b7c6f1a5e3d2b0c9f8a7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e",
-          walletAddress: "all",
-          type: "Swap",
-          sellTokenSymbol: "BNB",
-          sellAmount: "20",
-          buyTokenSymbol: "USDC",
-          buyAmount: "12,340",
-          timestamp: Date.now() - 3600000 * 24 * 90,
-          status: "confirmed",
-          routeType: "PancakeSwap V2",
-        },
-      ],
+      transactions: [],
 
       addTransaction: (txData) => {
         const newTx: SwapTransaction = {
@@ -95,7 +67,7 @@ export const useSwapHistoryStore = create<SwapHistoryState>()(
       },
     }),
     {
-      name: "mrfud-swap-history-v1",
+      name: "mrfud-swap-history-v2",
     },
   ),
 );
