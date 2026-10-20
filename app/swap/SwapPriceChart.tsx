@@ -32,15 +32,22 @@ export default function SwapPriceChart({
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
 
   const [timeframe, setTimeframe] = useState<TimeframeOption>("1H");
-  const [selectedChain, setSelectedChain] = useState<"BSC" | "ETH">("BSC");
   const [isLoadingCandles, setIsLoadingCandles] = useState<boolean>(true);
 
   const effectivePrice = currentRate > 0 ? currentRate : 1;
 
   const loadCandles = useCallback(
-    async (tokenAddress: string, tf: TimeframeOption) => {
+    async (
+      tokenAddress: string,
+      tf: TimeframeOption,
+      pairSymbols?: { sellSymbol: string; buySymbol: string },
+    ) => {
       try {
-        const candles = await fetchMarketDataOHLCV(tokenAddress, tf);
+        const candles = await fetchMarketDataOHLCV(
+          tokenAddress,
+          tf,
+          pairSymbols,
+        );
         return candles;
       } catch {
         return [];
@@ -92,7 +99,8 @@ export default function SwapPriceChart({
     let isMounted = true;
     setIsLoadingCandles(true);
 
-    // For chart data, if both tokens are BNB variants (BNB/WBNB), load WBNB candles.
+    // For chart data on BNB network:
+    // If both tokens are BNB variants (BNB/WBNB), load WBNB candles.
     // Otherwise prefer non-BNB/WBNB token (the asset being traded against BNB), or default to sellToken.
     const isBnbPair =
       (sellToken.symbol === "BNB" || sellToken.symbol === "WBNB") &&
@@ -104,10 +112,14 @@ export default function SwapPriceChart({
         ? sellToken.address
         : buyToken.address;
 
-    loadCandles(tokenForChart, timeframe).then((data) => {
+    loadCandles(tokenForChart, timeframe, {
+      sellSymbol: sellToken.symbol,
+      buySymbol: buyToken.symbol,
+    }).then((data) => {
       if (isMounted && seriesRef.current) {
         if (data.length > 0) {
           seriesRef.current.setData(data);
+          chart.timeScale().fitContent();
         }
         setIsLoadingCandles(false);
       }
@@ -134,7 +146,7 @@ export default function SwapPriceChart({
     sellToken.address,
     sellToken.symbol,
     buyToken.address,
-    selectedChain,
+    buyToken.symbol,
     timeframe,
     loadCandles,
   ]);
@@ -155,21 +167,10 @@ export default function SwapPriceChart({
             {effectivePrice.toFixed(4)}
           </span>
 
-          {/* Chain Selector */}
-          <div className="flex items-center bg-black/40 p-0.5 rounded-lg border border-white/10">
-            {(["BSC", "ETH"] as const).map((chain) => (
-              <button
-                key={chain}
-                onClick={() => setSelectedChain(chain)}
-                className={`px-2 py-0.5 text-[10px] font-bold rounded-md transition-colors ${
-                  selectedChain === chain
-                    ? "bg-[#00C3FE] text-black"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                {chain}
-              </button>
-            ))}
+          {/* Network Badge: BNB Chain */}
+          <div className="flex items-center bg-black/40 px-2 py-0.5 rounded-lg border border-white/10 gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F0B90B]" />
+            <span className="text-[10px] font-bold text-white">BNB Chain</span>
           </div>
         </div>
 

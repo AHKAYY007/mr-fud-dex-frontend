@@ -1162,7 +1162,6 @@ export default function SwapPage() {
   };
 
   const handleCustomPercentageChange = (val: string) => {
-    const isNegativeAllowed = true;
     let clean = val.replace(/[^0-9\-+]/g, "").trim();
     if (clean === "" || clean === "+" || clean === "-") {
       setCustomPercentage(clean);
@@ -1847,7 +1846,6 @@ export default function SwapPage() {
                           setLimitPrice(val);
                           setPriceType("cap");
                           const num = parseFloat(val);
-                          const isBuy = limitDirection === "buy";
                           const currentBase =
                             limitTargetMode === "marketCap"
                               ? targetTokenMarketCap
@@ -1868,9 +1866,7 @@ export default function SwapPage() {
                         className={`w-full bg-transparent font-geist font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-tight transition-all ${getDynamicFontSize(limitPrice)}`}
                       />
                       <span className="font-inter text-xs text-[rgba(195,197,217,0.6)] font-normal -mt-0.5">
-                        {limitTargetMode === "marketCap"
-                          ? `Implied Price: $${limitPriceUSD}`
-                          : `$${limitPriceUSD}`}
+                        ${limitPriceUSD}
                       </span>
                     </div>
 

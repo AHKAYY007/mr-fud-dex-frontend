@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useAccount } from "wagmi";
-import { useSwapHistoryStore, SwapTransaction } from "@/store/swapHistoryStore";
+import { useSwapHistoryStore } from "@/store/swapHistoryStore";
 import {
   BNB as BNBSvg,
   USDC as USDCSvg,
@@ -75,7 +75,7 @@ function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
   );
 }
 
-function formatTimeAgo(timestamp: number): string {
+function formatTimeAgo(timestamp: number) {
   if (!timestamp) return "Just now";
   const diffMs = Date.now() - timestamp;
   const diffSec = Math.floor(diffMs / 1000);
@@ -97,40 +97,22 @@ export default function SwapHistoryTable({
 }: SwapHistoryTableProps) {
   const { address, isConnected } = useAccount();
   const transactions = useSwapHistoryStore((state) => state.transactions);
-  const clearTransactions = useSwapHistoryStore(
-    (state) => state.clearTransactions,
-  );
 
   const userTransactions = React.useMemo(() => {
-    if (!address) return transactions || [];
-    const normalized = address.toLowerCase();
-    return (transactions || []).filter(
-      (t) =>
-        t.walletAddress === "all" ||
-        t.walletAddress.toLowerCase() === normalized,
-    );
+    const list = transactions || [];
+    const filtered = !address
+      ? list
+      : list.filter(
+          (t) =>
+            t.walletAddress === "all" ||
+            t.walletAddress.toLowerCase() === address.toLowerCase(),
+        );
+    return [...filtered].sort((a, b) => b.timestamp - a.timestamp);
   }, [transactions, address]);
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success("Transaction hash copied to clipboard!");
-  };
-
-  const shareOrOpenTx = (txHash: string) => {
-    const url = `https://bscscan.com/tx/${txHash}`;
-    if (typeof navigator !== "undefined" && navigator.share) {
-      navigator
-        .share({
-          title: "Mr. FUD Swap Transaction",
-          text: `Check out my transaction on BscScan: ${url}`,
-          url,
-        })
-        .catch(() => {
-          window.open(url, "_blank", "noopener,noreferrer");
-        });
-    } else {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
   };
 
   return (
@@ -169,21 +151,6 @@ export default function SwapHistoryTable({
           History
         </span>
         <div className="flex items-center gap-2">
-          {userTransactions.length > 0 && (
-            <button
-              onClick={() => {
-                if (
-                  confirm("Are you sure you want to clear your swap history?")
-                ) {
-                  clearTransactions();
-                  toast.success("Swap history cleared");
-                }
-              }}
-              className="text-[10px] text-gray-400 hover:text-red-400 transition-colors"
-            >
-              Clear
-            </button>
-          )}
           {onClose && (
             <button
               onClick={onClose}
