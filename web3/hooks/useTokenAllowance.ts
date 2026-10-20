@@ -278,6 +278,10 @@ export function useTokenAllowance(
   const { isLoading: isApproveConfirming, isSuccess: isApproveSuccess } =
     useWaitForTransactionReceipt({
       hash: approveTxHash,
+      timeout: 90_000,
+      pollingInterval: 2_000,
+      // Follow speed-up / reprice replacements instead of waiting on a dead hash.
+      onReplaced: () => {},
     });
 
   const approveToken = useCallback(
@@ -313,7 +317,12 @@ export function useTokenAllowance(
           args: [targetSpender, requiredAmount],
         });
 
-        toast.success(`Approval submitted!`, { id: "approve-toast" });
+        toast.loading(
+          displaySymbol === "WBNB" && isLimitOrderSpender
+            ? "Approval submitted (WBNB). Confirming on BSC..."
+            : `Approval submitted. Confirming ${displaySymbol} on BSC...`,
+          { id: "approve-toast" },
+        );
         return hash;
       } catch (err: unknown) {
         toast.dismiss("approve-toast");
@@ -453,5 +462,6 @@ export function useTokenAllowance(
     wrapBNB,
     unwrapWBNB,
     refetchBalances: refetchAll,
+    refetchAllowance,
   };
 }

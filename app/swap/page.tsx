@@ -241,6 +241,7 @@ export default function SwapPage() {
     wrapBNB,
     unwrapWBNB,
     refetchBalances,
+    refetchAllowance,
   } = useTokenAllowance(sellToken, sellAmount, currentSpender);
 
   const isDirectWrap = sellToken.symbol === "BNB" && buyToken.symbol === "WBNB";
@@ -563,38 +564,61 @@ export default function SwapPage() {
       if (hash) {
         setTxHash(hash);
         setTxModalStatus("pending");
-        if (publicClient) {
-          const receipt = await publicClient.waitForTransactionReceipt({
-            hash,
-          });
-          if (receipt.status === "success") {
-            refetchBalances();
-            toast.dismiss("approve-toast");
-            if (activeTab === "limit") {
-              toast.success(
-                `Approved ${sellToken.symbol}! You can now submit your limit order.`,
-              );
-              setTxModalStatus("idle");
-            } else {
-              toast.success(
-                `Approved ${sellToken.symbol}! Proceeding to swap...`,
-              );
-              await performMarketSwap();
+
+        // Trust the on-chain allowance instead of only receipt polling: some
+        // wallets replace (speed up) the tx hash, which leaves receipt polling
+        // waiting forever even though the approval is already mined.
+        const requiredAllowance = parseUnits(
+          sellAmount,
+          sellToken.decimals || 18,
+        );
+        let isApproved = false;
+
+        for (let attempt = 0; attempt < 36; attempt += 1) {
+          const result = await refetchAllowance().catch(() => undefined);
+          const allowance = result?.data;
+          if (typeof allowance === "bigint" && allowance >= requiredAllowance) {
+            isApproved = true;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2_500));
+        }
+
+        if (!isApproved && publicClient) {
+          const receipt = await publicClient
+            .waitForTransactionReceipt({
+              hash,
+              timeout: 30_000,
+              pollingInterval: 2_000,
+              onReplaced: () => {},
+            })
+            .catch(() => undefined);
+          if (receipt) {
+            if (receipt.status !== "success") {
+              throw new Error("Approval transaction reverted on-chain.");
             }
-          } else {
-            throw new Error("Approval transaction reverted on-chain.");
+            isApproved = true;
           }
+        }
+
+        if (!isApproved) {
+          throw new Error(
+            "Approval was submitted but not confirmed yet. Please check the explorer and try again.",
+          );
+        }
+
+        refetchBalances();
+        toast.dismiss("approve-toast");
+        if (activeTab === "limit") {
+          toast.success(
+            `Approved ${sellToken.symbol}! You can now submit your limit order.`,
+          );
+          setTxModalStatus("idle");
         } else {
-          refetchBalances();
-          toast.dismiss("approve-toast");
-          if (activeTab === "limit") {
-            toast.success(
-              `Approved ${sellToken.symbol}! You can now submit your limit order.`,
-            );
-            setTxModalStatus("idle");
-          } else {
-            await performMarketSwap();
-          }
+          toast.success(
+            `Approved ${sellToken.symbol}! Proceeding to swap...`,
+          );
+          await performMarketSwap();
         }
       }
     } catch (err: unknown) {
@@ -817,12 +841,32 @@ export default function SwapPage() {
       }
 
       setTxHash(hash);
-      setSwapProgress(50);
+      setSwapProgress((prev) => Math.max(prev, 50));
       setTxModalStatus("pending");
       toast.loading("Transaction pending on BSC...", { id: "swap-tx" });
 
       if (publicClient) {
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        const receipt = await publicClient
+          .waitForTransactionReceipt({
+            hash,
+            timeout: 120_000,
+            pollingInterval: 2_000,
+            // Keep waiting on the replacement hash if the wallet speeds it up.
+            onReplaced: () => {},
+          })
+          .catch(() => undefined);
+
+        if (!receipt) {
+          // The tx was submitted but confirmation polling gave up: do not
+          // pretend it failed, just stop blocking the UI.
+          toast.error(
+            "Transaction submitted. Confirmation is taking longer than usual — check BscScan.",
+            { id: "swap-tx" },
+          );
+          setSwapProgress(100);
+          return;
+        }
+
         if (receipt.status === "success") {
           // Progress arrow to end of runway right when swap completes
           setSwapProgress(100);
@@ -1338,6 +1382,22 @@ export default function SwapPage() {
 
   return (
     <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center pb-24 overflow-x-hidden">
+      <style jsx global>{`
+        @keyframes swap-arrow-glide {
+          0% {
+            left: 0;
+          }
+          12% {
+            left: calc((100% - 61px) * 0.2);
+          }
+          55% {
+            left: calc((100% - 61px) * 0.62);
+          }
+          100% {
+            left: calc((100% - 61px) * 0.88);
+          }
+        }
+      `}</style>
       {/* 1. Market Ticker Row */}
       <div className="w-full border-y border-[#38B9FF] py-2 flex justify-center overflow-x-auto scrollbar-none px-4 mt-2">
         <div className="flex items-center gap-[18px] bg-[#1D5C96] px-7 py-2.5 rounded-[90px] min-w-max max-w-[1206px]">
@@ -2374,14 +2434,19 @@ export default function SwapPage() {
               <div
                 className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
                 style={{
-                  left: isSwapping
-                    ? `calc((100% - 61px) * ${Math.min(Math.max(swapProgress, 0), 100) / 100})`
-                    : "0px",
-                  transition: isSwapping
-                    ? swapProgress === 100
+                  left: !isSwapping
+                    ? "0px"
+                    : swapProgress >= 100
+                      ? "calc(100% - 61px)"
+                      : undefined,
+                  animation:
+                    isSwapping && swapProgress < 100
+                      ? "swap-arrow-glide 9s cubic-bezier(0.22, 0.61, 0.36, 1) forwards"
+                      : "none",
+                  transition:
+                    isSwapping && swapProgress >= 100
                       ? "left 0.3s ease-out"
-                      : "left 0.8s ease-in-out"
-                    : "left 0.4s ease-out",
+                      : "left 0.4s ease-out",
                 }}
               >
                 <svg
@@ -2558,14 +2623,19 @@ export default function SwapPage() {
               <div
                 className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
                 style={{
-                  left: isSwapping
-                    ? `calc((100% - 61px) * ${Math.min(Math.max(swapProgress, 0), 100) / 100})`
-                    : "0px",
-                  transition: isSwapping
-                    ? swapProgress === 100
+                  left: !isSwapping
+                    ? "0px"
+                    : swapProgress >= 100
+                      ? "calc(100% - 61px)"
+                      : undefined,
+                  animation:
+                    isSwapping && swapProgress < 100
+                      ? "swap-arrow-glide 9s cubic-bezier(0.22, 0.61, 0.36, 1) forwards"
+                      : "none",
+                  transition:
+                    isSwapping && swapProgress >= 100
                       ? "left 0.3s ease-out"
-                      : "left 0.8s ease-in-out"
-                    : "left 0.4s ease-out",
+                      : "left 0.4s ease-out",
                 }}
               >
                 <svg
