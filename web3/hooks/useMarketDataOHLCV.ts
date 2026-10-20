@@ -72,6 +72,26 @@ function getBinanceSymbol(sellSymbol: string, buySymbol: string) {
   return null;
 }
 
+// lightweight-charts v5 throws "Value is null" during draw if candles are
+// unsorted or contain duplicate timestamps, so always normalize the series.
+function sanitizeCandles(candles: CandlestickData<UTCTimestamp>[]) {
+  const byTime = new Map<number, CandlestickData<UTCTimestamp>>();
+
+  for (const candle of candles) {
+    const time = Number(candle.time);
+    const values = [candle.open, candle.high, candle.low, candle.close];
+
+    if (!Number.isFinite(time) || time <= 0) continue;
+    if (!values.every((value) => Number.isFinite(value))) continue;
+
+    byTime.set(time, { ...candle, time: time as UTCTimestamp });
+  }
+
+  return [...byTime.values()].sort(
+    (a, b) => Number(a.time) - Number(b.time),
+  );
+}
+
 const BINANCE_INTERVAL_MAP: Record<TimeframeOption, string> = {
   "15m": "15m",
   "1H": "1h",
@@ -101,7 +121,7 @@ async function fetchBinanceKlines(symbol: string, timeframe: TimeframeOption) {
     close: parseFloat(k[4]),
   }));
 
-  return parsed;
+  return sanitizeCandles(parsed);
 }
 
 export async function fetchMarketDataOHLCV(
@@ -185,7 +205,7 @@ export async function fetchMarketDataOHLCV(
         };
         return point;
       });
-      return parsed;
+      return sanitizeCandles(parsed);
     }
   } catch {
     // If backend proxy fails or is throttled

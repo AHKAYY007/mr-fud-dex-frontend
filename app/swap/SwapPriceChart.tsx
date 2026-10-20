@@ -101,29 +101,57 @@ export default function SwapPriceChart({
 
     // For chart data on BNB network:
     // If both tokens are BNB variants (BNB/WBNB), load WBNB candles.
-    // Otherwise prefer non-BNB/WBNB token (the asset being traded against BNB), or default to sellToken.
+    // Otherwise prefer the non-stable / non-BNB asset, since stable pairs are
+    // charted against USD and BNB pairs against WBNB.
     const isBnbPair =
       (sellToken.symbol === "BNB" || sellToken.symbol === "WBNB") &&
       (buyToken.symbol === "BNB" || buyToken.symbol === "WBNB");
 
+    const stableSymbols = new Set([
+      "USDT",
+      "USDC",
+      "BUSD",
+      "FDUSD",
+      "TUSD",
+      "DAI",
+      "USDP",
+      "USDD",
+    ]);
+    const isStable = (symbol: string) =>
+      stableSymbols.has(symbol.toUpperCase());
+    const isBnb = (symbol: string) =>
+      symbol === "BNB" || symbol === "WBNB";
+
     const tokenForChart = isBnbPair
       ? "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
-      : sellToken.symbol !== "BNB" && sellToken.symbol !== "WBNB"
-        ? sellToken.address
-        : buyToken.address;
+      : isStable(sellToken.symbol) && !isStable(buyToken.symbol)
+        ? buyToken.address
+        : isStable(buyToken.symbol) && !isStable(sellToken.symbol)
+          ? sellToken.address
+          : isBnb(sellToken.symbol)
+            ? buyToken.address
+            : sellToken.address;
 
-    loadCandles(tokenForChart, timeframe, {
+    void loadCandles(tokenForChart, timeframe, {
       sellSymbol: sellToken.symbol,
       buySymbol: buyToken.symbol,
-    }).then((data) => {
-      if (isMounted && seriesRef.current) {
-        if (data.length > 0) {
-          seriesRef.current.setData(data);
-          chart.timeScale().fitContent();
+    })
+      .then((data) => {
+        if (!isMounted || !seriesRef.current) return;
+        try {
+          if (data.length > 0) {
+            seriesRef.current.setData(data);
+            chart.timeScale().fitContent();
+          }
+        } catch {
+          // Malformed candle payloads must never leave the overlay spinning.
+        } finally {
+          if (isMounted) setIsLoadingCandles(false);
         }
-        setIsLoadingCandles(false);
-      }
-    });
+      })
+      .catch(() => {
+        if (isMounted) setIsLoadingCandles(false);
+      });
 
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
