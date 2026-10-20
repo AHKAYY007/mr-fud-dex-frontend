@@ -92,8 +92,17 @@ export default function SwapPriceChart({
     let isMounted = true;
     setIsLoadingCandles(true);
 
-    const tokenForChart =
-      sellToken.symbol !== "BNB" ? sellToken.address : buyToken.address;
+    // For chart data, if both tokens are BNB variants (BNB/WBNB), load WBNB candles.
+    // Otherwise prefer non-BNB/WBNB token (the asset being traded against BNB), or default to sellToken.
+    const isBnbPair =
+      (sellToken.symbol === "BNB" || sellToken.symbol === "WBNB") &&
+      (buyToken.symbol === "BNB" || buyToken.symbol === "WBNB");
+
+    const tokenForChart = isBnbPair
+      ? "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+      : sellToken.symbol !== "BNB" && sellToken.symbol !== "WBNB"
+        ? sellToken.address
+        : buyToken.address;
 
     loadCandles(tokenForChart, timeframe).then((data) => {
       if (isMounted && seriesRef.current) {

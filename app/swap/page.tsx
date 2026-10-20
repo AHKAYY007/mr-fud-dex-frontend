@@ -143,6 +143,7 @@ export default function SwapPage() {
   const customPercentInputRef = useRef<HTMLInputElement>(null);
   const [customBalancePercent, setCustomBalancePercent] = useState<string>("");
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
+  const [swapProgress, setSwapProgress] = useState<number>(0);
 
   // Slippage & Transaction Settings State
   const [userSlippage, setUserSlippage] = useState<number>(1.0);
@@ -592,6 +593,7 @@ export default function SwapPage() {
   // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
   const performMarketSwap = async () => {
     setIsSwapping(true);
+    setSwapProgress(15);
     setTxHash(undefined);
     setTxErrorMessage(undefined);
     setTxModalStatus("awaiting_wallet");
@@ -800,12 +802,15 @@ export default function SwapPage() {
       }
 
       setTxHash(hash);
+      setSwapProgress(50);
       setTxModalStatus("pending");
       toast.loading("Transaction pending on BSC...", { id: "swap-tx" });
 
       if (publicClient) {
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
         if (receipt.status === "success") {
+          // Progress arrow to end of runway right when swap completes
+          setSwapProgress(100);
           setTxModalStatus("confirmed");
           refetchBalances();
           useSwapHistoryStore.getState().addTransaction({
@@ -876,9 +881,11 @@ export default function SwapPage() {
     if (isDirectWrap) {
       try {
         setIsSwapping(true);
+        setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
         const hash = await wrapBNB(sellAmount);
         if (hash) {
+          setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
           useSwapHistoryStore.getState().addTransaction({
@@ -911,9 +918,11 @@ export default function SwapPage() {
     if (isDirectUnwrap) {
       try {
         setIsSwapping(true);
+        setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
         const hash = await unwrapWBNB(sellAmount);
         if (hash) {
+          setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
           useSwapHistoryStore.getState().addTransaction({
@@ -946,9 +955,11 @@ export default function SwapPage() {
     if (activeTab === "limit" && needsWrap) {
       try {
         setIsSwapping(true);
+        setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
         const hash = await wrapBNB(sellAmount);
         if (hash) {
+          setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("idle");
           useSwapHistoryStore.getState().addTransaction({
@@ -980,6 +991,7 @@ export default function SwapPage() {
     if (activeTab === "limit") {
       try {
         setIsSwapping(true);
+        setSwapProgress(25);
         setTxModalStatus("awaiting_wallet");
 
         // Ensure user is SIWE-authenticated before placing order in DB
@@ -1078,6 +1090,7 @@ export default function SwapPage() {
           txHash: createdOrderHash,
         });
 
+        setSwapProgress(100);
         setTxModalStatus("confirmed");
         setIsSwapping(false);
         toast.success(
@@ -1375,7 +1388,10 @@ export default function SwapPage() {
           <div className="w-full flex items-center justify-between">
             <div className="flex items-center gap-[5px]">
               <button
-                onClick={() => setActiveTab("swap")}
+                onClick={() => {
+                  setActiveTab("swap");
+                  setIsSwapping(false);
+                }}
                 className={`px-[14px] py-[6px] rounded-[101px] font-geist text-[10px] leading-[16px] transition-colors cursor-pointer ${
                   activeTab === "swap"
                     ? "bg-[#1370C2] text-[#00C3FE]"
@@ -1385,7 +1401,10 @@ export default function SwapPage() {
                 Swap
               </button>
               <button
-                onClick={() => setActiveTab("limit")}
+                onClick={() => {
+                  setActiveTab("limit");
+                  setIsSwapping(false);
+                }}
                 className={`px-[14px] py-[6px] rounded-[101px] font-geist text-[10px] leading-[16px] transition-colors cursor-pointer ${
                   activeTab === "limit"
                     ? "bg-[#1370C2] text-[#00C3FE]"
@@ -1884,10 +1903,7 @@ export default function SwapPage() {
 
                   {/* Preset Pills following direction & Custom Percentage Input */}
                   <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
-                    {(limitDirection === "sell"
-                      ? ([10, 20, 50, -10, -20, -50] as const)
-                      : ([-50, -20, -10, 10, 20, 50] as const)
-                    ).map((pct) => (
+                    {([-50, -20, -10, 10, 20, 50] as const).map((pct) => (
                       <button
                         key={pct}
                         type="button"
@@ -2347,14 +2363,17 @@ export default function SwapPage() {
               className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
             >
               <div
-                className={`absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm ${
-                  isSwapping ? "animate-swap-arrow-glider" : ""
-                }`}
-                style={
-                  isSwapping
-                    ? undefined
-                    : { left: "0px", transition: "left 0.4s ease-out" }
-                }
+                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
+                style={{
+                  left: isSwapping
+                    ? `calc((100% - 61px) * ${Math.min(Math.max(swapProgress, 0), 100) / 100})`
+                    : "0px",
+                  transition: isSwapping
+                    ? swapProgress === 100
+                      ? "left 0.3s ease-out"
+                      : "left 0.8s ease-in-out"
+                    : "left 0.4s ease-out",
+                }}
               >
                 <svg
                   width="24"
@@ -2390,14 +2409,11 @@ export default function SwapPage() {
               className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
             >
               <div
-                className={`absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm ${
-                  isApproving ? "animate-swap-arrow-glider" : ""
-                }`}
-                style={
-                  isApproving
-                    ? undefined
-                    : { left: "0px", transition: "left 0.4s ease-out" }
-                }
+                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
+                style={{
+                  left: isApproving ? `calc((100% - 61px) * 0.5)` : "0px",
+                  transition: "left 0.4s ease-out",
+                }}
               >
                 <svg
                   width="24"
@@ -2531,14 +2547,17 @@ export default function SwapPage() {
               className="w-full h-[45px] rounded-[29px] bg-[#013253] relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
             >
               <div
-                className={`absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm ${
-                  isSwapping ? "animate-swap-arrow-glider" : ""
-                }`}
-                style={
-                  isSwapping
-                    ? undefined
-                    : { left: "0px", transition: "left 0.4s ease-out" }
-                }
+                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
+                style={{
+                  left: isSwapping
+                    ? `calc((100% - 61px) * ${Math.min(Math.max(swapProgress, 0), 100) / 100})`
+                    : "0px",
+                  transition: isSwapping
+                    ? swapProgress === 100
+                      ? "left 0.3s ease-out"
+                      : "left 0.8s ease-in-out"
+                    : "left 0.4s ease-out",
+                }}
               >
                 <svg
                   width="24"
@@ -2991,46 +3010,48 @@ export default function SwapPage() {
         </div>
 
         {/* 5. Your History / Limit Orders Accordion Toggle */}
-        <div className="w-full flex flex-col gap-3 mt-3">
-          {!isYourLimitOrdersOpen ? (
-            <button
-              onClick={() => setIsYourLimitOrdersOpen(true)}
-              className="w-full flex items-center justify-between py-1 px-1 cursor-pointer group transition-colors"
-            >
-              <span className="font-geist text-base md:text-lg font-medium text-white">
-                {activeTab === "swap"
-                  ? "Your Swap history"
-                  : "Your Limit orders"}
-              </span>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="text-[#38B9FF] transition-transform duration-200"
+        {activeView !== "history" && (
+          <div className="w-full flex flex-col gap-3 mt-3">
+            {!isYourLimitOrdersOpen ? (
+              <button
+                onClick={() => setIsYourLimitOrdersOpen(true)}
+                className="w-full flex items-center justify-between py-1 px-1 cursor-pointer group transition-colors"
               >
-                <path d="M6 9L12 15L18 9" />
-              </svg>
-            </button>
-          ) : (
-            <div className="w-full animate-in fade-in duration-150">
-              {activeTab === "swap" ? (
-                <SwapHistoryTable
-                  showTitle
-                  onClose={() => setIsYourLimitOrdersOpen(false)}
-                />
-              ) : (
-                <LimitOrdersTable
-                  onClose={() => setIsYourLimitOrdersOpen(false)}
-                />
-              )}
-            </div>
-          )}
-        </div>
+                <span className="font-geist text-base md:text-lg font-medium text-white">
+                  {activeTab === "swap"
+                    ? "Your Swap history"
+                    : "Your Limit orders"}
+                </span>
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-[#38B9FF] transition-transform duration-200"
+                >
+                  <path d="M6 9L12 15L18 9" />
+                </svg>
+              </button>
+            ) : (
+              <div className="w-full animate-in fade-in duration-150">
+                {activeTab === "swap" ? (
+                  <SwapHistoryTable
+                    showTitle
+                    onClose={() => setIsYourLimitOrdersOpen(false)}
+                  />
+                ) : (
+                  <LimitOrdersTable
+                    onClose={() => setIsYourLimitOrdersOpen(false)}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Token Selector Modal */}

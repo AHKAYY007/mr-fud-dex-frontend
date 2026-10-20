@@ -111,27 +111,24 @@
     left: 0px;
     opacity: 1;
   }
+  15% {
+    left: calc((100% - 61px) * 0.25);
+  }
+  45% {
+    left: calc((100% - 61px) * 0.55);
+  }
   75% {
-    left: calc(100% - 61px);
-    opacity: 1;
-  }
-  85% {
-    left: calc(100% - 61px);
-    opacity: 0.2;
-  }
-  90% {
-    left: 0px;
-    opacity: 0;
+    left: calc((100% - 61px) * 0.78);
   }
   100% {
-    left: 0px;
+    left: calc((100% - 61px) * 0.88);
     opacity: 1;
   }
 }
 
 .animate-swap-arrow-glider {
-  animation: swapArrowGlider 2.8s ease-in-out infinite;
-  will-change: left, opacity;
+  animation: swapArrowGlider 10s cubic-bezier(0.1, 0.5, 0.2, 1) forwards;
+  will-change: left;
 }
 
 * {

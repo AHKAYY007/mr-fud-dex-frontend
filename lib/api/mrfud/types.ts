@@ -1,3 +1,4 @@
+/* eslint-disable */
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -88,6 +89,16 @@ export type OpenOceanSwapResponseDto = {
   gas?: string;
 };
 
+export type SwapHistoryRecordDto = {
+  txHash: string;
+  chainId: number;
+  inToken: string;
+  outToken: string;
+  amount: string;
+  status: "pending" | "confirmed" | "failed";
+  blockNumber?: number;
+};
+
 export type TokenSecurityRiskResponseDto = {
   honeypot?: boolean | null;
   openSource?: boolean | null;
@@ -121,12 +132,13 @@ export type TokenSecurityResponseDto = {
 export type PrepareLimitOrderDto = {
   makerAsset: string;
   takerAsset: string;
-  makerAmount: string;
-  takerAmount: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  priceType?: "exactIn" | "exactOut";
+  priceAdjustmentPercent?: number;
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string;
-  priceType?: "cap" | "market";
 };
 
 export type LimitOrderPrepareResponseDto = {
@@ -137,24 +149,27 @@ export type LimitOrderPrepareResponseDto = {
   takerAmount?: string;
   expireTime?: string;
   status?: string;
-  message: string;
   orderMaker: string;
+  message?: string;
+  typedData: Record<string, unknown>;
+  preparedOrder?: Record<string, unknown>;
+  orderSettings?: Record<string, unknown>;
 };
 
 export type LimitOrderDto = {
-  makerAsset: string;
-  takerAsset: string;
-  makerAmount: string;
-  takerAmount: string;
-  expireTime: string;
+  orderHash: string;
   signature: string;
-  orderHash?: string;
   makerDecimals?: number;
   takerDecimals?: number;
   referrer?: string;
   referrerFee?: number;
   enabledDexIds?: string;
   disabledDexIds?: string;
+  makerAsset?: string;
+  takerAsset?: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  expireTime?: string;
 };
 
 export type LimitOrderResponseDto = {
@@ -212,6 +227,7 @@ export type Paths =
   | "/openocean/gas-price"
   | "/openocean/quote"
   | "/openocean/swap"
+  | "/openocean/swap-history"
   | "/goplus/token-security"
   | "/limit-orders/prepare"
   | "/limit-orders"
@@ -265,6 +281,8 @@ export interface KyggerTree {
         amount: string;
         inTokenDecimals: number;
         slippage?: string;
+        referrer?: string;
+        referrerFee?: number;
         network?: "mainnet" | "testnet";
       };
       response: KyResponse<OpenOceanQuoteResponseDto>;
@@ -281,11 +299,18 @@ export interface KyggerTree {
         inTokenDecimals: number;
         slippage?: string;
         referrer?: string;
+        referrerFee?: number;
         minOutput?: string;
         gasPrice?: number;
         network?: "mainnet" | "testnet";
       };
       response: KyResponse<OpenOceanSwapResponseDto>;
+    };
+    "/openocean/swap-history": {
+      pathname: "/openocean/swap-history";
+      query: {
+        chainId?: number;
+      };
     };
     "/goplus/token-security": {
       pathname: "/goplus/token-security";
@@ -333,6 +358,10 @@ export interface KyggerTree {
       pathname: "/auth/verify";
       response: KyResponse<AuthVerifyResponseDto>;
       request: { json: VerifySignatureDto };
+    };
+    "/openocean/swap-history": {
+      pathname: "/openocean/swap-history";
+      request: { json: SwapHistoryRecordDto };
     };
     "/limit-orders/prepare": {
       pathname: "/limit-orders/prepare";

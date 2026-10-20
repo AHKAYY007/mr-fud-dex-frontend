@@ -16,7 +16,8 @@ export interface CreateLimitOrderParams {
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string; // timestamp in ms string
-  priceType?: "cap" | "market";
+  priceType?: "cap" | "market" | "exactIn" | "exactOut";
+  priceAdjustmentPercent?: number;
   referrer?: string;
   referrerFee?: number;
   onStatusUpdate?: (
@@ -128,6 +129,9 @@ export function useBackendLimitOrders() {
     mutationFn: async (params: CreateLimitOrderParams) => {
       params.onStatusUpdate?.("awaiting_wallet", "Preparing limit order...");
 
+      const mappedPriceType: "exactIn" | "exactOut" =
+        params.priceType === "exactOut" ? "exactOut" : "exactIn";
+
       // 1. Prepare order from backend
       const prepRes = await limitSwapClient.post({
         path: "/limit-orders/prepare",
@@ -142,7 +146,10 @@ export function useBackendLimitOrders() {
           makerDecimals: params.makerDecimals,
           takerDecimals: params.takerDecimals,
           expireTime: params.expireTime,
-          priceType: params.priceType,
+          priceType: mappedPriceType,
+          ...(params.priceAdjustmentPercent !== undefined && {
+            priceAdjustmentPercent: params.priceAdjustmentPercent,
+          }),
         },
       });
 
@@ -276,6 +283,21 @@ export function useBackendLimitOrders() {
         },
       );
 
+      const orderHash =
+        prepared.orderHash ||
+        (rawPrepared &&
+          typeof rawPrepared === "object" &&
+          "orderHash" in rawPrepared &&
+          typeof rawPrepared.orderHash === "string"
+            ? rawPrepared.orderHash
+            : undefined);
+
+      if (!orderHash) {
+        throw new Error(
+          "Failed to retrieve orderHash from prepared limit order.",
+        );
+      }
+
       try {
         // 4. Submit signed limit order
         const createRes = await limitSwapClient.post({
@@ -284,13 +306,13 @@ export function useBackendLimitOrders() {
             network: isTestnet ? "testnet" : "mainnet",
           },
           json: {
+            orderHash,
+            signature,
             makerAsset,
             takerAsset,
             makerAmount: makerAmountBase,
             takerAmount: takerAmountBase,
             expireTime,
-            signature,
-            ...(prepared.orderHash && { orderHash: prepared.orderHash }),
             ...(params.referrer && { referrer: params.referrer }),
             ...(params.referrerFee !== undefined && {
               referrerFee: params.referrerFee,
