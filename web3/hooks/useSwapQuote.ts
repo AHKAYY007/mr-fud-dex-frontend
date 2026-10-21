@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { usePublicClient, useAccount } from "wagmi";
 import { useQuery } from "@tanstack/react-query";
-import { parseUnits, formatUnits, isAddress } from "viem";
+import { parseUnits, formatUnits, isAddress, isHex } from "viem";
 import { CONSTANTS } from "@/web3/config/constants";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
@@ -360,7 +360,7 @@ export function useSwapQuote(
             routePath: [sellToken.symbol, "OpenOcean", buyToken.symbol],
             routeType: "OpenOcean Aggregator" as const,
             txTo: ooData.to ? ooData.to : undefined,
-            txData: ooData.data ? ooData.data : undefined,
+            txData: isHex(ooData.data) ? ooData.data : undefined,
             txValue: ooData.value ? BigInt(ooData.value) : undefined,
             isRateLimited: false,
           };

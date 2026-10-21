@@ -6,13 +6,22 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   useAccount,
-  useBalance,
   useSendTransaction,
   useWriteContract,
   usePublicClient,
 } from "wagmi";
 import { modal } from "@/context/AppKitProvider";
-import { parseUnits, parseEther, isAddress, getAddress } from "viem";
+import {
+  parseUnits,
+  parseEther,
+  isAddress,
+  getAddress,
+  encodeFunctionData,
+  erc20Abi,
+  maxUint256,
+  zeroAddress,
+  isHex,
+} from "viem";
 import { useBNBPriceContext } from "@/web3/hooks/BNBPriceContext";
 import {
   formatWalletAddress,
@@ -50,7 +59,11 @@ import toast from "react-hot-toast";
 import bitcoinHeroImg from "@/assets/bitcoin-image.png";
 
 import { useSwapQuote } from "@/web3/hooks/useSwapQuote";
-import { useTokenAllowance } from "@/web3/hooks/useTokenAllowance";
+import { useTokenAllowance, WBNB_ABI } from "@/web3/hooks/useTokenAllowance";
+import {
+  useNativeGasEstimate,
+  GasTransaction,
+} from "@/web3/hooks/useNativeGasEstimate";
 import { useNetworkManager } from "@/web3/hooks/useNetworkManager";
 import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
 import { useBackendLimitOrders } from "@/web3/hooks/useBackendLimitOrders";
@@ -84,6 +97,12 @@ function SmallTokenIcon({ symbol }: { symbol: string }) {
   );
 }
 
+function formatSignedPercentage(value: number) {
+  if (!Number.isFinite(value) || value === 0) return "0";
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded > 0 ? "+" : ""}${rounded}`;
+}
+
 export default function SwapPage() {
   const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
@@ -101,18 +120,6 @@ export default function SwapPage() {
   // Web3 Execution Hooks
   const { sendTransactionAsync } = useSendTransaction();
   const { writeContractAsync } = useWriteContract();
-
-  // Native BNB Gas Balance Validation
-  const { data: bnbGasBalanceData } = useBalance({
-    address: isConnected ? address : undefined,
-    chainId: 56,
-  });
-
-  const bnbGasBalance = bnbGasBalanceData
-    ? parseFloat(bnbGasBalanceData.formatted)
-    : 0;
-  const isInsufficientGas =
-    isConnected && isCorrectNetwork && bnbGasBalance < 0.0003;
 
   const extraTokenAddresses = useMemo(() => {
     return launchpadTokens
@@ -248,6 +255,190 @@ export default function SwapPage() {
   const isDirectUnwrap =
     sellToken.symbol === "WBNB" && buyToken.symbol === "BNB";
 
+  // Estimate the real native BNB cost of the next on-chain action(s)
+  const gasTransactions = useMemo<GasTransaction[] | null>(() => {
+    if (!isConnected || !address || !isCorrectNetwork) return null;
+
+    const parsedAmount = parseFloat(sellAmount);
+    if (!sellAmount || isNaN(parsedAmount) || parsedAmount <= 0) return null;
+
+    let amountIn: bigint;
+    try {
+      amountIn = parseUnits(sellAmount, sellToken.decimals || 18);
+    } catch {
+      return null;
+    }
+
+    const wbnbAddress = getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
+    const isSellBNB =
+      sellToken.symbol === "BNB" ||
+      sellToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
+    const isBuyBNB =
+      buyToken.symbol === "BNB" ||
+      buyToken.address.toLowerCase() === NATIVE_BNB_ADDRESS.toLowerCase();
+
+    const wrapTransaction: GasTransaction = {
+      to: wbnbAddress,
+      data: encodeFunctionData({ abi: WBNB_ABI, functionName: "deposit" }),
+      value: amountIn,
+      fallbackGasUnits: BigInt(60_000),
+    };
+    const unwrapTransaction: GasTransaction = {
+      to: wbnbAddress,
+      data: encodeFunctionData({
+        abi: WBNB_ABI,
+        functionName: "withdraw",
+        args: [amountIn],
+      }),
+      fallbackGasUnits: BigInt(60_000),
+    };
+
+    const sellAddress = isAddress(sellToken.address)
+      ? getAddress(sellToken.address)
+      : undefined;
+    const approvalTarget =
+      isSellBNB && activeTab === "limit" ? wbnbAddress : sellAddress;
+    const approvalTransaction: GasTransaction | undefined =
+      currentSpender && approvalTarget
+        ? {
+            to: approvalTarget,
+            data: encodeFunctionData({
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [currentSpender, maxUint256],
+            }),
+            fallbackGasUnits: BigInt(60_000),
+          }
+        : undefined;
+
+    // Limit orders are signed off-chain: only wrapping/approval costs gas.
+    if (activeTab === "limit") {
+      if (needsWrap) return [wrapTransaction];
+      if (needsApproval && approvalTransaction) return [approvalTransaction];
+      return [];
+    }
+
+    if (isDirectWrap) return [wrapTransaction];
+    if (isDirectUnwrap) return [unwrapTransaction];
+
+    if (isQuoteLoading || quoteError) return null;
+    if (routeType === "Direct") return [];
+
+    const transactions: GasTransaction[] = [];
+    if (needsApproval && approvalTransaction) {
+      transactions.push(approvalTransaction);
+    }
+
+    const targetCurve = sellToken.curveAddress || buyToken.curveAddress;
+    if (targetCurve && isAddress(targetCurve)) {
+      transactions.push({
+        to: getAddress(targetCurve),
+        data: isSellBNB
+          ? encodeFunctionData({
+              abi: BondingCurveABI,
+              functionName: "buy",
+              args: [BigInt(0), zeroAddress],
+            })
+          : encodeFunctionData({
+              abi: BondingCurveABI,
+              functionName: "sell",
+              args: [amountIn, BigInt(0), zeroAddress],
+            }),
+        value: isSellBNB ? amountIn : undefined,
+        fallbackGasUnits: BigInt(250_000),
+      });
+      return transactions;
+    }
+
+    if (txTo && txData) {
+      transactions.push({
+        to: getAddress(txTo),
+        data: txData,
+        value: txValue ?? BigInt(0),
+        fallbackGasUnits: BigInt(350_000),
+      });
+      return transactions;
+    }
+
+    const routerAddress = getAddress(
+      CONSTANTS.PANCAKE_SWAP_BSC_V2_ROUTER_ADDRESS,
+    );
+    const sellRouterAddress = isSellBNB
+      ? wbnbAddress
+      : isAddress(sellToken.address)
+        ? getAddress(sellToken.address)
+        : wbnbAddress;
+    const buyRouterAddress = isBuyBNB
+      ? wbnbAddress
+      : isAddress(buyToken.address)
+        ? getAddress(buyToken.address)
+        : wbnbAddress;
+    const path: `0x${string}`[] =
+      isSellBNB || isBuyBNB
+        ? [sellRouterAddress, buyRouterAddress]
+        : [sellRouterAddress, wbnbAddress, buyRouterAddress];
+
+    if (isSellBNB) {
+      transactions.push({
+        to: routerAddress,
+        data: encodeFunctionData({
+          abi: PancakeRouterABI,
+          functionName: "swapExactETHForTokensSupportingFeeOnTransferTokens",
+          args: [BigInt(0), path, address, maxUint256],
+        }),
+        value: amountIn,
+        fallbackGasUnits: BigInt(300_000),
+      });
+    } else if (isBuyBNB) {
+      transactions.push({
+        to: routerAddress,
+        data: encodeFunctionData({
+          abi: PancakeRouterABI,
+          functionName: "swapExactTokensForETHSupportingFeeOnTransferTokens",
+          args: [amountIn, BigInt(0), path, address, maxUint256],
+        }),
+        fallbackGasUnits: BigInt(300_000),
+      });
+    } else {
+      transactions.push({
+        to: routerAddress,
+        data: encodeFunctionData({
+          abi: PancakeRouterABI,
+          functionName: "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+          args: [amountIn, BigInt(0), path, address, maxUint256],
+        }),
+        fallbackGasUnits: BigInt(300_000),
+      });
+    }
+
+    return transactions;
+  }, [
+    isConnected,
+    address,
+    isCorrectNetwork,
+    sellAmount,
+    sellToken,
+    buyToken,
+    activeTab,
+    needsWrap,
+    needsApproval,
+    currentSpender,
+    isDirectWrap,
+    isDirectUnwrap,
+    isQuoteLoading,
+    quoteError,
+    routeType,
+    txTo,
+    txData,
+    txValue,
+  ]);
+
+  const { isInsufficientGas, isLoading: isGasEstimateLoading } =
+    useNativeGasEstimate(
+      isConnected && isCorrectNetwork ? address : undefined,
+      gasTransactions,
+    );
+
   // Backend SIWE Session Authentication & DB Limit Orders
   const { isAuthenticated, authenticate } = useBackendAuth();
   const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
@@ -261,8 +452,6 @@ export default function SwapPage() {
   const [isExpiryDropdownOpen, setIsExpiryDropdownOpen] =
     useState<boolean>(false);
   const [isLimitSummaryOpen, setIsLimitSummaryOpen] = useState<boolean>(false);
-  const [isYourLimitOrdersOpen, setIsYourLimitOrdersOpen] =
-    useState<boolean>(false);
 
   // Token Selector Modal State
   const [modalMode, setModalMode] = useState<"sell" | "buy" | null>(null);
@@ -558,6 +747,10 @@ export default function SwapPage() {
 
   // Approval handler for ERC-20 / BEP-20 tokens (auto-executes swap immediately after approval)
   const handleApprove = async () => {
+    if (isInsufficientGas) {
+      toast.error("Insufficient BNB for gas");
+      return;
+    }
     try {
       setTxModalStatus("awaiting_wallet");
       const hash = await approveToken();
@@ -615,9 +808,7 @@ export default function SwapPage() {
           );
           setTxModalStatus("idle");
         } else {
-          toast.success(
-            `Approved ${sellToken.symbol}! Proceeding to swap...`,
-          );
+          toast.success(`Approved ${sellToken.symbol}! Proceeding to swap...`);
           await performMarketSwap();
         }
       }
@@ -718,7 +909,7 @@ export default function SwapPage() {
               if (
                 swapRes.code === 200 &&
                 swapRes.data?.to &&
-                swapRes.data?.data
+                isHex(swapRes.data?.data)
               ) {
                 execTo = swapRes.data.to;
                 execData = swapRes.data.data;
@@ -945,6 +1136,11 @@ export default function SwapPage() {
 
     if (isInsufficientBalance) {
       toast.error(`Insufficient ${sellToken.symbol} balance`);
+      return;
+    }
+
+    if (isInsufficientGas) {
+      toast.error("Insufficient BNB for gas");
       return;
     }
 
@@ -1205,7 +1401,7 @@ export default function SwapPage() {
       setLimitDirection(dir);
     }
     setAppliedPercentage(pct);
-    setCustomPercentage(pct > 0 ? `+${pct}` : `${pct}`);
+    setCustomPercentage(formatSignedPercentage(pct));
     setPriceType("cap");
 
     const isBuy = currentDir === "buy";
@@ -1238,28 +1434,26 @@ export default function SwapPage() {
   };
 
   const handleCustomPercentageChange = (val: string) => {
-    let clean = val.replace(/[^0-9\-+]/g, "").trim();
-    if (clean === "" || clean === "+" || clean === "-") {
-      setCustomPercentage(clean);
-      setAppliedPercentage(null);
-      return;
-    }
-    const isMinus = clean.startsWith("-");
-    const digits = clean.replace(/[^0-9]/g, "");
-    if (!digits) {
-      setCustomPercentage(isMinus ? "-" : "");
-      setAppliedPercentage(null);
-      return;
-    }
-    let intVal = parseInt(digits, 10);
-    intVal = Math.min(100, Math.max(0, intVal));
-    const signedVal = isMinus ? -intVal : intVal;
-    const formattedStr = isMinus
-      ? `-${intVal}`
+    const clean = val.trim();
+    const explicitSign = clean.startsWith("-")
+      ? -1
       : clean.startsWith("+")
-        ? `+${intVal}`
-        : `${intVal}`;
-    setCustomPercentage(formattedStr);
+        ? 1
+        : null;
+    const digits = clean.replace(/[^0-9]/g, "");
+
+    if (!digits) {
+      setCustomPercentage(
+        explicitSign === -1 ? "-" : explicitSign === 1 ? "+" : "",
+      );
+      setAppliedPercentage(null);
+      return;
+    }
+
+    const magnitude = Math.min(100, Math.max(0, parseInt(digits, 10)));
+    const directionSign = limitDirection === "buy" ? -1 : 1;
+    const signedVal = (explicitSign ?? directionSign) * magnitude;
+    setCustomPercentage(formatSignedPercentage(signedVal));
     setAppliedPercentage(signedVal);
     setPriceType("cap");
 
@@ -1925,7 +2119,9 @@ export default function SwapPage() {
                               ((num - currentBase) / currentBase) * 100;
                             const rounded = Math.round(diff * 10) / 10;
                             setAppliedPercentage(rounded);
-                            setCustomPercentage(rounded.toString());
+                            setCustomPercentage(
+                              formatSignedPercentage(rounded),
+                            );
                           } else {
                             setAppliedPercentage(null);
                             setCustomPercentage("");
@@ -1969,9 +2165,7 @@ export default function SwapPage() {
                   {/* Sell Higher shows +discounts, Buy Cheaper shows -discounts */}
                   {(() => {
                     const presetPercentages =
-                      limitDirection === "buy"
-                        ? [-50, -20, -10]
-                        : [10, 20, 50];
+                      limitDirection === "buy" ? [-50, -20, -10] : [10, 20, 50];
                     return (
                       <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
                         {presetPercentages.map((pct) => (
@@ -1983,7 +2177,8 @@ export default function SwapPage() {
                               handleApplyPercentage(pct);
                             }}
                             className={`flex-1 h-6 min-w-[32px] px-1 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer ${
-                              appliedPercentage === pct && !isCustomPercentActive
+                              appliedPercentage === pct &&
+                              !isCustomPercentActive
                                 ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
                                 : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
                             }`}
@@ -1992,67 +2187,61 @@ export default function SwapPage() {
                           </button>
                         ))}
 
-                    {/* Custom Percentage Input Option */}
-                    {isCustomPercentActive ? (
-                      <div className="h-6 px-1.5 min-w-[56px] max-w-[72px] rounded-[5px] bg-[#174975] flex items-center justify-center gap-0.5 border border-[#38B9FF] text-white shrink-0">
-                        <input
-                          ref={customPercentInputRef}
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="%"
-                          autoFocus
-                          value={customPercentage}
-                          onChange={(e) =>
-                            handleCustomPercentageChange(e.target.value)
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === "Escape") {
-                              setIsCustomPercentActive(false);
-                            }
-                          }}
-                          onBlur={() => {
-                            if (!customPercentage)
-                              setIsCustomPercentActive(false);
-                          }}
-                          className="w-9 bg-transparent text-right font-geist text-xs text-white placeholder-gray-400 outline-none leading-none"
-                        />
-                        <span className="font-geist text-xs text-[#38B9FF] leading-none">
-                          %
-                        </span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCustomPercentActive(true);
-                          setTimeout(
-                            () => customPercentInputRef.current?.focus(),
-                            20,
-                          );
-                        }}
-                        title="Input percentage yourself"
-                         className={`h-6 px-1.5 min-w-[48px] rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center gap-0.5 cursor-pointer transition-all shrink-0 ${
-                          appliedPercentage !== null &&
-                          !presetPercentages.includes(appliedPercentage)
-                            ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                            : "bg-[#174975] hover:bg-[#1e588b] text-white"
-                        }`}
-                      >
-                        {appliedPercentage !== null &&
-                        !presetPercentages.includes(appliedPercentage) &&
-                        customPercentage ? (
-                          <span>
-                            {customPercentage.startsWith("+") ||
-                            customPercentage.startsWith("-")
-                              ? customPercentage
-                              : `+${customPercentage}`}
-                            %
-                          </span>
+                        {/* Custom Percentage Input Option */}
+                        {isCustomPercentActive ? (
+                          <div className="h-6 px-1.5 min-w-[56px] max-w-[72px] rounded-[5px] bg-[#174975] flex items-center justify-center gap-0.5 border border-[#38B9FF] text-white shrink-0">
+                            <input
+                              ref={customPercentInputRef}
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="%"
+                              autoFocus
+                              value={customPercentage}
+                              onChange={(e) =>
+                                handleCustomPercentageChange(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === "Escape") {
+                                  setIsCustomPercentActive(false);
+                                }
+                              }}
+                              onBlur={() => {
+                                if (!customPercentage)
+                                  setIsCustomPercentActive(false);
+                              }}
+                              className="w-9 bg-transparent text-right font-geist text-xs text-white placeholder-gray-400 outline-none leading-none"
+                            />
+                            <span className="font-geist text-xs text-[#38B9FF] leading-none">
+                              %
+                            </span>
+                          </div>
                         ) : (
-                          <span>Custom</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCustomPercentActive(true);
+                              setTimeout(
+                                () => customPercentInputRef.current?.focus(),
+                                20,
+                              );
+                            }}
+                            title="Input percentage yourself"
+                            className={`h-6 px-1.5 min-w-[48px] rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center gap-0.5 cursor-pointer transition-all shrink-0 ${
+                              appliedPercentage !== null &&
+                              !presetPercentages.includes(appliedPercentage)
+                                ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                                : "bg-[#174975] hover:bg-[#1e588b] text-white"
+                            }`}
+                          >
+                            {appliedPercentage !== null &&
+                            !presetPercentages.includes(appliedPercentage) &&
+                            customPercentage ? (
+                              <span>{customPercentage}%</span>
+                            ) : (
+                              <span>Custom</span>
+                            )}
+                          </button>
                         )}
-                      </button>
-                    )}
                       </div>
                     );
                   })()}
@@ -2424,11 +2613,41 @@ export default function SwapPage() {
                 Insufficient {sellToken.symbol} Balance
               </span>
             </button>
+          ) : isInsufficientGas ? (
+            /* Rule 7: Gas estimation */
+            <button
+              disabled
+              className="w-full h-[45px] rounded-[29px] bg-[#013253] relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] cursor-not-allowed overflow-hidden"
+            >
+              <div className="absolute top-0 bottom-0 left-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#38B9FF"
+                  strokeWidth="2"
+                  className="text-[#38B9FF]"
+                >
+                  <path
+                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
+                    stroke="#38B9FF"
+                    strokeWidth="2"
+                    strokeMiterlimit="10"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <span className="font-inter text-[18px] font-medium leading-[28px] tracking-[-0.45px] text-[#2F6786] z-0 select-none">
+                Insufficient BNB for Gas
+              </span>
+            </button>
           ) : activeTab === "limit" && needsWrap ? (
             /* Seamless Limit Order Wrap Flow */
             <button
               onClick={handleAction}
-              disabled={isSwapping}
+              disabled={isSwapping || isGasEstimateLoading}
               className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
             >
               <div
@@ -2479,7 +2698,7 @@ export default function SwapPage() {
             /* ERC-20 Allowance Flow */
             <button
               onClick={handleApprove}
-              disabled={isApproving}
+              disabled={isApproving || isGasEstimateLoading}
               className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
             >
               <div
@@ -2577,42 +2796,13 @@ export default function SwapPage() {
                 Insufficient Liquidity
               </span>
             </button>
-          ) : isInsufficientGas ? (
-            /* Rule 7: Gas estimation */
-            <button
-              disabled
-              className="w-full h-[45px] rounded-[29px] bg-[#013253] relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] cursor-not-allowed overflow-hidden"
-            >
-              <div className="absolute top-0 bottom-0 left-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm">
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#38B9FF"
-                  strokeWidth="2"
-                  className="text-[#38B9FF]"
-                >
-                  <path
-                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#38B9FF"
-                    strokeWidth="2"
-                    strokeMiterlimit="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-              <span className="font-inter text-[18px] font-medium leading-[28px] tracking-[-0.45px] text-[#2F6786] z-0 select-none">
-                Insufficient BNB for Gas
-              </span>
-            </button>
           ) : (
             /* All Validation Passed - Ready to Swap / Limit */
             <button
               onClick={handleAction}
               disabled={
                 isSwapping ||
+                isGasEstimateLoading ||
                 (!isDirectWrap &&
                   !isDirectUnwrap &&
                   priceImpact > 5 &&
@@ -3087,50 +3277,6 @@ export default function SwapPage() {
             </div>
           </div>
         </div>
-
-        {/* 5. Your History / Limit Orders Accordion Toggle */}
-        {activeView !== "history" && (
-          <div className="w-full flex flex-col gap-3 mt-3">
-            {!isYourLimitOrdersOpen ? (
-              <button
-                onClick={() => setIsYourLimitOrdersOpen(true)}
-                className="w-full flex items-center justify-between py-1 px-1 cursor-pointer group transition-colors"
-              >
-                <span className="font-geist text-base md:text-lg font-medium text-white">
-                  {activeTab === "swap"
-                    ? "Your Swap history"
-                    : "Your Limit orders"}
-                </span>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-[#38B9FF] transition-transform duration-200"
-                >
-                  <path d="M6 9L12 15L18 9" />
-                </svg>
-              </button>
-            ) : (
-              <div className="w-full animate-in fade-in duration-150">
-                {activeTab === "swap" ? (
-                  <SwapHistoryTable
-                    showTitle
-                    onClose={() => setIsYourLimitOrdersOpen(false)}
-                  />
-                ) : (
-                  <LimitOrdersTable
-                    onClose={() => setIsYourLimitOrdersOpen(false)}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Token Selector Modal */}

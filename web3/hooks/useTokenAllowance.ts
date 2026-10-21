@@ -21,7 +21,7 @@ import { CONSTANTS } from "@/web3/config/constants";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
 import toast from "react-hot-toast";
 
-const WBNB_ABI = [
+export const WBNB_ABI = [
   {
     name: "deposit",
     type: "function",

@@ -18,7 +18,6 @@ import toast from "react-hot-toast";
 
 interface SwapHistoryTableProps {
   onClose?: () => void;
-  showTitle?: boolean;
 }
 
 function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
@@ -94,10 +93,7 @@ function formatTimeAgo(timestamp: number) {
   return new Date(timestamp).toLocaleDateString();
 }
 
-export default function SwapHistoryTable({
-  onClose,
-  showTitle = false,
-}: SwapHistoryTableProps) {
+export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
   const { address, isConnected } = useAccount();
   const transactions = useSwapHistoryStore((state) => state.transactions);
   const { isAuthenticated } = useBackendAuth();
@@ -132,34 +128,6 @@ export default function SwapHistoryTable({
 
   return (
     <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-200">
-      {/* 1. Header: Matching LimitOrdersTable */}
-      {showTitle && (
-        <div className="w-full flex items-center justify-between py-1">
-          <span className="font-['Geist'] text-white text-base md:text-lg font-medium">
-            Your Swap history
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[#38B9FF] hover:text-white transition-colors cursor-pointer p-1"
-            title={onClose ? "Close swap history" : "Toggle swap history"}
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M6 9L12 15L18 9" />
-            </svg>
-          </button>
-        </div>
-      )}
-
       {/* Header Row */}
       <div className="flex items-center justify-between px-1">
         <span className="font-['Inter'] font-medium text-xs text-white">
