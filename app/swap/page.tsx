@@ -46,6 +46,7 @@ import TokenSelectorModal, {
   NATIVE_BNB_ADDRESS,
 } from "./TokenSelectorModal";
 import SlippageSettingsModal from "./SlippageSettingsModal";
+import SwipeActionButton from "./SwipeActionButton";
 import SwapPriceChart from "./SwapPriceChart";
 import LimitOrdersTable from "./LimitOrdersTable";
 import SwapHistoryTable from "./SwapHistoryTable";
@@ -90,6 +91,17 @@ function SmallTokenIcon({ symbol }: { symbol: string }) {
   if (s === "USDT") return <USDTSvg className="w-2.5 h-2.5 rounded-full" />;
   if (s === "DAI") return <DAISvg className="w-2.5 h-2.5 rounded-full" />;
   if (s === "XVS") return <XVSSvg className="w-2.5 h-2.5 rounded-full" />;
+  if (s === "OCICAT") {
+    return (
+      <Image
+        src="/cat_bg.jpg"
+        alt="OCICAT"
+        width={10}
+        height={10}
+        className="w-2.5 h-2.5 rounded-full object-cover"
+      />
+    );
+  }
   return (
     <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[6px] text-white font-bold">
       {symbol.slice(0, 1)}
@@ -155,7 +167,7 @@ export default function SwapPage() {
   const customPercentInputRef = useRef<HTMLInputElement>(null);
   const [customBalancePercent, setCustomBalancePercent] = useState<string>("");
   const [isSwapping, setIsSwapping] = useState<boolean>(false);
-  const [swapProgress, setSwapProgress] = useState<number>(0);
+  const [, setSwapProgress] = useState<number>(0);
 
   // Slippage & Transaction Settings State
   const [userSlippage, setUserSlippage] = useState<number>(1.0);
@@ -649,23 +661,33 @@ export default function SwapPage() {
     return (parsed * buyTokenLivePrice).toFixed(2);
   }, [estimatedReceive, buyTokenLivePrice]);
 
-  const limitPriceUSD = useMemo(() => {
+  const alternateLimitCap = useMemo(() => {
     const parsed = parseFloat(limitPrice);
     if (isNaN(parsed) || parsed <= 0) return "0.00";
 
     if (limitTargetMode === "marketCap") {
       if (targetTokenMarketCap > 0 && targetTokenLivePrice > 0) {
-        const impliedP = targetTokenLivePrice * (parsed / targetTokenMarketCap);
-        return formatMarketPrice(impliedP);
+        const impliedPrice =
+          targetTokenLivePrice * (parsed / targetTokenMarketCap);
+        return formatMarketPrice(impliedPrice);
       }
-      return formatMarketCap(parsed);
+      return "0.00";
     }
 
-    return formatMarketPrice(parsed);
+    if (targetTokenLivePrice > 0 && targetTokenMarketCap > 0) {
+      const impliedCap = targetTokenMarketCap * (parsed / targetTokenLivePrice);
+      return formatMarketCap(impliedCap).replace(/^\$/, "");
+    }
+    return "0.00";
   }, [limitPrice, limitTargetMode, targetTokenMarketCap, targetTokenLivePrice]);
 
-  // Flip sell and buy tokens
+  // Flip the limit order direction (input order) or the token pair for swaps
   const handleReverseTokens = () => {
+    if (activeTab === "limit") {
+      const nextDirection = limitDirection === "buy" ? "sell" : "buy";
+      handleApplyPercentage(0, nextDirection);
+      return;
+    }
     reverseTokens();
     if (estimatedReceive) {
       setSellAmount(estimatedReceive);
@@ -1331,9 +1353,7 @@ export default function SwapPage() {
           orderResult?.data?.orderHash ||
           (typeof orderResult === "string" ? orderResult : undefined);
 
-        const isBuyingCheaper =
-          (appliedPercentage !== null && appliedPercentage < 0) ||
-          (parseFloat(limitPrice) < exchangeRate && parseFloat(limitPrice) > 0);
+        const isBuyingCheaper = limitDirection === "buy";
 
         const currentTargetPrice =
           limitPrice ||
@@ -1576,22 +1596,6 @@ export default function SwapPage() {
 
   return (
     <div className="w-full min-h-screen bg-[#0077D3] text-white flex flex-col items-center pb-24 overflow-x-hidden">
-      <style jsx global>{`
-        @keyframes swap-arrow-glide {
-          0% {
-            left: 0;
-          }
-          12% {
-            left: calc((100% - 61px) * 0.2);
-          }
-          55% {
-            left: calc((100% - 61px) * 0.62);
-          }
-          100% {
-            left: calc((100% - 61px) * 0.88);
-          }
-        }
-      `}</style>
       {/* 1. Market Ticker Row */}
       <div className="w-full border-y border-[#38B9FF] py-2 flex justify-center overflow-x-auto scrollbar-none px-4 mt-2">
         <div className="flex items-center gap-[18px] bg-[#1D5C96] px-7 py-2.5 rounded-[90px] min-w-max max-w-[1206px]">
@@ -1743,6 +1747,10 @@ export default function SwapPage() {
             {/* "You Pay" (Sell) Section with Insufficient Balance Error Styling */}
             <div
               className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2 transition-all border ${
+                activeTab === "limit" && limitDirection === "buy"
+                  ? "order-3"
+                  : "order-1"
+              } ${
                 isInsufficientBalance
                   ? "border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.15)]"
                   : "border-transparent"
@@ -1934,9 +1942,16 @@ export default function SwapPage() {
             </div>
 
             {/* Middle Direction Reverse Button */}
-            <div className="absolute left-1/2 top-[132px] -translate-x-1/2 -translate-y-1/2 z-10">
+            <div className="relative z-10 order-2 flex items-center justify-center -my-1">
               <button
                 onClick={handleReverseTokens}
+                title={
+                  activeTab === "limit"
+                    ? limitDirection === "buy"
+                      ? "Switch to Sell Higher"
+                      : "Switch to Buy Cheaper"
+                    : "Reverse tokens"
+                }
                 className="w-12 h-12 rounded-full bg-[#174975] border-4 border-[#154A7E] flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               >
                 <svg width="16" height="20" viewBox="0 0 16 20" fill="none">
@@ -1952,7 +1967,13 @@ export default function SwapPage() {
             </div>
 
             {/* "You Receive" (Buy) Section */}
-            <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2">
+            <div
+              className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2 ${
+                activeTab === "limit" && limitDirection === "buy"
+                  ? "order-1"
+                  : "order-3"
+              }`}
+            >
               <span className="font-geist text-[9px] font-bold text-[#67C94D] tracking-[1.2px] uppercase leading-4">
                 BUY
               </span>
@@ -2016,56 +2037,29 @@ export default function SwapPage() {
 
             {/* Limit Order Specific Controls */}
             {activeTab === "limit" && (
-              <div className="w-full flex flex-col gap-3 pt-1 animate-in fade-in duration-200">
+              <div className="order-4 w-full flex flex-col gap-3 pt-1 animate-in fade-in duration-200">
                 <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2.5">
-                  {/* Top Header Row: Direction Selector (SELL HIGHER / BUY CHEAPER) + Slippage Setting */}
+                  {/* Target token indicator: direction is set by which input is first */}
                   <div className="w-full flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <div className="flex items-center gap-1 bg-[#011B30] p-0.5 rounded-full border border-white/5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLimitDirection("sell");
-                            handleApplyPercentage(20, "sell");
-                          }}
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                            limitDirection === "sell"
-                              ? "bg-[#174975] text-[#38B9FF] shadow-sm"
-                              : "text-[#2E6C85] hover:text-white"
-                          }`}
-                        >
-                          SELL HIGHER
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLimitDirection("buy");
-                            handleApplyPercentage(-20, "buy");
-                          }}
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                            limitDirection === "buy"
-                              ? "bg-[#174975] text-[#38B9FF] shadow-sm"
-                              : "text-[#2E6C85] hover:text-white"
-                          }`}
-                        >
-                          BUY CHEAPER
-                        </button>
-                      </div>
                       <div
                         className="w-3.5 h-3.5 rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-white/10"
                         title={`Targeting ${targetToken.symbol}`}
                       >
                         <SmallTokenIcon symbol={targetToken.symbol} />
                       </div>
+                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#87DDFF]">
+                        {limitDirection === "buy"
+                          ? "Buy Cheaper Limit"
+                          : "Sell Higher Limit"}
+                      </span>
                     </div>
                   </div>
 
                   {/* Live Market Price & Price Cap (Market Cap) Reference Bar */}
                   <div className="w-full flex items-center justify-between text-[10px] text-gray-400 px-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[#87DDFF] font-medium">
-                        Market:
-                      </span>
+                      <span className="text-[#87DDFF] font-medium">Price:</span>
                       <span className="text-white font-medium">
                         ${formatMarketPrice(targetTokenLivePrice)}
                       </span>
@@ -2090,7 +2084,7 @@ export default function SwapPage() {
                     </button>
                   </div>
 
-                  {/* Middle Row: Input 0.00 + USD value on the left & Price ⇄ button on the right */}
+                  {/* Middle Row: Input + alternate cap value on the left & Price ⇄ button on the right */}
                   <div className="w-full flex items-center justify-between gap-3 pt-0.5">
                     <div className="flex-1 min-w-0 flex flex-col">
                       <input
@@ -2130,7 +2124,7 @@ export default function SwapPage() {
                         className={`w-full bg-transparent font-geist font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-tight transition-all ${getDynamicFontSize(limitPrice)}`}
                       />
                       <span className="font-inter text-xs text-[rgba(195,197,217,0.6)] font-normal -mt-0.5">
-                        ${limitPriceUSD}
+                        {alternateLimitCap}
                       </span>
                     </div>
 
@@ -2645,97 +2639,26 @@ export default function SwapPage() {
             </button>
           ) : activeTab === "limit" && needsWrap ? (
             /* Seamless Limit Order Wrap Flow */
-            <button
-              onClick={handleAction}
-              disabled={isSwapping || isGasEstimateLoading}
-              className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
-            >
-              <div
-                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
-                style={{
-                  left: !isSwapping
-                    ? "0px"
-                    : swapProgress >= 100
-                      ? "calc(100% - 61px)"
-                      : undefined,
-                  animation:
-                    isSwapping && swapProgress < 100
-                      ? "swap-arrow-glide 9s cubic-bezier(0.22, 0.61, 0.36, 1) forwards"
-                      : "none",
-                  transition:
-                    isSwapping && swapProgress >= 100
-                      ? "left 0.3s ease-out"
-                      : "left 0.4s ease-out",
-                }}
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#38B9FF"
-                  strokeWidth="2"
-                  className="text-[#38B9FF]"
-                >
-                  <path
-                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#38B9FF"
-                    strokeWidth="2"
-                    strokeMiterlimit="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-
-              <span className="font-inter text-[18px] font-medium leading-[28px] tracking-[-0.45px] text-white z-0 select-none">
-                {isSwapping
-                  ? "Wrapping BNB..."
-                  : `1. Wrap ${sellAmount} BNB to WBNB`}
-              </span>
-            </button>
+            <SwipeActionButton
+              label={`1. Wrap ${sellAmount} BNB to WBNB`}
+              pendingLabel="Wrapping BNB..."
+              onAction={handleAction}
+              isPending={isSwapping}
+              disabled={isGasEstimateLoading}
+            />
           ) : needsApproval && !isDirectWrap && !isDirectUnwrap ? (
             /* ERC-20 Allowance Flow */
-            <button
-              onClick={handleApprove}
-              disabled={isApproving || isGasEstimateLoading}
-              className="w-full h-[45px] rounded-[29px] bg-[#013253] text-white font-inter font-medium text-lg relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
-            >
-              <div
-                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
-                style={{
-                  left: isApproving ? `calc((100% - 61px) * 0.5)` : "0px",
-                  transition: "left 0.4s ease-out",
-                }}
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#38B9FF"
-                  strokeWidth="2"
-                  className="text-[#38B9FF]"
-                >
-                  <path
-                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#38B9FF"
-                    strokeWidth="2"
-                    strokeMiterlimit="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-
-              <span className="font-inter text-[18px] font-medium leading-[28px] tracking-[-0.45px] text-white z-0 select-none">
-                {isApproving
-                  ? "Approving..."
-                  : activeTab === "limit"
-                    ? `2. Approve ${sellToken.symbol} for Limit Order`
-                    : `Approve & Swap ${sellToken.symbol}`}
-              </span>
-            </button>
+            <SwipeActionButton
+              label={
+                activeTab === "limit"
+                  ? `2. Approve ${sellToken.symbol} for Limit Order`
+                  : `Approve & Swap ${sellToken.symbol}`
+              }
+              pendingLabel="Approving..."
+              onAction={handleApprove}
+              isPending={isApproving}
+              disabled={isGasEstimateLoading}
+            />
           ) : !isDirectWrap && !isDirectUnwrap && isQuoteLoading ? (
             /* Rule 6: Quote available (loading state) */
             <button
@@ -2798,74 +2721,35 @@ export default function SwapPage() {
             </button>
           ) : (
             /* All Validation Passed - Ready to Swap / Limit */
-            <button
-              onClick={handleAction}
+            <SwipeActionButton
+              label={
+                isDirectWrap
+                  ? "Wrap BNB"
+                  : isDirectUnwrap
+                    ? "Unwrap WBNB"
+                    : activeTab === "limit"
+                      ? "Create Limit Order"
+                      : "Swap"
+              }
+              pendingLabel={
+                isDirectWrap
+                  ? "Wrapping..."
+                  : isDirectUnwrap
+                    ? "Unwrapping..."
+                    : activeTab === "limit"
+                      ? "Signing Order..."
+                      : "Swapping..."
+              }
+              onAction={handleAction}
+              isPending={isSwapping}
               disabled={
-                isSwapping ||
                 isGasEstimateLoading ||
                 (!isDirectWrap &&
                   !isDirectUnwrap &&
                   priceImpact > 5 &&
                   !isHighImpactAcknowledged)
               }
-              className="w-full h-[45px] rounded-[29px] bg-[#013253] relative flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,92,255,0.14),0px_8px_10px_-6px_rgba(0,92,255,0.12)] hover:opacity-95 active:scale-[0.98] transition-all overflow-hidden cursor-pointer"
-            >
-              <div
-                className="absolute top-0 bottom-0 w-[61px] h-[45px] bg-[#FFFFFF] rounded-[31px] flex items-center justify-center pointer-events-none z-10 shadow-sm"
-                style={{
-                  left: !isSwapping
-                    ? "0px"
-                    : swapProgress >= 100
-                      ? "calc(100% - 61px)"
-                      : undefined,
-                  animation:
-                    isSwapping && swapProgress < 100
-                      ? "swap-arrow-glide 9s cubic-bezier(0.22, 0.61, 0.36, 1) forwards"
-                      : "none",
-                  transition:
-                    isSwapping && swapProgress >= 100
-                      ? "left 0.3s ease-out"
-                      : "left 0.4s ease-out",
-                }}
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#38B9FF"
-                  strokeWidth="2"
-                  className="text-[#38B9FF]"
-                >
-                  <path
-                    d="M14.43 5.93L20.5 12L14.43 18.07M3.5 12H20.33"
-                    stroke="#38B9FF"
-                    strokeWidth="2"
-                    strokeMiterlimit="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-
-              <span className="font-inter text-[18px] font-medium leading-[28px] tracking-[-0.45px] text-white z-0 select-none">
-                {isSwapping
-                  ? isDirectWrap
-                    ? "Wrapping..."
-                    : isDirectUnwrap
-                      ? "Unwrapping..."
-                      : activeTab === "limit"
-                        ? "Signing Order..."
-                        : "Swapping..."
-                  : isDirectWrap
-                    ? "Wrap BNB"
-                    : isDirectUnwrap
-                      ? "Unwrap WBNB"
-                      : activeTab === "limit"
-                        ? "Create Limit Order"
-                        : "Swap"}
-              </span>
-            </button>
+            />
           )}
 
           {/* Rate & Route Stats Section */}
@@ -2918,7 +2802,8 @@ export default function SwapPage() {
                     <div className="flex justify-between">
                       <span className="font-inter">Order Type</span>
                       <span className="font-inter text-white">
-                        Limit Sell (Gasless EIP-712)
+                        {limitDirection === "buy" ? "Limit Buy" : "Limit Sell"}{" "}
+                        (Gasless EIP-712)
                       </span>
                     </div>
                     <div className="flex justify-between">

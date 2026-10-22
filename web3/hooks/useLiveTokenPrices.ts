@@ -1,9 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { CONSTANTS } from "@/web3/config/constants";
 import { NATIVE_BNB_ADDRESS } from "@/app/swap/TokenSelectorModal";
+import { useCoinGeckoMarketCaps } from "./useCoinGeckoMarketCaps";
 
 export interface LiveTokenPrice {
   priceUSD: number;
@@ -121,12 +123,20 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
  * Refreshes every 20 seconds.
  */
 export function useLiveTokenPrices(extraAddresses: string[] = []) {
-  const queryKey = [
-    "live-token-prices",
-    Array.from(new Set(extraAddresses.map((a) => a.toLowerCase())))
-      .sort()
-      .join(","),
-  ];
+  const addressKey = Array.from(
+    new Set([
+      ...DEFAULT_QUERY_ADDRESSES,
+      ...extraAddresses.filter(
+        (address) =>
+          address && address.toLowerCase() !== NATIVE_BNB_ADDRESS.toLowerCase(),
+      ),
+    ]),
+  )
+    .map((address) => address.toLowerCase())
+    .sort()
+    .join(",");
+
+  const queryKey = ["live-token-prices", addressKey];
 
   const {
     data: prices = {},
@@ -140,8 +150,30 @@ export function useLiveTokenPrices(extraAddresses: string[] = []) {
     refetchOnWindowFocus: true,
   });
 
+  const capAddresses = useMemo(() => {
+    const addresses = addressKey ? addressKey.split(",") : [];
+    const nativeAddress = NATIVE_BNB_ADDRESS.toLowerCase();
+    if (!addresses.includes(nativeAddress)) {
+      addresses.push(nativeAddress);
+    }
+    return addresses;
+  }, [addressKey]);
+  const { marketCaps } = useCoinGeckoMarketCaps(capAddresses);
+
+  const mergedPrices = useMemo(() => {
+    const merged: TokenPriceMap = { ...prices };
+    for (const [address, cap] of Object.entries(marketCaps)) {
+      if (!Number.isFinite(cap) || cap <= 0) continue;
+      const current = merged[address];
+      merged[address] = current
+        ? { ...current, marketCap: cap }
+        : { priceUSD: 0, marketCap: cap };
+    }
+    return merged;
+  }, [prices, marketCaps]);
+
   return {
-    prices,
+    prices: mergedPrices,
     isLoading,
     refetch,
   };

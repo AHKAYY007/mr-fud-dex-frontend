@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { useAccount } from "wagmi";
 import { useSwapHistoryStore } from "@/store/swapHistoryStore";
 import type { SwapTransaction } from "@/store/swapHistoryStore";
@@ -66,6 +67,19 @@ function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
       </div>
     );
   }
+  if (s === "OCICAT") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <Image
+          src="/cat_bg.jpg"
+          alt="OCICAT"
+          width={size}
+          height={size}
+          className="w-full h-full object-cover rounded-full"
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -75,6 +89,19 @@ function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
       {symbol.slice(0, 2)}
     </div>
   );
+}
+
+const STABLE_SYMBOLS = new Set(["BNB", "WBNB", "USDT", "USDC", "DAI"]);
+
+function getPriceColor(sellSymbol: string, buySymbol: string) {
+  const sell = sellSymbol.toUpperCase();
+  const buy = buySymbol.toUpperCase();
+  const sellIsStable = STABLE_SYMBOLS.has(sell);
+  const buyIsStable = STABLE_SYMBOLS.has(buy);
+
+  if (!sellIsStable && buyIsStable) return "text-[#FA3C39]";
+  if (sellIsStable && !buyIsStable) return "text-[#67C94D]";
+  return "text-[#38B9FF]";
 }
 
 function formatTimeAgo(timestamp: number) {
@@ -171,6 +198,10 @@ export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
                   ? rate.toLocaleString(undefined, { maximumFractionDigits: 4 })
                   : rate.toPrecision(4);
             }
+            const priceColor = getPriceColor(
+              tx.sellTokenSymbol,
+              tx.buyTokenSymbol,
+            );
 
             return (
               <div
@@ -196,7 +227,9 @@ export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
                       {tx.buyTokenSymbol}
                     </span>
                     {rateStr ? (
-                      <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                      <span
+                        className={`font-['Inter'] font-medium text-[9px] ${priceColor} leading-tight`}
+                      >
                         1 {tx.sellTokenSymbol} ≈ {rateStr} {tx.buyTokenSymbol}
                       </span>
                     ) : (

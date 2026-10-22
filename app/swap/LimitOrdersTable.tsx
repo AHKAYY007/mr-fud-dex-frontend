@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { useAccount } from "wagmi";
 import { formatUnits } from "viem";
 import {
@@ -69,6 +70,19 @@ function TokenIcon({ symbol, size = 29 }: { symbol: string; size?: number }) {
       </div>
     );
   }
+  if (s === "OCICAT") {
+    return (
+      <div style={style} className="rounded-full overflow-hidden shrink-0">
+        <Image
+          src="/cat_bg.jpg"
+          alt="OCICAT"
+          width={size}
+          height={size}
+          className="w-full h-full object-cover rounded-full"
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -79,6 +93,8 @@ function TokenIcon({ symbol, size = 29 }: { symbol: string; size?: number }) {
     </div>
   );
 }
+
+const STABLE_SYMBOLS = new Set(["BNB", "WBNB", "USDT", "USDC", "DAI"]);
 
 function formatOrderAmount(amount?: string, decimals = 18) {
   if (!amount) return "0";
@@ -236,6 +252,12 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
           parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
         const parsedBuy = parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
         const targetPrice = (parsedBuy / parsedSell).toFixed(4);
+        const makerSymbol = bo.makerTokenSymbol || "TOKEN";
+        const takerSymbol = bo.takerTokenSymbol || "TOKEN";
+        const makerIsStable = STABLE_SYMBOLS.has(makerSymbol.toUpperCase());
+        const takerIsStable = STABLE_SYMBOLS.has(takerSymbol.toUpperCase());
+        const orderType =
+          makerIsStable && !takerIsStable ? "Limit Buy" : "Limit Sell";
 
         let expiryStr = "N/A";
         if (bo.expireTime) {
@@ -253,9 +275,9 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
           txHash: bo.orderHash,
           orderHash: bo.orderHash,
           walletAddress: bo.maker || address || "",
-          orderType: "Limit Sell",
-          sellTokenSymbol: bo.makerTokenSymbol || "TOKEN",
-          buyTokenSymbol: bo.takerTokenSymbol || "TOKEN",
+          orderType,
+          sellTokenSymbol: makerSymbol,
+          buyTokenSymbol: takerSymbol,
           sellAmount: sellAmountFormatted,
           buyAmount: buyAmountFormatted,
           targetPrice,
@@ -370,6 +392,10 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
               (order.id.startsWith("0x") ? order.id : undefined);
 
             const displayHash = hash || order.walletAddress || "";
+            const priceColor =
+              order.orderType === "Limit Buy"
+                ? "text-[#67C94D]"
+                : "text-[#FA3C39]";
 
             return (
               <div
@@ -507,7 +533,9 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
                 {/* 3. Footer Row: Only for filled / non-open orders (Frame 1000003260 in Figma) */}
                 {order.status !== "open" && (
                   <div className="flex flex-col gap-[5px] pt-0.5">
-                    <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                    <span
+                      className={`font-['Inter'] font-medium text-[9px] ${priceColor} leading-tight`}
+                    >
                       1 {order.sellTokenSymbol} ≈ {order.targetPrice}{" "}
                       {order.buyTokenSymbol}
                     </span>
