@@ -1743,10 +1743,10 @@ export default function SwapPage() {
           )}
 
           {/* Swap Inputs Wrapper */}
-          <div className="w-full relative flex flex-col gap-2.5">
+          <div className="w-full relative flex flex-col gap-1.5">
             {/* "You Pay" (Sell) Section with Insufficient Balance Error Styling */}
             <div
-              className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2 transition-all border ${
+              className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px_22px] flex flex-col gap-2 transition-all border ${
                 activeTab === "limit" && limitDirection === "buy"
                   ? "order-3"
                   : "order-1"
@@ -1942,7 +1942,7 @@ export default function SwapPage() {
             </div>
 
             {/* Middle Direction Reverse Button */}
-            <div className="relative z-10 order-2 flex items-center justify-center -my-1">
+            <div className="relative z-10 order-2 flex items-center justify-center -my-[27px] pointer-events-none">
               <button
                 onClick={handleReverseTokens}
                 title={
@@ -1952,7 +1952,7 @@ export default function SwapPage() {
                       : "Switch to Buy Cheaper"
                     : "Reverse tokens"
                 }
-                className="w-12 h-12 rounded-full bg-[#174975] border-4 border-[#154A7E] flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                className="pointer-events-auto w-12 h-12 rounded-full bg-[#174975] border-4 border-[#0A0E19] flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               >
                 <svg width="16" height="20" viewBox="0 0 16 20" fill="none">
                   <path
@@ -2037,7 +2037,7 @@ export default function SwapPage() {
 
             {/* Limit Order Specific Controls */}
             {activeTab === "limit" && (
-              <div className="order-4 w-full flex flex-col gap-3 pt-1 animate-in fade-in duration-200">
+              <div className="order-4 w-full flex flex-col gap-3 pt-1.5 mt-2 animate-in fade-in duration-200">
                 <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2.5">
                   {/* Target token indicator: direction is set by which input is first */}
                   <div className="w-full flex items-center justify-between gap-2">
