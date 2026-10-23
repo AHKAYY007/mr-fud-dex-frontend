@@ -10,9 +10,17 @@ import {
   useAccount,
 } from "wagmi";
 import { config } from "./wagmi.config";
-import { onboard } from "./onboard.config";
+import {
+  ensureOnboardWalletModules,
+  markUserConnectAttempt,
+  onboard,
+} from "./onboard.config";
+import type { WalletState } from "@web3-onboard/core";
+
+let userDisconnected = false;
 
 export async function disconnectAllWallets() {
+  userDisconnected = true;
   try {
     const connectedWallets = onboard.state.get().wallets;
     await Promise.all(
@@ -28,11 +36,16 @@ export async function disconnectAllWallets() {
 // Backward-compatible modal object for all files calling modal.open()
 export const modal = {
   open: async () => {
+    userDisconnected = false;
     try {
+      markUserConnectAttempt();
       // Prompt any late-injected EIP-6963 wallet extensions to announce themselves
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("eip6963:requestProvider"));
       }
+      // Make sure wallet modules exist before the modal mounts, otherwise the
+      // first open renders an empty "Available Wallets (0)" panel.
+      ensureOnboardWalletModules();
       await onboard.connectWallet();
     } catch (err) {
       console.error("Failed to connect wallet via onboard:", err);
@@ -60,57 +73,91 @@ function Web3OnboardSync() {
   const { connectors, connectAsync } = useConnect();
   const { disconnectAsync } = useDisconnect();
   const { isConnected, address } = useAccount();
-  const isInitialMount = useRef(true);
   const hadConnectedWallet = useRef(false);
+  const connectingRef = useRef(false);
 
   useEffect(() => {
-    const wallets$ = onboard.state.select("wallets");
-    const subscription = wallets$.subscribe(async (wallets) => {
+    let cancelled = false;
+    const targetConnector =
+      connectors.find((c) => c.id === "web3-onboard") || connectors[0];
+
+    const connectWagmi = async () => {
+      if (!targetConnector || connectingRef.current) return;
+      connectingRef.current = true;
+      try {
+        await connectAsync({ connector: targetConnector });
+      } catch (e) {
+        console.warn("Wagmi auto-sync connect warning:", e);
+      } finally {
+        connectingRef.current = false;
+      }
+    };
+
+    const sync = async (wallets: WalletState[]) => {
+      if (cancelled) return;
       const activeWallet = wallets[0];
-      const activeAccount = activeWallet?.accounts[0]?.address;
+      const activeAccount = activeWallet?.accounts?.[0]?.address;
 
       if (activeWallet && activeAccount) {
+        userDisconnected = false;
         hadConnectedWallet.current = true;
-        isInitialMount.current = false;
-
-        // If not connected in Wagmi, or connected to a different account
         if (
           !isConnected ||
           (address && address.toLowerCase() !== activeAccount.toLowerCase())
         ) {
-          const targetConnector =
-            connectors.find((c) => c.id === "web3-onboard") || connectors[0];
-
-          if (targetConnector) {
-            try {
-              await connectAsync({ connector: targetConnector });
-            } catch (e) {
-              console.warn("Wagmi auto-sync connect warning:", e);
-            }
-          }
+          await connectWagmi();
         }
-      } else {
-        // Wallets array is empty
-        if (isInitialMount.current) {
-          // Onboard is still asynchronously restoring from storage on initial mount.
-          // DO NOT disconnect Wagmi here!
-          isInitialMount.current = false;
-          return;
-        }
+        return;
+      }
 
-        // Only disconnect Wagmi if Onboard previously had an active wallet in this session
-        if (hadConnectedWallet.current && isConnected) {
-          hadConnectedWallet.current = false;
+      // Onboard can be empty even though an injected wallet is already
+      // authorised (e.g. Trust Wallet restores after our initial read).
+      // Only auto-reconnect when the user has not explicitly disconnected.
+      if (!userDisconnected && typeof window !== "undefined") {
+        type EthereumProvider = {
+          request?: (args: { method: string }) => Promise<unknown>;
+        };
+        type EthereumWindow = Window & { ethereum?: EthereumProvider };
+        const injected = (window as EthereumWindow).ethereum;
+        if (injected?.request) {
           try {
-            await disconnectAsync();
-          } catch (e) {
-            console.warn("Wagmi disconnect sync warning:", e);
+            const accounts = await injected.request({ method: "eth_accounts" });
+            if (Array.isArray(accounts) && accounts.length > 0) {
+              hadConnectedWallet.current = true;
+              if (!isConnected) await connectWagmi();
+              return;
+            }
+          } catch {
+            // Ignore providers that reject eth_accounts.
           }
         }
       }
-    });
+
+      if (hadConnectedWallet.current && isConnected) {
+        hadConnectedWallet.current = false;
+        try {
+          await disconnectAsync();
+        } catch (e) {
+          console.warn("Wagmi disconnect sync warning:", e);
+        }
+      }
+    };
+
+    // Read the current state on mount: restored onboard wallets do not always
+    // emit to a new subscriber immediately.
+    void sync(onboard.state.get().wallets);
+    const subscription = onboard.state
+      .select("wallets")
+      .subscribe((wallets) => {
+        void sync(wallets);
+      });
+    const retryTimer = window.setTimeout(() => {
+      void sync(onboard.state.get().wallets);
+    }, 1_200);
 
     return () => {
+      cancelled = true;
+      window.clearTimeout(retryTimer);
       subscription.unsubscribe();
     };
   }, [connectors, connectAsync, disconnectAsync, isConnected, address]);
