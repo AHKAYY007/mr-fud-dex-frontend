@@ -1,0 +1,19 @@
+After getting feedback from the client, here are some issue that need addressing.
+
+- The arrow in the limit swap is covering 25% value above so there has to be space between the first input in the limit swap, the second input, and the arrow in-between them.
+
+- When trying to make a limit order and the sell input is above the buy input, the intention is to 'sell higher'. When buy input however is above the sell input, the intention is to buy cheaper. Therefore buy cheaper, and sell higher should not be buttons the user can switch through in the third input, that is determined by which input comes first, and second. Therefore, remove the buy cheaper and sell higher button, but as you can see the percentage values for buy cheaper are negative, and that of sell higher are always positive, maintain that logic.
+
+- According to the client, wherever we are fetching the MCap (market cap) from provides data he doesn't agree with, he wishes that the market cap be fetched from Coin Gecko instead.
+
+- In the third input, reword "Market" to "Price" so its purpose is less confusing.
+
+- In the history for both swap and limit orders, when a buy is made, the prices displayed in the history should be in green color, not white. When a sell is made, the prices are to turn red instead.
+
+- During testing, no limit orders could be made because limit orders need to be approved, then signed before they can work. When we tried, we were getting 401s which means something was changed in how we do authentication for does. Investigate the API types from our backend at lib/api/mrfud/types.ts, and if that doesn't provide any info, check ~/workspace/mrfud/api, I believe authentication is to come from there, if it doesn't, let me know.
+
+- There seems to be a problem with the icon for Ocitat. According to reports I got, it wasn't displaying properly in the transaction histories, but I believe this problem could be in other places. Investigate, figure out what's wrong, and if you can fix it, proceed. 
+
+- The swap/limit button should be swiped, not clicked to swap. We've been going about the arrow on that button all wrong. Apparently, if the user clicks once and sees no immediate feedback from the UI, they'd assume nothing is happening, so they made end up clicking other times till they see something. When this happens, all of thhose clicks will eventually fire the actions associated with them which is very chaotic. To avoid this, when a user clicks, a chat bubble should appear beside the button to let them know they are to slide the arrow across the button to initiate the transaction. When they slide the arrow to the end, the arrow should be locked in place, but be grayed  out, this let's the user know something is going on. The button/arrow are to maintain that state until the transaction is done.
+
+- There are two prices shown in the third input in the limit order tab, as is, the main price in white is the numerical value of the token in focus, but the price below preceeded by a dollar sign is allegedly the actual dollar equivalent of that token. We want to change that. The white bold text above should be the value of whatever cap we use, whether market cap or price cap, but the price below it should for-go that dollar sign and be the value of the other cap, so if the user picks market cap, the bold value should be the outcome of picking market cap, but the one below should be the outcome of picking a price cap, therefore the user can see the outcome of both in real time. 

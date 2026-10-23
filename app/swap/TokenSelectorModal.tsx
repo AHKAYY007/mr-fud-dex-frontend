@@ -96,7 +96,7 @@ export const TOKEN_LIST: TokenItem[] = [
     name: "Ocicat",
     address: CONSTANTS.OCICAT_TOKEN_ADDRESS,
     decimals: 6,
-    image: "/cat_bg.jpg",
+    image: "/ocicat.png",
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
@@ -376,7 +376,8 @@ export default function TokenSelectorModal({
         ...t,
         priceUSD: live?.priceUSD ?? t.priceUSD,
         change24h: live?.change24h ?? t.change24h,
-        marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
+        marketCap:
+          live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
       });
     });
 
@@ -390,10 +391,11 @@ export default function TokenSelectorModal({
           name: lp.name,
           address: lp.contractAddress,
           decimals: 18,
-          image: lp.image || "/cat_bg.jpg",
+          image: lp.image || "/ocicat.png",
           priceUSD: live?.priceUSD ?? (lp.currentPrice || lp.initialPrice || 0),
           change24h: live?.change24h,
-          marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
+          marketCap:
+            live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
           curveAddress: lp.curveAddress,
           isVerified: Boolean(lp.curveAddress),
         });
@@ -417,7 +419,8 @@ export default function TokenSelectorModal({
         decimals: customDecimals ?? 18,
         priceUSD: live?.priceUSD ?? 0,
         change24h: live?.change24h,
-        marketCap: live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
+        marketCap:
+          live?.marketCap && live.marketCap > 0 ? live.marketCap : undefined,
         isCustom: true,
         isVerified: false,
         isHoneypot: securityAuditData?.isHoneypot,

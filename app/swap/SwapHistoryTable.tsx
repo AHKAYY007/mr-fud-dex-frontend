@@ -71,7 +71,7 @@ function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
     return (
       <div style={style} className="rounded-full overflow-hidden shrink-0">
         <Image
-          src="/cat_bg.jpg"
+          src="/ocicat.png"
           alt="OCICAT"
           width={size}
           height={size}
@@ -93,15 +93,25 @@ function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
 
 const STABLE_SYMBOLS = new Set(["BNB", "WBNB", "USDT", "USDC", "DAI"]);
 
-function getPriceColor(sellSymbol: string, buySymbol: string) {
+function getPriceColor(
+  sellSymbol: string,
+  buySymbol: string,
+  type?: SwapTransaction["type"],
+) {
   const sell = sellSymbol.toUpperCase();
   const buy = buySymbol.toUpperCase();
+
+  if (type === "Wrap") return "text-[#67C94D]";
+  if (type === "Unwrap") return "text-[#FA3C39]";
+
   const sellIsStable = STABLE_SYMBOLS.has(sell);
   const buyIsStable = STABLE_SYMBOLS.has(buy);
 
-  if (!sellIsStable && buyIsStable) return "text-[#FA3C39]";
+  // Buying a token with a stable/native asset is a buy (green); selling a
+  // token into a stable/native asset is a sell (red).
   if (sellIsStable && !buyIsStable) return "text-[#67C94D]";
-  return "text-[#38B9FF]";
+  if (!sellIsStable && buyIsStable) return "text-[#FA3C39]";
+  return "text-[#67C94D]";
 }
 
 function formatTimeAgo(timestamp: number) {
@@ -201,6 +211,7 @@ export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
             const priceColor = getPriceColor(
               tx.sellTokenSymbol,
               tx.buyTokenSymbol,
+              tx.type,
             );
 
             return (

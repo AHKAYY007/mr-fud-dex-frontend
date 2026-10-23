@@ -74,7 +74,7 @@ function TokenIcon({ symbol, size = 29 }: { symbol: string; size?: number }) {
     return (
       <div style={style} className="rounded-full overflow-hidden shrink-0">
         <Image
-          src="/cat_bg.jpg"
+          src="/ocicat.png"
           alt="OCICAT"
           width={size}
           height={size}
@@ -182,9 +182,7 @@ export class LimitOrdersErrorBoundary extends React.Component<
       return (
         <div className="w-full bg-[#031C32] border border-white/10 rounded-[20px] p-4 flex flex-col gap-3 shadow-xl">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <span className="text-xs font-bold text-white">
-              Your Limit orders
-            </span>
+            <span className="text-xs font-bold text-white">History</span>
             {this.props.onClose && (
               <button
                 onClick={this.props.onClose}
@@ -335,7 +333,7 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
       {/* 1. Header: Matching uploaded_media_1792250826042.png */}
       <div className="w-full flex items-center justify-between py-1">
         <span className="font-['Geist'] text-white text-base md:text-lg font-medium">
-          Your Limit orders
+          History
         </span>
         <button
           type="button"

@@ -36,7 +36,7 @@ export default function TradeNotification() {
         action: trade.action ?? "buy",
         source: trade.source ?? "external",
         ticker: trade.ticker ?? "OCICAT",
-        image: trade.image ?? "/cat_bg.jpg",
+        image: trade.image ?? "/ocicat.png",
       };
 
       setCurrentTrade(normalized);

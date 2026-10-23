@@ -94,7 +94,7 @@ function SmallTokenIcon({ symbol }: { symbol: string }) {
   if (s === "OCICAT") {
     return (
       <Image
-        src="/cat_bg.jpg"
+        src="/ocicat.png"
         alt="OCICAT"
         width={10}
         height={10}
@@ -250,8 +250,6 @@ export default function SwapPage() {
   // Balance and Allowance Check
   const {
     userBalance,
-    nativeBalance,
-    wbnbBalance,
     needsWrap,
     isInsufficientBalance,
     needsApproval,
@@ -385,8 +383,12 @@ export default function SwapPage() {
       : isAddress(buyToken.address)
         ? getAddress(buyToken.address)
         : wbnbAddress;
+    const sellIsWbnb =
+      sellRouterAddress.toLowerCase() === wbnbAddress.toLowerCase();
+    const buyIsWbnb =
+      buyRouterAddress.toLowerCase() === wbnbAddress.toLowerCase();
     const path: `0x${string}`[] =
-      isSellBNB || isBuyBNB
+      isSellBNB || isBuyBNB || sellIsWbnb || buyIsWbnb
         ? [sellRouterAddress, buyRouterAddress]
         : [sellRouterAddress, wbnbAddress, buyRouterAddress];
 
@@ -1000,7 +1002,10 @@ export default function SwapPage() {
               : WBNB;
 
           const path: `0x${string}`[] =
-            isSellBNB || isBuyBNB
+            isSellBNB ||
+            isBuyBNB ||
+            sellAddress.toLowerCase() === WBNB.toLowerCase() ||
+            buyAddress.toLowerCase() === WBNB.toLowerCase()
               ? [sellAddress, buyAddress]
               : [sellAddress, WBNB, buyAddress];
 
@@ -1134,6 +1139,254 @@ export default function SwapPage() {
     }
   };
 
+  // Single-swipe limit order pipeline: wrap (if needed) -> approve -> sign/submit.
+  // The user should never have to perform the WBNB plumbing themselves.
+  const performLimitOrder = async () => {
+    if (!publicClient || !address) {
+      toast.error("Wallet not ready. Please reconnect and try again.");
+      return;
+    }
+
+    const wbnbAddress = getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
+    const limitSpender = getAddress(
+      CONSTANTS.KYBERSWAP_BSC_LIMIT_ORDER_ADDRESS,
+    );
+    const isSellNativeBnb = sellToken.symbol === "BNB";
+    const isSellWbnb = sellToken.symbol === "WBNB";
+    const makerDecimals = sellToken.decimals || 18;
+    const amountInUnits = parseUnits(sellAmount, makerDecimals);
+    const makerAssetAddress = isSellNativeBnb
+      ? wbnbAddress
+      : isSellWbnb
+        ? wbnbAddress
+        : getAddress(sellToken.address);
+
+    setIsSwapping(true);
+    setSwapProgress(10);
+    setTxModalStatus("awaiting_wallet");
+    toast.loading("Preparing your limit order...", {
+      id: "limit-order-flow",
+    });
+
+    try {
+      // Authenticate first so a rejected signature never costs gas.
+      if (!isAuthenticated) {
+        const authSuccess = await authenticate();
+        if (!authSuccess) {
+          setTxModalStatus("idle");
+          setIsSwapping(false);
+          return;
+        }
+      }
+
+      // 1. Wrap only the WBNB shortfall. Native BNB is never sent to the
+      // limit-order contract directly.
+      if (isSellNativeBnb || isSellWbnb) {
+        const currentWbnb = (await publicClient.readContract({
+          address: wbnbAddress,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [address],
+        })) as bigint;
+
+        if (currentWbnb < amountInUnits) {
+          const shortfall = amountInUnits - currentWbnb;
+          setSwapProgress(25);
+          setTxModalStatus("awaiting_wallet");
+          toast.loading("Preparing your limit order...", {
+            id: "limit-order-flow",
+          });
+
+          const wrapHash = await writeContractAsync({
+            address: wbnbAddress,
+            abi: WBNB_ABI,
+            functionName: "deposit",
+            value: shortfall,
+          });
+
+          setTxHash(wrapHash);
+          setTxModalStatus("pending");
+          setSwapProgress(40);
+
+          const wrapReceipt = await publicClient.waitForTransactionReceipt({
+            hash: wrapHash,
+            timeout: 120_000,
+            pollingInterval: 2_000,
+            onReplaced: () => {},
+          });
+          if (wrapReceipt.status !== "success") {
+            throw new Error(
+              "Could not prepare the BNB required for this order.",
+            );
+          }
+          await refetchBalances();
+        }
+      }
+
+      // 2. Approve the maker asset (WBNB when paying with BNB) for the
+      // limit-order contract if the current allowance is insufficient.
+      const currentAllowance = (await publicClient.readContract({
+        address: makerAssetAddress,
+        abi: erc20Abi,
+        functionName: "allowance",
+        args: [address, limitSpender],
+      })) as bigint;
+
+      if (currentAllowance < amountInUnits) {
+        setSwapProgress(55);
+        setTxModalStatus("awaiting_wallet");
+
+        const approveHash = await writeContractAsync({
+          address: makerAssetAddress,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [limitSpender, maxUint256],
+        });
+
+        setTxHash(approveHash);
+        setTxModalStatus("pending");
+        setSwapProgress(70);
+
+        let allowanceReady = false;
+        for (let attempt = 0; attempt < 36; attempt += 1) {
+          const nextAllowance = (await publicClient
+            .readContract({
+              address: makerAssetAddress,
+              abi: erc20Abi,
+              functionName: "allowance",
+              args: [address, limitSpender],
+            })
+            .catch(() => undefined)) as bigint | undefined;
+          if (nextAllowance !== undefined && nextAllowance >= amountInUnits) {
+            allowanceReady = true;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2_500));
+        }
+
+        if (!allowanceReady) {
+          const receipt = await publicClient
+            .waitForTransactionReceipt({
+              hash: approveHash,
+              timeout: 30_000,
+              pollingInterval: 2_000,
+              onReplaced: () => {},
+            })
+            .catch(() => undefined);
+          if (!receipt || receipt.status !== "success") {
+            throw new Error("Approval is still pending. Please try again.");
+          }
+        }
+
+        await refetchAllowance();
+        await refetchBalances();
+      }
+
+      // 3. Build and submit the signed limit order at the user's target price.
+      setSwapProgress(85);
+      setTxModalStatus("awaiting_wallet");
+
+      const targetRateNum =
+        effectiveTargetRate > 0 ? effectiveTargetRate : exchangeRate;
+      const marketRateNum = exchangeRate > 0 ? exchangeRate : targetRateNum;
+      const targetOutput =
+        targetRateNum > 0
+          ? (parseFloat(sellAmount) * targetRateNum).toFixed(4)
+          : (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(4);
+
+      // Backend's percentage is applied against the market taker amount.
+      const priceAdjustmentPercent =
+        marketRateNum > 0 && targetRateNum > 0
+          ? Number(((marketRateNum / targetRateNum - 1) * 100).toFixed(2))
+          : 0;
+
+      const nowMs = Date.now();
+      let expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
+      if (expiry.includes("1 day")) {
+        expiryDurationMs = 24 * 60 * 60 * 1000;
+      } else if (expiry.includes("7 days")) {
+        expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
+      } else if (expiry.includes("14 days")) {
+        expiryDurationMs = 14 * 24 * 60 * 60 * 1000;
+      } else if (expiry.includes("30 days")) {
+        expiryDurationMs = 30 * 24 * 60 * 60 * 1000;
+      }
+      const expireTime = (nowMs + expiryDurationMs).toString();
+
+      const takerAsset =
+        buyToken.symbol === "BNB" || buyToken.symbol === "WBNB"
+          ? CONSTANTS.WBNB_CONTRACT_ADDRESS
+          : buyToken.address;
+
+      const orderResult = (await createBackendLimitOrder({
+        makerAsset: makerAssetAddress,
+        takerAsset,
+        makerAmount: sellAmount,
+        takerAmount: targetOutput,
+        makerDecimals,
+        takerDecimals: buyToken.decimals || 18,
+        expireTime,
+        priceType,
+        priceAdjustmentPercent,
+        onStatusUpdate: (st) => {
+          setTxModalStatus(st);
+        },
+      })) as
+        | { orderHash?: string; data?: { orderHash?: string } }
+        | string
+        | undefined;
+
+      const createdOrderHash =
+        typeof orderResult === "string"
+          ? orderResult
+          : orderResult?.orderHash || orderResult?.data?.orderHash;
+
+      const isBuyingCheaper = limitDirection === "buy";
+      const currentTargetPrice =
+        limitPrice ||
+        toPlainString(
+          exchangeRate >= 1
+            ? exchangeRate >= 100
+              ? exchangeRate.toFixed(2)
+              : exchangeRate.toFixed(4)
+            : exchangeRate.toPrecision(4),
+        );
+
+      useLimitOrderStore.getState().addOrder({
+        walletAddress: address,
+        orderType: isBuyingCheaper ? "Limit Buy" : "Limit Sell",
+        priceType,
+        sellTokenSymbol: sellToken.symbol,
+        buyTokenSymbol: buyToken.symbol,
+        sellAmount,
+        buyAmount: targetOutput,
+        targetPrice: currentTargetPrice,
+        stopLossPrice: addSL ? stopLossPrice : undefined,
+        takeProfitPrice: addTP ? takeProfitPrice : undefined,
+        expiry,
+        orderHash: createdOrderHash,
+        txHash: createdOrderHash,
+      });
+
+      setSwapProgress(100);
+      setTxModalStatus("confirmed");
+      toast.success(
+        `Limit order created: ${isBuyingCheaper ? "Buy" : "Sell"} ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
+        { id: "limit-order-flow" },
+      );
+      setSellAmount("");
+      setLimitPrice("");
+      setAppliedPercentage(null);
+      setIsSwapping(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTxErrorMessage(msg);
+      setTxModalStatus("failed");
+      toast.error(msg.slice(0, 100), { id: "limit-order-flow" });
+      setIsSwapping(false);
+    }
+  };
+
   // Live on-chain swap and EIP-712 limit order creation
   const handleAction = async () => {
     if (!isConnected || !address) {
@@ -1163,6 +1416,12 @@ export default function SwapPage() {
 
     if (isInsufficientGas) {
       toast.error("Insufficient BNB for gas");
+      return;
+    }
+
+    // Limit orders run their own one-swipe pipeline (wrap -> approve -> sign).
+    if (activeTab === "limit") {
+      await performLimitOrder();
       return;
     }
 
@@ -1241,161 +1500,6 @@ export default function SwapPage() {
         setTxModalStatus("failed");
       } finally {
         setIsSwapping(false);
-      }
-      return;
-    }
-
-    // C. LIMIT ORDER AUTO-WRAP STEP
-    if (activeTab === "limit" && needsWrap) {
-      try {
-        setIsSwapping(true);
-        setSwapProgress(20);
-        setTxModalStatus("awaiting_wallet");
-        const hash = await wrapBNB(sellAmount);
-        if (hash) {
-          setSwapProgress(100);
-          setTxHash(hash);
-          setTxModalStatus("idle");
-          useSwapHistoryStore.getState().addTransaction({
-            id: hash,
-            txHash: hash,
-            walletAddress: address || "all",
-            type: "Wrap",
-            sellTokenSymbol: "BNB",
-            sellAmount,
-            buyTokenSymbol: "WBNB",
-            buyAmount: sellAmount,
-            timestamp: Date.now(),
-            status: "confirmed",
-          });
-        } else {
-          setTxModalStatus("idle");
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setTxErrorMessage(msg);
-        setTxModalStatus("failed");
-      } finally {
-        setIsSwapping(false);
-      }
-      return;
-    }
-
-    // D. LIMIT ORDER FLOW (OpenOcean/KyberSwap EIP-712 Typed Signing & Backend DB indexing)
-    if (activeTab === "limit") {
-      try {
-        setIsSwapping(true);
-        setSwapProgress(25);
-        setTxModalStatus("awaiting_wallet");
-
-        // Ensure user is SIWE-authenticated before placing order in DB
-        if (!isAuthenticated) {
-          const authSuccess = await authenticate();
-          if (!authSuccess) {
-            setIsSwapping(false);
-            setTxModalStatus("idle");
-            return;
-          }
-        }
-
-        const targetRateNum =
-          effectiveTargetRate > 0 ? effectiveTargetRate : exchangeRate;
-
-        const targetOutput =
-          targetRateNum > 0
-            ? (parseFloat(sellAmount) * targetRateNum).toFixed(4)
-            : (parseFloat(sellAmount) * parseFloat(limitPrice || "1")).toFixed(
-                4,
-              );
-
-        // Convert human-readable expiry to timestamp in ms
-        const nowMs = Date.now();
-        let expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
-        if (expiry.includes("1 day")) {
-          expiryDurationMs = 24 * 60 * 60 * 1000;
-        } else if (expiry.includes("7 days")) {
-          expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
-        } else if (expiry.includes("14 days")) {
-          expiryDurationMs = 14 * 24 * 60 * 60 * 1000;
-        } else if (expiry.includes("30 days")) {
-          expiryDurationMs = 30 * 24 * 60 * 60 * 1000;
-        }
-        const expireTime = (nowMs + expiryDurationMs).toString();
-
-        const makerAsset =
-          sellToken.symbol === "BNB"
-            ? CONSTANTS.WBNB_CONTRACT_ADDRESS
-            : sellToken.address;
-
-        const takerAsset =
-          buyToken.symbol === "BNB"
-            ? CONSTANTS.WBNB_CONTRACT_ADDRESS
-            : buyToken.address;
-
-        // Submit prepared & signed order to backend DB
-        const orderResult = (await createBackendLimitOrder({
-          makerAsset,
-          takerAsset,
-          makerAmount: sellAmount,
-          takerAmount: targetOutput,
-          makerDecimals: sellToken.decimals || 18,
-          takerDecimals: buyToken.decimals || 18,
-          expireTime,
-          priceType,
-          onStatusUpdate: (st) => {
-            setTxModalStatus(st);
-          },
-        })) as
-          { orderHash?: string; data?: { orderHash?: string } } | undefined;
-
-        const createdOrderHash =
-          orderResult?.orderHash ||
-          orderResult?.data?.orderHash ||
-          (typeof orderResult === "string" ? orderResult : undefined);
-
-        const isBuyingCheaper = limitDirection === "buy";
-
-        const currentTargetPrice =
-          limitPrice ||
-          toPlainString(
-            exchangeRate >= 1
-              ? exchangeRate >= 100
-                ? exchangeRate.toFixed(2)
-                : exchangeRate.toFixed(4)
-              : exchangeRate.toPrecision(4),
-          );
-
-        // Also record in local store for immediate client UI caching
-        useLimitOrderStore.getState().addOrder({
-          walletAddress: address,
-          orderType: isBuyingCheaper ? "Limit Buy" : "Limit Sell",
-          priceType,
-          sellTokenSymbol: sellToken.symbol,
-          buyTokenSymbol: buyToken.symbol,
-          sellAmount: sellAmount,
-          buyAmount: targetOutput,
-          targetPrice: currentTargetPrice,
-          stopLossPrice: addSL ? stopLossPrice : undefined,
-          takeProfitPrice: addTP ? takeProfitPrice : undefined,
-          expiry: expiry,
-          orderHash: createdOrderHash,
-          txHash: createdOrderHash,
-        });
-
-        setSwapProgress(100);
-        setTxModalStatus("confirmed");
-        setIsSwapping(false);
-        toast.success(
-          `Limit order saved to DB: ${isBuyingCheaper ? "Buy" : "Sell"} ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
-        );
-        setSellAmount("");
-        setLimitPrice("");
-        setAppliedPercentage(null);
-      } catch (err: unknown) {
-        setIsSwapping(false);
-        const msg = err instanceof Error ? err.message : String(err);
-        setTxErrorMessage(msg);
-        setTxModalStatus("failed");
       }
       return;
     }
@@ -1770,16 +1874,6 @@ export default function SwapPage() {
                           : parseFloat(userBalance).toFixed(4)
                         : "0"}{" "}
                       {sellToken.symbol})
-                      {activeTab === "limit" && sellToken.symbol === "BNB" && (
-                        <span className="text-[#00C3FE] ml-1">
-                          ({parseFloat(wbnbBalance).toFixed(4)} WBNB)
-                        </span>
-                      )}
-                      {activeTab === "limit" && sellToken.symbol === "WBNB" && (
-                        <span className="text-[#00C3FE] ml-1">
-                          ({parseFloat(nativeBalance).toFixed(4)} BNB)
-                        </span>
-                      )}
                     </span>
                   )}
                 </div>
@@ -1789,16 +1883,6 @@ export default function SwapPage() {
                   </span>
                 )}
               </div>
-
-              {activeTab === "limit" && needsWrap && (
-                <div className="w-full bg-[#00C3FE]/10 border border-[#00C3FE]/30 rounded-xl p-2 text-xs text-[#00C3FE] flex items-center justify-between">
-                  <span>
-                    💡 Limit orders use <strong>WBNB</strong>. You have{" "}
-                    {parseFloat(nativeBalance).toFixed(4)} BNB available to
-                    wrap.
-                  </span>
-                </div>
-              )}
 
               <div className="w-full flex items-center justify-between gap-4">
                 <input
@@ -2637,23 +2721,13 @@ export default function SwapPage() {
                 Insufficient BNB for Gas
               </span>
             </button>
-          ) : activeTab === "limit" && needsWrap ? (
-            /* Seamless Limit Order Wrap Flow */
-            <SwipeActionButton
-              label={`1. Wrap ${sellAmount} BNB to WBNB`}
-              pendingLabel="Wrapping BNB..."
-              onAction={handleAction}
-              isPending={isSwapping}
-              disabled={isGasEstimateLoading}
-            />
-          ) : needsApproval && !isDirectWrap && !isDirectUnwrap ? (
+          ) : needsApproval &&
+            !isDirectWrap &&
+            !isDirectUnwrap &&
+            activeTab !== "limit" ? (
             /* ERC-20 Allowance Flow */
             <SwipeActionButton
-              label={
-                activeTab === "limit"
-                  ? `2. Approve ${sellToken.symbol} for Limit Order`
-                  : `Approve & Swap ${sellToken.symbol}`
-              }
+              label={`Approve & Swap ${sellToken.symbol}`}
               pendingLabel="Approving..."
               onAction={handleApprove}
               isPending={isApproving}
@@ -2722,23 +2796,9 @@ export default function SwapPage() {
           ) : (
             /* All Validation Passed - Ready to Swap / Limit */
             <SwipeActionButton
-              label={
-                isDirectWrap
-                  ? "Wrap BNB"
-                  : isDirectUnwrap
-                    ? "Unwrap WBNB"
-                    : activeTab === "limit"
-                      ? "Create Limit Order"
-                      : "Swap"
-              }
+              label={activeTab === "limit" ? "Create Limit Order" : "Swap"}
               pendingLabel={
-                isDirectWrap
-                  ? "Wrapping..."
-                  : isDirectUnwrap
-                    ? "Unwrapping..."
-                    : activeTab === "limit"
-                      ? "Signing Order..."
-                      : "Swapping..."
+                activeTab === "limit" ? "Creating Order..." : "Swapping..."
               }
               onAction={handleAction}
               isPending={isSwapping}

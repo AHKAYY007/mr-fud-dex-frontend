@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import catbg from "@/public/cat_bg.jpg";
+import catbg from "@/public/ocicat.png";
 
 export const metadata: Metadata = {
   title: "Ocicat coin",

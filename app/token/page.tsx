@@ -15,7 +15,6 @@ import DexScreenerEmbed from "@/features/token/components/dex-screener-embed";
 import { fetchOcicatTokenPrice } from "@/lib/api";
 import { toast } from "react-hot-toast";
 import { CONSTANTS } from "@/web3/config/constants";
-import { useTradeStore } from "@/store/tradeStore";
 import { useOcicatBalance } from "@/web3/hooks/ocicat/useOcicatBalance";
 import { fromWei } from "@/lib/utils";
 import useAutoSwitchChain from "@/web3/hooks/mr-fud/useAutoSwitchNetwork";
@@ -25,7 +24,6 @@ export default function OcicatTokenPage() {
   const { address, isConnected } = useAccount();
   const hasFetched = useRef(false);
   const tokenCa = CONSTANTS.OCICAT_TOKEN_ADDRESS;
-  const trades = useTradeStore((state) => state.trades);
   const { balance } = useOcicatBalance();
   const userOcicatBalance = balance ? Number(fromWei(Number(balance), 6)) : 0;
 
@@ -41,7 +39,7 @@ export default function OcicatTokenPage() {
     symbol: "OCC",
     ticker: "Ocicat",
     title: "Ocicat coin",
-    image: "/cat_bg.jpg",
+    image: "/ocicat.png",
     description:
       "Ocicat is a unique deflationary token that powers the DREAMERS CLUB through the instrumentality of the DAO governance. Ocicat has created the platform that empowers systems through the DAO, NFT and MrFUD bonding curve token launches",
     twitter: "https://x.com/ocicattoken",

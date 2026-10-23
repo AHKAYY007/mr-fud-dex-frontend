@@ -96,7 +96,14 @@ export function useSwapQuote(
   const dexPath = useMemo(() => {
     if (isDirectWrap || isDirectUnwrap) return [sellAddress, buyAddress];
     if (sellAddress.toLowerCase() === buyAddress.toLowerCase()) return [];
-    if (isSellBNB || isBuyBNB) {
+
+    const wbnbLower = WBNB.toLowerCase();
+    const sellIsWbnb = sellAddress.toLowerCase() === wbnbLower;
+    const buyIsWbnb = buyAddress.toLowerCase() === wbnbLower;
+
+    // Never insert WBNB as an intermediate hop when one side is already WBNB,
+    // otherwise the router receives paths like WBNB -> WBNB -> TOKEN and reverts.
+    if (isSellBNB || isBuyBNB || sellIsWbnb || buyIsWbnb) {
       return [sellAddress, buyAddress];
     }
     return [sellAddress, WBNB, buyAddress];
