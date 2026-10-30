@@ -53,7 +53,6 @@ import SwapHistoryTable from "./SwapHistoryTable";
 import TokenWarningModal from "./TokenWarningModal";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useLimitOrderStore } from "@/store/limitOrderStore";
-import { useSwapHistoryStore } from "@/store/swapHistoryStore";
 import toast from "react-hot-toast";
 
 // Imported image variable as per requirement
@@ -156,7 +155,7 @@ export default function SwapPage() {
   const [limitTargetMode, setLimitTargetMode] = useState<"price" | "marketCap">(
     "price",
   );
-  const [limitDirection, setLimitDirection] = useState<"sell" | "buy">("sell");
+  const [limitDirection, setLimitDirection] = useState<"sell" | "buy">("buy");
   const [priceType, setPriceType] = useState<"cap" | "market">("cap");
   const [appliedPercentage, setAppliedPercentage] = useState<number | null>(
     null,
@@ -515,10 +514,9 @@ export default function SwapPage() {
         livePriceMap[NATIVE_BNB_ADDRESS.toLowerCase()]?.marketCap ||
         livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
       if (bnbMc && bnbMc > 0) return bnbMc;
-      return effectiveBnbPrice > 0 ? effectiveBnbPrice * 145_000_000 : 0;
     }
     return 0;
-  }, [sellToken, effectiveBnbPrice, livePriceMap]);
+  }, [sellToken, livePriceMap]);
 
   const buyTokenMarketCap = useMemo(() => {
     const liveMc = livePriceMap[buyToken.address?.toLowerCase()]?.marketCap;
@@ -529,10 +527,9 @@ export default function SwapPage() {
         livePriceMap[NATIVE_BNB_ADDRESS.toLowerCase()]?.marketCap ||
         livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
       if (bnbMc && bnbMc > 0) return bnbMc;
-      return effectiveBnbPrice > 0 ? effectiveBnbPrice * 145_000_000 : 0;
     }
     return 0;
-  }, [buyToken, effectiveBnbPrice, livePriceMap]);
+  }, [buyToken, livePriceMap]);
 
   // Target token based on limit order direction
   const targetToken = limitDirection === "buy" ? buyToken : sellToken;
@@ -851,11 +848,22 @@ export default function SwapPage() {
     setTxHash(undefined);
     setTxErrorMessage(undefined);
     setTxModalStatus("awaiting_wallet");
-    toast.loading("Please confirm transaction in your wallet...", {
-      id: "swap-tx",
-    });
 
     try {
+      if (!isAuthenticated) {
+        toast.loading("Authenticating session...", { id: "swap-tx" });
+        const authSuccess = await authenticate();
+        if (!authSuccess) {
+          setIsSwapping(false);
+          setTxModalStatus("idle");
+          return;
+        }
+      }
+
+      toast.loading("Please confirm transaction in your wallet...", {
+        id: "swap-tx",
+      });
+
       let hash: `0x${string}` | undefined = undefined;
       const ZERO_ADDRESS =
         "0x0000000000000000000000000000000000000000" satisfies `0x${string}`;
@@ -1063,6 +1071,17 @@ export default function SwapPage() {
       setTxModalStatus("pending");
       toast.loading("Transaction pending on BSC...", { id: "swap-tx" });
 
+      recordBackendSwap({
+        txHash: hash,
+        chainId: 56,
+        inToken:
+          sellToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : sellToken.address,
+        outToken:
+          buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
+        amount: sellAmount,
+        status: "pending",
+      });
+
       if (publicClient) {
         const receipt = await publicClient
           .waitForTransactionReceipt({
@@ -1090,35 +1109,18 @@ export default function SwapPage() {
           setSwapProgress(100);
           setTxModalStatus("confirmed");
           refetchBalances();
-          // Best-effort server-side history record for the authenticated wallet
-          if (isAuthenticated) {
-            recordBackendSwap({
-              txHash: hash,
-              chainId: 56,
-              inToken:
-                sellToken.symbol === "BNB"
-                  ? NATIVE_BNB_ADDRESS
-                  : sellToken.address,
-              outToken:
-                buyToken.symbol === "BNB"
-                  ? NATIVE_BNB_ADDRESS
-                  : buyToken.address,
-              amount: sellAmount,
-              status: "confirmed",
-            });
-          }
-          useSwapHistoryStore.getState().addTransaction({
-            id: hash,
+          recordBackendSwap({
             txHash: hash,
-            walletAddress: address || "all",
-            type: "Swap",
-            sellTokenSymbol: sellToken.symbol,
-            sellAmount,
-            buyTokenSymbol: buyToken.symbol,
-            buyAmount: estimatedReceive,
-            timestamp: Date.now(),
+            chainId: 56,
+            inToken:
+              sellToken.symbol === "BNB"
+                ? NATIVE_BNB_ADDRESS
+                : sellToken.address,
+            outToken:
+              buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
+            amount: sellAmount,
+            outAmount: estimatedReceive,
             status: "confirmed",
-            routeType,
           });
           toast.success(
             `Swapped ${sellAmount} ${sellToken.symbol} for ${estimatedReceive} ${buyToken.symbol}!`,
@@ -1126,6 +1128,18 @@ export default function SwapPage() {
           );
           setSellAmount("");
         } else {
+          recordBackendSwap({
+            txHash: hash,
+            chainId: 56,
+            inToken:
+              sellToken.symbol === "BNB"
+                ? NATIVE_BNB_ADDRESS
+                : sellToken.address,
+            outToken:
+              buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
+            amount: sellAmount,
+            status: "failed",
+          });
           throw new Error("Transaction reverted on-chain.");
         }
       }
@@ -1436,21 +1450,27 @@ export default function SwapPage() {
         setIsSwapping(true);
         setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
+        if (!isAuthenticated) {
+          toast.loading("Authenticating session...", { id: "swap-tx" });
+          const authSuccess = await authenticate();
+          if (!authSuccess) {
+            setIsSwapping(false);
+            setTxModalStatus("idle");
+            return;
+          }
+        }
         const hash = await wrapBNB(sellAmount);
         if (hash) {
           setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
-          useSwapHistoryStore.getState().addTransaction({
-            id: hash,
+          recordBackendSwap({
             txHash: hash,
-            walletAddress: address || "all",
-            type: "Wrap",
-            sellTokenSymbol: "BNB",
-            sellAmount,
-            buyTokenSymbol: "WBNB",
-            buyAmount: sellAmount,
-            timestamp: Date.now(),
+            chainId: 56,
+            inToken: NATIVE_BNB_ADDRESS,
+            outToken: CONSTANTS.WBNB_CONTRACT_ADDRESS,
+            amount: sellAmount,
+            outAmount: sellAmount,
             status: "confirmed",
           });
           setSellAmount("");
@@ -1473,21 +1493,27 @@ export default function SwapPage() {
         setIsSwapping(true);
         setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
+        if (!isAuthenticated) {
+          toast.loading("Authenticating session...", { id: "swap-tx" });
+          const authSuccess = await authenticate();
+          if (!authSuccess) {
+            setIsSwapping(false);
+            setTxModalStatus("idle");
+            return;
+          }
+        }
         const hash = await unwrapWBNB(sellAmount);
         if (hash) {
           setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
-          useSwapHistoryStore.getState().addTransaction({
-            id: hash,
+          recordBackendSwap({
             txHash: hash,
-            walletAddress: address || "all",
-            type: "Unwrap",
-            sellTokenSymbol: "WBNB",
-            sellAmount,
-            buyTokenSymbol: "BNB",
-            buyAmount: sellAmount,
-            timestamp: Date.now(),
+            chainId: 56,
+            inToken: CONSTANTS.WBNB_CONTRACT_ADDRESS,
+            outToken: NATIVE_BNB_ADDRESS,
+            amount: sellAmount,
+            outAmount: sellAmount,
             status: "confirmed",
           });
           setSellAmount("");

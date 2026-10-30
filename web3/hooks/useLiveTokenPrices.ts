@@ -27,27 +27,18 @@ const DEFAULT_QUERY_ADDRESSES = [
   CONSTANTS.OCICAT_TOKEN_ADDRESS, // OCICAT
 ];
 
-interface DexScreenerTokenItem {
-  baseToken?: {
-    address: string;
-    symbol: string;
-    name: string;
-  };
-  priceUsd?: string;
-  priceChange?: {
-    h24?: number;
-  };
-  marketCap?: number;
-  fdv?: number;
-}
-
+/**
+ * fetchLiveTokenPrices:
+ * Uses CoinGecko's simple/price API and GeckoTerminal's multi-token API on BSC.
+ * DexScreener is not used.
+ */
 async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
   const addressSet = new Set<string>();
 
   // Add defaults
   DEFAULT_QUERY_ADDRESSES.forEach((addr) => addressSet.add(addr.toLowerCase()));
 
-  // Add extra addresses (skip native BNB address since we map WBNB to it)
+  // Add extra addresses (skip native BNB address since we map WBNB/binancecoin to it)
   extraAddresses.forEach((addr) => {
     if (
       addr &&
@@ -63,54 +54,116 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
 
   const priceMap: TokenPriceMap = {};
 
+  // 1. Fetch from GeckoTerminal multi-token endpoint on BSC (official CoinGecko on-chain data)
   try {
-    // DexScreener allows querying multiple comma-separated token addresses (up to 30)
-    // Batch into chunks of 25 if necessary
     const chunkSize = 25;
     for (let i = 0; i < addressList.length; i += chunkSize) {
       const chunk = addressList.slice(i, i + chunkSize);
-      const url = `https://api.dexscreener.com/tokens/v1/bsc/${chunk.join(",")}`;
+      const url = `https://api.geckoterminal.com/api/v2/networks/bsc/tokens/multi/${encodeURIComponent(chunk.join(","))}`;
 
-      const res = await axios.get<DexScreenerTokenItem[]>(url, {
-        timeout: 4000,
+      const res = await axios.get<{
+        data?: Array<{
+          attributes?: {
+            address?: string;
+            price_usd?: string;
+            market_cap_usd?: string;
+            fdv_usd?: string;
+          };
+        }>;
+      }>(url, {
+        headers: { Accept: "application/json;version=20230203" },
+        timeout: 5000,
       });
-      if (Array.isArray(res.data)) {
-        res.data.forEach((item) => {
-          const addr = item.baseToken?.address?.toLowerCase();
-          const pUsd = parseFloat(item.priceUsd || "0");
-          const mCap = item.marketCap || item.fdv || 0;
+
+      if (Array.isArray(res.data?.data)) {
+        res.data.data.forEach((item) => {
+          const addr = item.attributes?.address?.toLowerCase();
+          const pUsd = parseFloat(item.attributes?.price_usd || "0");
+          const mCap =
+            parseFloat(item.attributes?.market_cap_usd || "0") ||
+            parseFloat(item.attributes?.fdv_usd || "0") ||
+            0;
           if (addr && !isNaN(pUsd) && pUsd > 0) {
-            // Keep the first / best price returned by DexScreener
-            if (!priceMap[addr]) {
-              priceMap[addr] = {
-                priceUSD: pUsd,
-                change24h: item.priceChange?.h24,
-                marketCap: mCap,
-                fdv: item.fdv,
-              };
-            }
+            priceMap[addr] = {
+              priceUSD: pUsd,
+              marketCap: mCap > 0 ? mCap : undefined,
+              fdv: parseFloat(item.attributes?.fdv_usd || "0") || undefined,
+            };
           }
         });
       }
     }
   } catch (err) {
-    console.warn("Failed to fetch live token prices from DexScreener:", err);
+    console.warn("GeckoTerminal multi-token price fetch failed:", err);
+  }
+
+  // 2. Fetch curated CoinGecko simple/price for BNB and major pegged tokens
+  try {
+    const cgRes = await axios.get<
+      Record<
+        string,
+        { usd?: number; usd_market_cap?: number; usd_24h_change?: number }
+      >
+    >(
+      "https://api.coingecko.com/api/v3/simple/price?ids=binancecoin,wbnb,binance-bridged-usdt-bnb-smart-chain,binance-bridged-usdc-bnb-smart-chain,binance-peg-weth,binance-peg-dai,venus,ocicat-token&vs_currencies=usd&include_market_cap=true&include_24hr_change=true",
+      { timeout: 5000 },
+    );
+
+    const cgData = cgRes.data || {};
+
+    const applyCoinGeckoData = (address: string, id: string) => {
+      const item = cgData[id];
+      if (!item || typeof item.usd !== "number") return;
+      const existing = priceMap[address.toLowerCase()] || {
+        priceUSD: item.usd,
+      };
+      priceMap[address.toLowerCase()] = {
+        ...existing,
+        priceUSD: item.usd,
+        change24h: item.usd_24h_change,
+        marketCap:
+          item.usd_market_cap && item.usd_market_cap > 0
+            ? item.usd_market_cap
+            : existing.marketCap,
+      };
+    };
+
+    applyCoinGeckoData(CONSTANTS.WBNB_CONTRACT_ADDRESS, "binancecoin");
+    applyCoinGeckoData(NATIVE_BNB_ADDRESS, "binancecoin");
+    applyCoinGeckoData(
+      "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "binancecoin",
+    );
+    applyCoinGeckoData(
+      "0x55d398326f99059ff775485246999027b3197955",
+      "binance-bridged-usdt-bnb-smart-chain",
+    );
+    applyCoinGeckoData(
+      "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+      "binance-bridged-usdc-bnb-smart-chain",
+    );
+    applyCoinGeckoData(
+      "0x2170ed0880ac9a755fd29b2688956bd959f933f8",
+      "binance-peg-weth",
+    );
+    applyCoinGeckoData(
+      "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3",
+      "binance-peg-dai",
+    );
+    applyCoinGeckoData("0xcf6bb5389c92bdda8a3747ddb454cb7a64626c63", "venus");
+    applyCoinGeckoData(CONSTANTS.OCICAT_TOKEN_ADDRESS, "ocicat-token");
+  } catch (err) {
+    console.warn("CoinGecko simple/price query failed:", err);
   }
 
   // Ensure Native BNB address gets the same price & market cap as WBNB
   const wbnbKey = CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
   if (priceMap[wbnbKey]) {
-    const bnbMCap =
-      priceMap[wbnbKey].marketCap && priceMap[wbnbKey].marketCap > 0
-        ? priceMap[wbnbKey].marketCap
-        : priceMap[wbnbKey].priceUSD * 145_000_000; // ~145M BNB circulating supply
     priceMap[NATIVE_BNB_ADDRESS.toLowerCase()] = {
       ...priceMap[wbnbKey],
-      marketCap: bnbMCap,
     };
     priceMap["0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"] = {
       ...priceMap[wbnbKey],
-      marketCap: bnbMCap,
     };
   }
 

@@ -1,4 +1,3 @@
-/* eslint-disable */
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -100,10 +99,10 @@ export type SwapHistoryRecordDto = {
 };
 
 export type TokenSecurityRiskResponseDto = {
-  honeypot?: boolean | null;
-  openSource?: boolean | null;
-  proxy?: boolean | null;
-  blacklisted?: boolean | null;
+  honeypot?: Record<string, unknown> | null;
+  openSource?: Record<string, unknown> | null;
+  proxy?: Record<string, unknown> | null;
+  blacklisted?: Record<string, unknown> | null;
   buyTax?: Record<string, unknown> | null;
   sellTax?: Record<string, unknown> | null;
   transferTax?: Record<string, unknown> | null;
@@ -142,18 +141,23 @@ export type PrepareLimitOrderDto = {
 };
 
 export type LimitOrderPrepareResponseDto = {
+  orderId?: number;
   orderHash?: string;
+  maker?: string;
   makerAsset?: string;
   takerAsset?: string;
   makerAmount?: string;
   takerAmount?: string;
+  remainingMakerAmount?: string;
   expireTime?: string;
   status?: string;
+  metadata?: Record<string, unknown>;
   orderMaker: string;
   message?: string;
   typedData: Record<string, unknown>;
   preparedOrder?: Record<string, unknown>;
   orderSettings?: Record<string, unknown>;
+  kyberFee?: Record<string, unknown>;
 };
 
 export type LimitOrderDto = {
@@ -173,17 +177,34 @@ export type LimitOrderDto = {
 };
 
 export type LimitOrderResponseDto = {
+  orderId?: number;
   orderHash?: string;
+  maker?: string;
   makerAsset?: string;
   takerAsset?: string;
   makerAmount?: string;
   takerAmount?: string;
+  remainingMakerAmount?: string;
   expireTime?: string;
   status?: string;
+  metadata?: Record<string, unknown>;
 };
 
 export type LimitOrderListResponseDto = {
   data: LimitOrderResponseDto[];
+};
+
+export type PrepareCancelLimitOrderDto = {
+  orderHash: string;
+  orderId?: number;
+};
+
+export type LimitOrderCancelPrepareResponseDto = {
+  orderId: number;
+  orderHash: string;
+  chainId: number;
+  maker: string;
+  typedData: Record<string, unknown>;
 };
 
 export type CancelLimitOrderDto = {
@@ -231,6 +252,7 @@ export type Paths =
   | "/goplus/token-security"
   | "/limit-orders/prepare"
   | "/limit-orders"
+  | "/limit-orders/cancel/prepare"
   | "/limit-orders/cancel"
   | "/market-data/ohlcv";
 
@@ -378,6 +400,14 @@ export interface KyggerTree {
       };
       response: KyResponse<LimitOrderResponseDto>;
       request: { json: LimitOrderDto };
+    };
+    "/limit-orders/cancel/prepare": {
+      pathname: "/limit-orders/cancel/prepare";
+      query: {
+        network?: "mainnet" | "testnet";
+      };
+      response: KyResponse<LimitOrderCancelPrepareResponseDto>;
+      request: { json: PrepareCancelLimitOrderDto };
     };
     "/limit-orders/cancel": {
       pathname: "/limit-orders/cancel";

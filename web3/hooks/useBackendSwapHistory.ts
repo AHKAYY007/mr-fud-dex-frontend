@@ -2,7 +2,20 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
-import type { SwapTransaction } from "@/store/swapHistoryStore";
+
+export interface SwapTransaction {
+  id: string;
+  txHash: string;
+  walletAddress: string;
+  type: "Swap" | "Wrap" | "Unwrap";
+  sellTokenSymbol: string;
+  sellAmount: string;
+  buyTokenSymbol: string;
+  buyAmount: string;
+  timestamp: number;
+  status: "confirmed" | "failed" | "pending";
+  routeType?: string;
+}
 
 const NATIVE_BNB = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c".toLowerCase();
@@ -88,6 +101,13 @@ function mapBackendRecord(rec: RawHistoryRecord) {
     toMsTimestamp(rec.createdAt ?? rec.created_at ?? rec.timestamp) ||
     Date.now();
 
+  const buyAmount =
+    typeof rec.outAmount === "string"
+      ? rec.outAmount
+      : typeof rec.out_amount === "string"
+        ? rec.out_amount
+        : "";
+
   return {
     id: txHash,
     txHash,
@@ -96,7 +116,7 @@ function mapBackendRecord(rec: RawHistoryRecord) {
     sellTokenSymbol: resolveSymbol(inToken),
     sellAmount: typeof rec.amount === "string" ? rec.amount : "0",
     buyTokenSymbol: resolveSymbol(outToken),
-    buyAmount: "",
+    buyAmount,
     timestamp,
     status,
     routeType: "DEX Aggregator",
@@ -120,6 +140,7 @@ export async function recordBackendSwap(record: {
   inToken: string;
   outToken: string;
   amount: string;
+  outAmount?: string;
   status: "pending" | "confirmed" | "failed";
   blockNumber?: number;
 }) {

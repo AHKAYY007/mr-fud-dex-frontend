@@ -17,8 +17,7 @@ const COINGECKO_IDS: Record<string, string> = {
   "0x2170ed0880ac9a755fd29b2688956bd959f933f8": "binance-peg-weth",
   "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3": "binance-peg-dai",
   "0xcf6bb5389c92bdda8a3747ddb454cb7a64626c63": "venus",
-  [CONSTANTS.OCICAT_TOKEN_ADDRESS.toLowerCase()]:
-    process.env.NEXT_PUBLIC_OCICAT_TOKEN_ID || "ocicat-token",
+  [CONSTANTS.OCICAT_TOKEN_ADDRESS.toLowerCase()]: "ocicat-token",
 };
 
 interface CoinGeckoMarketItem {

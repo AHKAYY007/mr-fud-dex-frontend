@@ -269,6 +269,7 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
 
         return {
           id: bo.orderHash || bo.id || `be-order-${idx}`,
+          orderId: bo.orderId,
           backendOrderHash: bo.orderHash,
           txHash: bo.orderHash,
           orderHash: bo.orderHash,
@@ -304,14 +305,14 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
     }, [backendOrders, localOrders, address]);
 
   const handleCancel = async (
-    order: LimitOrder & { backendOrderHash?: string },
+    order: LimitOrder & { backendOrderHash?: string; orderId?: number },
   ) => {
     if (order.backendOrderHash) {
       try {
-        await cancelBackendOrder(order.backendOrderHash);
-        toast.success(
-          `Cancelled limit order for ${order.sellTokenSymbol}/${order.buyTokenSymbol}`,
-        );
+        await cancelBackendOrder({
+          orderHash: order.backendOrderHash,
+          orderId: order.orderId,
+        });
       } catch {
         // Error toast is handled in hook
       }

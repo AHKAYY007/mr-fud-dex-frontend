@@ -28,6 +28,7 @@ export interface CreateLimitOrderParams {
 
 export interface BackendLimitOrder {
   id?: string;
+  orderId?: number;
   orderHash?: string;
   maker?: string;
   makerAsset: string;
@@ -286,11 +287,11 @@ export function useBackendLimitOrders() {
       const orderHash =
         prepared.orderHash ||
         (rawPrepared &&
-          typeof rawPrepared === "object" &&
-          "orderHash" in rawPrepared &&
-          typeof rawPrepared.orderHash === "string"
-            ? rawPrepared.orderHash
-            : undefined);
+        typeof rawPrepared === "object" &&
+        "orderHash" in rawPrepared &&
+        typeof rawPrepared.orderHash === "string"
+          ? rawPrepared.orderHash
+          : undefined);
 
       if (!orderHash) {
         throw new Error(
@@ -364,20 +365,76 @@ export function useBackendLimitOrders() {
   // Cancel limit order
   const cancelOrderMutation = useMutation({
     mutationFn: async (
-      orderOrHash: string | { orderHash?: string; id?: string },
+      orderOrTarget:
+        string | { orderHash?: string; orderId?: number; id?: string },
     ) => {
       const orderHash =
-        typeof orderOrHash === "string"
-          ? orderOrHash
-          : orderOrHash?.orderHash || orderOrHash?.id || "";
+        typeof orderOrTarget === "string"
+          ? orderOrTarget
+          : orderOrTarget?.orderHash || orderOrTarget?.id || "";
+      const orderId =
+        typeof orderOrTarget === "object" ? orderOrTarget.orderId : undefined;
 
       if (!orderHash) {
         throw new Error("Invalid order hash for cancellation.");
       }
 
-      // Sign cancellation payload matching backend verification format
-      const cancelMessage = `orderHash:\n${orderHash}`;
-      const signature = await signMessageAsync({ message: cancelMessage });
+      let signature: string;
+
+      if (isTestnet) {
+        // Testnet uses standard message signing
+        const cancelMessage = `orderHash:\n${orderHash}`;
+        signature = await signMessageAsync({ message: cancelMessage });
+      } else {
+        // Mainnet gasless cancellation via KyberSwap EIP-712 typedData
+        const prepRes = await limitSwapClient.post({
+          path: "/limit-orders/cancel/prepare",
+          query: {
+            network: "mainnet",
+          },
+          json: {
+            orderHash,
+            ...(orderId !== undefined ? { orderId } : {}),
+          },
+        });
+
+        if (!prepRes.ok) {
+          const errData = (await prepRes.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(
+            errData.message || "Failed to prepare cancellation signature.",
+          );
+        }
+
+        const prepData = (await prepRes.json()) as {
+          typedData?: {
+            domain: Record<string, unknown>;
+            types: Record<string, unknown[]>;
+            primaryType?: string;
+            message: Record<string, unknown>;
+          };
+        };
+
+        const typedDataObj = prepData.typedData;
+        if (!typedDataObj || !typedDataObj.types) {
+          throw new Error("Invalid cancellation typedData from server.");
+        }
+
+        const primaryType =
+          typedDataObj.primaryType ||
+          (typedDataObj.types.CancelOrder ? "CancelOrder" : "Order");
+
+        const typesWithoutDomain = { ...typedDataObj.types };
+        delete typesWithoutDomain.EIP712Domain;
+
+        signature = await signTypedDataAsync({
+          domain: typedDataObj.domain as any,
+          types: typesWithoutDomain as any,
+          primaryType: primaryType as any,
+          message: typedDataObj.message as any,
+        });
+      }
 
       const cancelRes = await limitSwapClient.post({
         path: "/limit-orders/cancel",
@@ -389,11 +446,21 @@ export function useBackendLimitOrders() {
           signature,
         },
       });
+
+      if (!cancelRes.ok) {
+        const errData = (await cancelRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(errData.message || "Failed to submit cancellation.");
+      }
+
       const result = await cancelRes.json();
       return result;
     },
     onSuccess: () => {
-      toast.success("Limit order cancelled.");
+      toast.success(
+        "Cancellation submitted. Gasless cancellation can take up to a few minutes to confirm.",
+      );
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },
     onError: (err: unknown) => {
