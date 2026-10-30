@@ -6,6 +6,8 @@ import {
   IChartApi,
   ISeriesApi,
   CandlestickSeries,
+  CandlestickData,
+  UTCTimestamp,
 } from "lightweight-charts";
 import { TokenItem } from "@/app/swap/TokenSelectorModal";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
@@ -13,6 +15,85 @@ import {
   fetchMarketDataOHLCV,
   TimeframeOption,
 } from "@/web3/hooks/useMarketDataOHLCV";
+
+export function formatSmartPrice(price: number, forcedDecimals?: number) {
+  if (!Number.isFinite(price)) return "--";
+  if (price === 0) return "0.00";
+
+  const abs = Math.abs(price);
+  const sign = price < 0 ? "-" : "";
+
+  if (typeof forcedDecimals === "number") {
+    return sign + abs.toFixed(forcedDecimals);
+  }
+
+  if (abs >= 1000) {
+    return (
+      sign +
+      abs.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    );
+  }
+  if (abs >= 1) {
+    return (
+      sign +
+      abs.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 4,
+      })
+    );
+  }
+
+  const exp = Math.floor(Math.log10(abs));
+  const decimals = Math.min(15, Math.max(4, -exp + 4));
+  const formatted = sign + abs.toFixed(decimals);
+  return formatted.replace(/(\.\d*?[1-9])0+$/, "$1");
+}
+
+function computeSmartPriceFormat(
+  candles: CandlestickData<UTCTimestamp>[],
+  fallbackPrice: number,
+) {
+  let minP = Infinity;
+  for (const c of candles) {
+    for (const v of [c.open, c.high, c.low, c.close]) {
+      if (Number.isFinite(v) && v > 0) {
+        if (v < minP) minP = v;
+      }
+    }
+  }
+
+  if (!Number.isFinite(minP) || minP <= 0) {
+    minP = fallbackPrice > 0 ? fallbackPrice : 1;
+  }
+
+  const exp = Math.floor(Math.log10(minP));
+  let precision = 2;
+  if (exp >= 2) {
+    precision = 2;
+  } else if (exp >= 0) {
+    precision = 4;
+  } else {
+    precision = Math.min(15, Math.max(4, -exp + 4));
+  }
+
+  const minMove = Math.pow(10, -precision);
+  const base = Math.pow(10, precision);
+
+  const formatter = (price: number) => {
+    return formatSmartPrice(price, precision);
+  };
+
+  return {
+    type: "custom" as const,
+    precision,
+    minMove,
+    base,
+    formatter,
+  };
+}
 
 interface SwapPriceChartProps {
   sellToken: TokenItem;
@@ -30,11 +111,36 @@ export default function SwapPriceChart({
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const lastCandleRef = useRef<CandlestickData<UTCTimestamp> | null>(null);
+  const effectivePriceRef = useRef(currentRate > 0 ? currentRate : 1);
 
   const [timeframe, setTimeframe] = useState<TimeframeOption>("1H");
   const [isLoadingCandles, setIsLoadingCandles] = useState<boolean>(true);
 
   const effectivePrice = currentRate > 0 ? currentRate : 1;
+
+  useEffect(() => {
+    effectivePriceRef.current = effectivePrice;
+  }, [effectivePrice]);
+
+  // Real-time live data pairing: update current candle whenever effectivePrice ticks
+  useEffect(() => {
+    if (!seriesRef.current || !lastCandleRef.current || effectivePrice <= 0)
+      return;
+    const last = lastCandleRef.current;
+    const updated = {
+      time: last.time,
+      open: last.open,
+      high: Math.max(last.high, effectivePrice),
+      low: Math.min(last.low, effectivePrice),
+      close: effectivePrice,
+    };
+    try {
+      seriesRef.current.update(updated);
+    } catch {
+      // Ignore transient update errors
+    }
+  }, [effectivePrice]);
 
   const loadCandles = useCallback(
     async (
@@ -85,12 +191,24 @@ export default function SwapPriceChart({
       },
     });
 
+    const initialPriceFormat = computeSmartPriceFormat(
+      [],
+      effectivePriceRef.current,
+    );
+
     const candlestickSeries = chart.addSeries(CandlestickSeries, {
       upColor: "#00C950",
       downColor: "#FF4D4D",
       borderVisible: false,
       wickUpColor: "#00C950",
       wickDownColor: "#FF4D4D",
+      priceFormat: initialPriceFormat,
+    });
+
+    chart.applyOptions({
+      localization: {
+        priceFormatter: initialPriceFormat.formatter,
+      },
     });
 
     chartRef.current = chart;
@@ -119,8 +237,7 @@ export default function SwapPriceChart({
     ]);
     const isStable = (symbol: string) =>
       stableSymbols.has(symbol.toUpperCase());
-    const isBnb = (symbol: string) =>
-      symbol === "BNB" || symbol === "WBNB";
+    const isBnb = (symbol: string) => symbol === "BNB" || symbol === "WBNB";
 
     const tokenForChart = isBnbPair
       ? "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
@@ -132,6 +249,55 @@ export default function SwapPriceChart({
             ? buyToken.address
             : sellToken.address;
 
+    const processCandles = (
+      rawCandles: CandlestickData<UTCTimestamp>[],
+      tokenUsed: string,
+    ) => {
+      if (rawCandles.length === 0) return [];
+      const currentPrice = effectivePriceRef.current;
+      const isChartBuyToken =
+        tokenUsed === buyToken.address && tokenUsed !== sellToken.address;
+      const isChartSellToken = tokenUsed === sellToken.address;
+
+      if (currentPrice > 0) {
+        if (isChartBuyToken) {
+          const inverted = rawCandles.map((c) => ({
+            time: c.time,
+            open: c.open > 0 ? 1 / c.open : c.open,
+            high: c.low > 0 ? 1 / c.low : c.low,
+            low: c.high > 0 ? 1 / c.high : c.high,
+            close: c.close > 0 ? 1 / c.close : c.close,
+          }));
+          const lastClose = inverted[inverted.length - 1].close;
+          const scale = lastClose > 0 ? currentPrice / lastClose : 1;
+          return inverted.map((c) => ({
+            time: c.time,
+            open: c.open * scale,
+            high: c.high * scale,
+            low: c.low * scale,
+            close: c.close * scale,
+          }));
+        }
+
+        if (isChartSellToken) {
+          const lastClose = rawCandles[rawCandles.length - 1].close;
+          const scale = lastClose > 0 ? currentPrice / lastClose : 1;
+          // Scale only on true cross-denomination shifts (e.g. from USD candles to BNB quote)
+          if (scale > 1.5 || scale < 0.6) {
+            return rawCandles.map((c) => ({
+              time: c.time,
+              open: c.open * scale,
+              high: c.high * scale,
+              low: c.low * scale,
+              close: c.close * scale,
+            }));
+          }
+        }
+      }
+
+      return rawCandles;
+    };
+
     void loadCandles(tokenForChart, timeframe, {
       sellSymbol: sellToken.symbol,
       buySymbol: buyToken.symbol,
@@ -139,8 +305,22 @@ export default function SwapPriceChart({
       .then((data) => {
         if (!isMounted || !seriesRef.current) return;
         try {
-          if (data.length > 0) {
-            seriesRef.current.setData(data);
+          const processed = processCandles(data, tokenForChart);
+          if (processed.length > 0) {
+            const dynamicFormat = computeSmartPriceFormat(
+              processed,
+              effectivePriceRef.current,
+            );
+            seriesRef.current.applyOptions({
+              priceFormat: dynamicFormat,
+            });
+            chart.applyOptions({
+              localization: {
+                priceFormatter: dynamicFormat.formatter,
+              },
+            });
+            seriesRef.current.setData(processed);
+            lastCandleRef.current = processed[processed.length - 1];
             chart.timeScale().fitContent();
           }
         } catch {
@@ -152,6 +332,34 @@ export default function SwapPriceChart({
       .catch(() => {
         if (isMounted) setIsLoadingCandles(false);
       });
+
+    // Periodic background sync: fetch fresh candles respecting rate limits
+    const pollIntervalMs = isBnbPair ? 15_000 : 30_000;
+    const refreshTimer = setInterval(() => {
+      if (!isMounted || !seriesRef.current) return;
+      void loadCandles(tokenForChart, timeframe, {
+        sellSymbol: sellToken.symbol,
+        buySymbol: buyToken.symbol,
+      }).then((freshData) => {
+        if (!isMounted || !seriesRef.current || freshData.length === 0) return;
+        try {
+          const freshProcessed = processCandles(freshData, tokenForChart);
+          if (freshProcessed.length > 0) {
+            const dynamicFormat = computeSmartPriceFormat(
+              freshProcessed,
+              effectivePriceRef.current,
+            );
+            seriesRef.current.applyOptions({
+              priceFormat: dynamicFormat,
+            });
+            seriesRef.current.setData(freshProcessed);
+            lastCandleRef.current = freshProcessed[freshProcessed.length - 1];
+          }
+        } catch {
+          // Ignore
+        }
+      });
+    }, pollIntervalMs);
 
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
@@ -165,6 +373,7 @@ export default function SwapPriceChart({
 
     return () => {
       isMounted = false;
+      clearInterval(refreshTimer);
       window.removeEventListener("resize", handleResize);
       chart.remove();
       chartRef.current = null;
@@ -191,8 +400,8 @@ export default function SwapPriceChart({
             <span className="text-[#00C3FE]">{buyToken.symbol}</span>
             {buyToken.isVerified && <VerifiedBadge size="sm" />}
           </div>
-          <span className="text-xs font-semibold text-white bg-white/10 px-2 py-0.5 rounded-full">
-            {effectivePrice.toFixed(4)}
+          <span className="text-xs font-semibold text-white bg-white/10 px-2.5 py-0.5 rounded-full font-mono">
+            {formatSmartPrice(effectivePrice)}
           </span>
 
           {/* Network Badge: BNB Chain */}

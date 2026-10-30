@@ -210,7 +210,9 @@ export class LimitOrdersErrorBoundary extends React.Component<
   }
 }
 
-function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
+function LimitOrdersTableInternal({
+  onClose: _onClose,
+}: LimitOrdersTableProps) {
   const { address, isConnected } = useAccount();
 
   // Backend orders & live cancel
@@ -331,36 +333,12 @@ function LimitOrdersTableInternal({ onClose }: LimitOrdersTableProps) {
 
   return (
     <div className="w-full flex flex-col gap-2.5 animate-in fade-in duration-200">
-      {/* 1. Header: Matching uploaded_media_1792250826042.png */}
+      {/* Header */}
       <div className="w-full flex items-center justify-between py-1">
         <span className="font-['Geist'] text-white text-base md:text-lg font-medium">
           History
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-[#38B9FF] hover:text-white transition-colors cursor-pointer p-1"
-          title={onClose ? "Close limit orders" : "Toggle limit orders"}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M6 9L12 15L18 9" />
-          </svg>
-        </button>
       </div>
-
-      {/* Subheader History */}
-      <span className="font-['Inter'] font-medium text-xs text-white">
-        History
-      </span>
 
       {/* Orders List matching Figma Frame 1000003209 */}
       {isLoadingOrders ? (

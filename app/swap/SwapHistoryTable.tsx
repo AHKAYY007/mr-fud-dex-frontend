@@ -131,7 +131,9 @@ function formatTimeAgo(timestamp: number) {
   return new Date(timestamp).toLocaleDateString();
 }
 
-export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
+export default function SwapHistoryTable({
+  onClose: _onClose,
+}: SwapHistoryTableProps) {
   const { isConnected } = useAccount();
   const { isAuthenticated } = useBackendAuth();
   const { data: backendTransactions, isLoading } =
@@ -154,17 +156,6 @@ export default function SwapHistoryTable({ onClose }: SwapHistoryTableProps) {
         <span className="font-['Inter'] font-medium text-xs text-white">
           History
         </span>
-        <div className="flex items-center gap-2">
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition-colors text-xs"
-              title="Close history"
-            >
-              ✕
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Transactions List */}

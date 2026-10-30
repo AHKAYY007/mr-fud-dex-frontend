@@ -16,11 +16,28 @@ import {
   onboard,
 } from "./onboard.config";
 import type { WalletState } from "@web3-onboard/core";
+import { performBackendLogout } from "@/web3/hooks/useBackendAuth";
 
 let userDisconnected = false;
 
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000, // 5s fresh cache to prevent excessive RPC calls on tab focus
+      gcTime: 60_000,
+      retry: 2,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 export async function disconnectAllWallets() {
   userDisconnected = true;
+  try {
+    await performBackendLogout(queryClient);
+  } catch (err) {
+    console.warn("Backend logout failed on disconnect:", err);
+  }
   try {
     const connectedWallets = onboard.state.get().wallets;
     await Promise.all(
@@ -56,17 +73,6 @@ export const modal = {
   },
   disconnect: disconnectAllWallets,
 };
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5_000, // 5s fresh cache to prevent excessive RPC calls on tab focus
-      gcTime: 60_000,
-      retry: 2,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
 
 // Component to synchronize Web3-Onboard wallet state with Wagmi
 function Web3OnboardSync() {

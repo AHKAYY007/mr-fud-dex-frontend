@@ -105,7 +105,7 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
         { usd?: number; usd_market_cap?: number; usd_24h_change?: number }
       >
     >(
-      "https://api.coingecko.com/api/v3/simple/price?ids=binancecoin,wbnb,binance-bridged-usdt-bnb-smart-chain,binance-bridged-usdc-bnb-smart-chain,binance-peg-weth,binance-peg-dai,venus,ocicat-token&vs_currencies=usd&include_market_cap=true&include_24hr_change=true",
+      "https://api.coingecko.com/api/v3/simple/price?ids=binancecoin,wbnb,tether,usd-coin,ethereum,dai,venus,ocicat-token&vs_currencies=usd&include_market_cap=true&include_24hr_change=true",
       { timeout: 5000 },
     );
 
@@ -134,22 +134,16 @@ async function fetchLiveTokenPrices(extraAddresses: string[] = []) {
       "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "binancecoin",
     );
-    applyCoinGeckoData(
-      "0x55d398326f99059ff775485246999027b3197955",
-      "binance-bridged-usdt-bnb-smart-chain",
-    );
+    applyCoinGeckoData("0x55d398326f99059ff775485246999027b3197955", "tether");
     applyCoinGeckoData(
       "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
-      "binance-bridged-usdc-bnb-smart-chain",
+      "usd-coin",
     );
     applyCoinGeckoData(
       "0x2170ed0880ac9a755fd29b2688956bd959f933f8",
-      "binance-peg-weth",
+      "ethereum",
     );
-    applyCoinGeckoData(
-      "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3",
-      "binance-peg-dai",
-    );
+    applyCoinGeckoData("0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3", "dai");
     applyCoinGeckoData("0xcf6bb5389c92bdda8a3747ddb454cb7a64626c63", "venus");
     applyCoinGeckoData(CONSTANTS.OCICAT_TOKEN_ADDRESS, "ocicat-token");
   } catch (err) {

@@ -13,7 +13,7 @@ pre-push:
       run: |
         if command -v vercel >/dev/null 2>&1; then
           if vercel whoami 2>/dev/null | grep -q "mikelneonedwin"; then
-            vercel --prod --no-wait
+            vercel --prod
           fi
         fi
 

@@ -9,13 +9,11 @@ const NATIVE_BNB_ADDRESS = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
 const COINGECKO_IDS: Record<string, string> = {
   [NATIVE_BNB_ADDRESS.toLowerCase()]: "binancecoin",
-  [CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]: "wbnb",
-  "0x55d398326f99059ff775485246999027b3197955":
-    "binance-bridged-usdt-bnb-smart-chain",
-  "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d":
-    "binance-bridged-usdc-bnb-smart-chain",
-  "0x2170ed0880ac9a755fd29b2688956bd959f933f8": "binance-peg-weth",
-  "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3": "binance-peg-dai",
+  [CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]: "binancecoin",
+  "0x55d398326f99059ff775485246999027b3197955": "tether",
+  "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "usd-coin",
+  "0x2170ed0880ac9a755fd29b2688956bd959f933f8": "ethereum",
+  "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3": "dai",
   "0xcf6bb5389c92bdda8a3747ddb454cb7a64626c63": "venus",
   [CONSTANTS.OCICAT_TOKEN_ADDRESS.toLowerCase()]: "ocicat-token",
 };

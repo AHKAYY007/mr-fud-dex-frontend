@@ -87,9 +87,7 @@ function sanitizeCandles(candles: CandlestickData<UTCTimestamp>[]) {
     byTime.set(time, { ...candle, time: time as UTCTimestamp });
   }
 
-  return [...byTime.values()].sort(
-    (a, b) => Number(a.time) - Number(b.time),
-  );
+  return [...byTime.values()].sort((a, b) => Number(a.time) - Number(b.time));
 }
 
 const BINANCE_INTERVAL_MAP: Record<TimeframeOption, string> = {
@@ -100,28 +98,63 @@ const BINANCE_INTERVAL_MAP: Record<TimeframeOption, string> = {
   "1W": "1w",
 };
 
+interface CacheEntry {
+  candles: CandlestickData<UTCTimestamp>[];
+  timestamp: number;
+}
+
+const candleCache = new Map<string, CacheEntry>();
+const rateLimitBackoffs = new Map<string, number>();
+
 async function fetchBinanceKlines(symbol: string, timeframe: TimeframeOption) {
+  const cacheKey = `binance:${symbol}:${timeframe}`;
+  const now = Date.now();
+  const backoffUntil = rateLimitBackoffs.get(cacheKey) || 0;
+  const cached = candleCache.get(cacheKey);
+
+  // If in rate limit backoff, return cached candles without spamming
+  if (now < backoffUntil) {
+    if (cached) return cached.candles;
+  }
+
+  // Throttle to at most once per 10 seconds per timeframe
+  if (cached && now - cached.timestamp < 10_000) {
+    return cached.candles;
+  }
+
   const interval = BINANCE_INTERVAL_MAP[timeframe] || "1h";
   const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=100`;
 
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Binance klines failed with status ${res.status}`);
+  try {
+    const res = await fetch(url);
+    if (res.status === 429) {
+      rateLimitBackoffs.set(cacheKey, now + 60_000);
+      if (cached) return cached.candles;
+      throw new Error("Binance rate limit reached. Backing off for 60s.");
+    }
+    if (!res.ok) {
+      throw new Error(`Binance klines failed with status ${res.status}`);
+    }
+
+    const raw = (await res.json()) as Array<
+      [number, string, string, string, string, string, ...unknown[]]
+    >;
+
+    const parsed: CandlestickData<UTCTimestamp>[] = raw.map((k) => ({
+      time: Math.floor(k[0] / 1000) as UTCTimestamp,
+      open: parseFloat(k[1]),
+      high: parseFloat(k[2]),
+      low: parseFloat(k[3]),
+      close: parseFloat(k[4]),
+    }));
+
+    const sanitized = sanitizeCandles(parsed);
+    candleCache.set(cacheKey, { candles: sanitized, timestamp: now });
+    return sanitized;
+  } catch (err) {
+    if (cached) return cached.candles;
+    throw err;
   }
-
-  const raw = (await res.json()) as Array<
-    [number, string, string, string, string, string, ...unknown[]]
-  >;
-
-  const parsed: CandlestickData<UTCTimestamp>[] = raw.map((k) => ({
-    time: Math.floor(k[0] / 1000) as UTCTimestamp,
-    open: parseFloat(k[1]),
-    high: parseFloat(k[2]),
-    low: parseFloat(k[3]),
-    close: parseFloat(k[4]),
-  }));
-
-  return sanitizeCandles(parsed);
 }
 
 export async function fetchMarketDataOHLCV(
@@ -176,6 +209,20 @@ export async function fetchMarketDataOHLCV(
     aggregate = 1;
   }
 
+  const backendCacheKey = `backend:${tokenAddress.toLowerCase()}:${timeframe}`;
+  const now = Date.now();
+  const backoffUntil = rateLimitBackoffs.get(backendCacheKey) || 0;
+  const cached = candleCache.get(backendCacheKey);
+
+  if (now < backoffUntil) {
+    if (cached) return cached.candles;
+  }
+
+  // Rate-limit safeguard: throttle backend proxy requests to at most once per 25s
+  if (cached && now - cached.timestamp < 25_000) {
+    return cached.candles;
+  }
+
   try {
     const res = await limitSwapClient.get({
       path: "/market-data/ohlcv",
@@ -186,6 +233,11 @@ export async function fetchMarketDataOHLCV(
         limit,
       },
     });
+
+    if (res.status === 429) {
+      rateLimitBackoffs.set(backendCacheKey, now + 90_000);
+      if (cached) return cached.candles;
+    }
 
     const data = await res.json();
 
@@ -205,11 +257,13 @@ export async function fetchMarketDataOHLCV(
         };
         return point;
       });
-      return sanitizeCandles(parsed);
+      const sanitized = sanitizeCandles(parsed);
+      candleCache.set(backendCacheKey, { candles: sanitized, timestamp: now });
+      return sanitized;
     }
   } catch {
-    // If backend proxy fails or is throttled
+    if (cached) return cached.candles;
   }
 
-  return [];
+  return cached ? cached.candles : [];
 }

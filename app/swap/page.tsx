@@ -515,8 +515,15 @@ export default function SwapPage() {
         livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
       if (bnbMc && bnbMc > 0) return bnbMc;
     }
+    if (sellTokenLivePrice > 0) {
+      const supply =
+        sellToken.totalSupply && sellToken.totalSupply > 0
+          ? sellToken.totalSupply
+          : 1_000_000_000;
+      return sellTokenLivePrice * supply;
+    }
     return 0;
-  }, [sellToken, livePriceMap]);
+  }, [sellToken, livePriceMap, sellTokenLivePrice]);
 
   const buyTokenMarketCap = useMemo(() => {
     const liveMc = livePriceMap[buyToken.address?.toLowerCase()]?.marketCap;
@@ -528,8 +535,15 @@ export default function SwapPage() {
         livePriceMap[CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase()]?.marketCap;
       if (bnbMc && bnbMc > 0) return bnbMc;
     }
+    if (buyTokenLivePrice > 0) {
+      const supply =
+        buyToken.totalSupply && buyToken.totalSupply > 0
+          ? buyToken.totalSupply
+          : 1_000_000_000;
+      return buyTokenLivePrice * supply;
+    }
     return 0;
-  }, [buyToken, livePriceMap]);
+  }, [buyToken, livePriceMap, buyTokenLivePrice]);
 
   // Target token based on limit order direction
   const targetToken = limitDirection === "buy" ? buyToken : sellToken;
@@ -825,9 +839,9 @@ export default function SwapPage() {
         toast.dismiss("approve-toast");
         if (activeTab === "limit") {
           toast.success(
-            `Approved ${sellToken.symbol}! You can now submit your limit order.`,
+            `Approved ${sellToken.symbol}! Creating limit order...`,
           );
-          setTxModalStatus("idle");
+          await performLimitOrder();
         } else {
           toast.success(`Approved ${sellToken.symbol}! Proceeding to swap...`);
           await performMarketSwap();

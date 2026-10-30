@@ -2,10 +2,15 @@
 
 import { useCallback, useState } from "react";
 import { useAccount, useSignMessage } from "wagmi";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { getAddress } from "viem";
 import {
   limitSwapClient,
+  limitSwapKy,
   type AuthSessionResponseDto,
 } from "@/lib/api/mrfud/client";
 import toast from "react-hot-toast";
@@ -100,15 +105,7 @@ export function useBackendAuth() {
   }, [isConnected, address, chainId, signMessageAsync, queryClient]);
 
   const signOut = useCallback(async () => {
-    try {
-      await limitSwapClient.delete({
-        path: "/auth/signout",
-      });
-    } catch {
-      // ignore
-    } finally {
-      queryClient.setQueryData(["backend-auth-session", address], null);
-    }
+    await performBackendLogout(queryClient, address);
   }, [queryClient, address]);
 
   return {
@@ -120,4 +117,30 @@ export function useBackendAuth() {
     checkSession: refetchSession,
     signOut,
   };
+}
+
+export async function performBackendLogout(
+  queryClient?: QueryClient,
+  address?: string,
+) {
+  try {
+    await limitSwapClient.delete({ path: "/auth/signout" });
+  } catch {
+    try {
+      await limitSwapKy.post("auth/logout");
+    } catch {
+      // ignore
+    }
+  } finally {
+    if (typeof document !== "undefined") {
+      document.cookie =
+        "connect.sid=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+    }
+    if (queryClient) {
+      if (address) {
+        queryClient.setQueryData(["backend-auth-session", address], null);
+      }
+      queryClient.invalidateQueries({ queryKey: ["backend-auth-session"] });
+    }
+  }
 }

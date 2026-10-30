@@ -38,6 +38,7 @@ export interface TokenItem {
   image?: string;
   priceUSD: number;
   marketCap?: number;
+  totalSupply?: number;
   change24h?: number;
   curveAddress?: string;
   isCustom?: boolean;
@@ -60,6 +61,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
+    totalSupply: 140_000_000,
   },
   {
     symbol: "WBNB",
@@ -70,6 +72,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
+    totalSupply: 140_000_000,
   },
   {
     symbol: "USDT",
@@ -80,6 +83,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 1.0,
     change24h: 0.0,
     isVerified: true,
+    totalSupply: 120_000_000_000,
   },
   {
     symbol: "USDC",
@@ -90,6 +94,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 1.0,
     change24h: 0.0,
     isVerified: true,
+    totalSupply: 35_000_000_000,
   },
   {
     symbol: "OCICAT",
@@ -100,6 +105,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
+    totalSupply: 678_000_000_000_000,
   },
   {
     symbol: "ETH",
@@ -110,6 +116,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
+    totalSupply: 120_000_000,
   },
   {
     symbol: "DAI",
@@ -120,6 +127,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 1.0,
     change24h: 0.0,
     isVerified: true,
+    totalSupply: 5_000_000_000,
   },
   {
     symbol: "XVS",
@@ -130,6 +138,7 @@ export const TOKEN_LIST: TokenItem[] = [
     priceUSD: 0,
     change24h: 0,
     isVerified: true,
+    totalSupply: 30_000_000,
   },
 ];
 
