@@ -1,7 +1,6 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 
 export interface LimitOrder {
   id: string;
@@ -33,50 +32,43 @@ interface LimitOrderState {
   getOrdersByWallet: (walletAddress?: string) => LimitOrder[];
 }
 
-export const useLimitOrderStore = create<LimitOrderState>()(
-  persist(
-    (set, get) => ({
-      orders: [],
+export const useLimitOrderStore = create<LimitOrderState>((set, get) => ({
+  orders: [],
 
-      addOrder: (orderData) => {
-        const newOrder: LimitOrder = {
-          ...orderData,
-          id: `order-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          status: "open",
-          createdAt: Date.now(),
-        };
-        set((state) => ({ orders: [newOrder, ...state.orders] }));
-        return newOrder;
-      },
+  addOrder: (orderData) => {
+    const newOrder: LimitOrder = {
+      ...orderData,
+      id: `order-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      status: "open",
+      createdAt: Date.now(),
+    };
+    set((state) => ({ orders: [newOrder, ...state.orders] }));
+    return newOrder;
+  },
 
-      cancelOrder: (id: string) => {
-        set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === id ? { ...o, status: "cancelled" } : o,
-          ),
-        }));
-      },
+  cancelOrder: (id: string) => {
+    set((state) => ({
+      orders: state.orders.map((o) =>
+        o.id === id ? { ...o, status: "cancelled" } : o,
+      ),
+    }));
+  },
 
-      updateOrderPrice: (id: string, newTargetPrice: string) => {
-        set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === id ? { ...o, targetPrice: newTargetPrice } : o,
-          ),
-        }));
-      },
+  updateOrderPrice: (id: string, newTargetPrice: string) => {
+    set((state) => ({
+      orders: state.orders.map((o) =>
+        o.id === id ? { ...o, targetPrice: newTargetPrice } : o,
+      ),
+    }));
+  },
 
-      getOrdersByWallet: (walletAddress?: string) => {
-        if (!walletAddress) return get().orders;
-        const normalized = walletAddress.toLowerCase();
-        return get().orders.filter(
-          (o) =>
-            o.walletAddress === "all" ||
-            o.walletAddress.toLowerCase() === normalized,
-        );
-      },
-    }),
-    {
-      name: "mrfud-limit-orders-v2",
-    },
-  ),
-);
+  getOrdersByWallet: (walletAddress?: string) => {
+    if (!walletAddress) return get().orders;
+    const normalized = walletAddress.toLowerCase();
+    return get().orders.filter(
+      (o) =>
+        o.walletAddress === "all" ||
+        o.walletAddress.toLowerCase() === normalized,
+    );
+  },
+}));

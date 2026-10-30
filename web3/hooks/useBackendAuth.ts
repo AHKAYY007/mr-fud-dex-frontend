@@ -14,6 +14,7 @@ import {
   type AuthSessionResponseDto,
 } from "@/lib/api/mrfud/client";
 import toast from "react-hot-toast";
+import { formatErrorMessage } from "@/lib/utils/errorHandler";
 
 export type SessionData = AuthSessionResponseDto;
 
@@ -89,15 +90,11 @@ export function useBackendAuth() {
       toast.success("Wallet authenticated with Limit Swap backend!");
       return true;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        msg.toLowerCase().includes("user rejected") ||
-        msg.toLowerCase().includes("rejected")
-      ) {
-        toast.error("Signature request was rejected.");
-      } else {
-        toast.error(`Authentication failed: ${msg}`);
-      }
+      const msg = formatErrorMessage(
+        err,
+        "Authentication failed. Please verify the request in your wallet and try again.",
+      );
+      toast.error(msg);
       return false;
     } finally {
       setIsAuthenticating(false);

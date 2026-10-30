@@ -246,24 +246,34 @@ function LimitOrdersTableInternal({
       const formattedBackend: Array<
         LimitOrder & { backendOrderHash?: string }
       > = safeBackend.map((bo: BackendLimitOrder, idx: number) => {
-        const sellAmountFormatted = formatOrderAmount(bo.makerAmount);
-        const buyAmountFormatted = formatOrderAmount(bo.takerAmount);
+        const rawMaking = bo.makerAmount || bo.makingAmount || "0";
+        const rawTaking = bo.takerAmount || bo.takingAmount || "0";
+        const makerDecimals = bo.makerAssetDecimals ?? 18;
+        const takerDecimals = bo.takerAssetDecimals ?? 18;
+
+        const sellAmountFormatted = formatOrderAmount(rawMaking, makerDecimals);
+        const buyAmountFormatted = formatOrderAmount(rawTaking, takerDecimals);
         const parsedSell =
           parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
         const parsedBuy = parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
         const targetPrice = (parsedBuy / parsedSell).toFixed(4);
-        const makerSymbol = bo.makerTokenSymbol || "TOKEN";
-        const takerSymbol = bo.takerTokenSymbol || "TOKEN";
+        const makerSymbol =
+          bo.makerTokenSymbol || bo.makerAssetSymbol || "TOKEN";
+        const takerSymbol =
+          bo.takerTokenSymbol || bo.takerAssetSymbol || "TOKEN";
         const makerIsStable = STABLE_SYMBOLS.has(makerSymbol.toUpperCase());
         const takerIsStable = STABLE_SYMBOLS.has(takerSymbol.toUpperCase());
         const orderType =
           makerIsStable && !takerIsStable ? "Limit Buy" : "Limit Sell";
 
         let expiryStr = "N/A";
-        if (bo.expireTime) {
-          const num = Number(bo.expireTime);
+        const rawExpiry = bo.expireTime || bo.expiredAt;
+        if (rawExpiry) {
+          const num = Number(rawExpiry);
           const d =
-            !isNaN(num) && num > 0 ? new Date(num) : new Date(bo.expireTime);
+            !isNaN(num) && num > 0
+              ? new Date(num > 10_000_000_000 ? num : num * 1000)
+              : new Date(rawExpiry);
           if (!isNaN(d.getTime())) {
             expiryStr = d.toLocaleDateString();
           }

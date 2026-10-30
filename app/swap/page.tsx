@@ -74,6 +74,8 @@ import TransactionLifecycleModal, {
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { fetchOpenOceanSwap } from "@/lib/api/openocean";
+import { pingBackend } from "@/lib/api/mrfud/client";
+import { formatErrorMessage } from "@/lib/utils/errorHandler";
 import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
 import { recordBackendSwap } from "@/web3/hooks/useBackendSwapHistory";
 import { CONSTANTS } from "@/web3/config/constants";
@@ -455,6 +457,11 @@ export default function SwapPage() {
   // Backend SIWE Session Authentication & DB Limit Orders
   const { isAuthenticated, authenticate } = useBackendAuth();
   const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
+
+  // Ping serverless backend as soon as swap page is visited so it wakes early
+  useEffect(() => {
+    void pingBackend();
+  }, []);
 
   // Limit specific options
   const [addSL, setAddSL] = useState<boolean>(false);
@@ -1158,10 +1165,13 @@ export default function SwapPage() {
         }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatErrorMessage(
+        err,
+        "Swap execution failed. Please verify token slippage and balance.",
+      );
       setTxErrorMessage(msg);
       setTxModalStatus("failed");
-      toast.error(msg.slice(0, 80), { id: "swap-tx" });
+      toast.error(msg, { id: "swap-tx" });
     } finally {
       setIsSwapping(false);
     }
@@ -1407,10 +1417,13 @@ export default function SwapPage() {
       setAppliedPercentage(null);
       setIsSwapping(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = formatErrorMessage(
+        err,
+        "Failed to place limit order. Please check your token allowance and unreserved balance.",
+      );
       setTxErrorMessage(msg);
       setTxModalStatus("failed");
-      toast.error(msg.slice(0, 100), { id: "limit-order-flow" });
+      toast.error(msg, { id: "limit-order-flow" });
       setIsSwapping(false);
     }
   };

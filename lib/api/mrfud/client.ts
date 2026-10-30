@@ -12,21 +12,24 @@ export const limitSwapKy = ky.create({
   headers: {
     Accept: "application/json",
   },
-  timeout: 25000,
+  timeout: 45000,
   retry: {
-    limit: 3,
+    limit: 5,
     methods: ["get", "post", "put", "delete", "patch"],
     statusCodes: [408, 500, 502, 503, 504],
     retryOnTimeout: true,
-    delay: (attemptCount) =>
-      Math.min(1000 * Math.pow(2, attemptCount - 1), 4000),
+    delay: (attemptCount) => {
+      const baseDelay = Math.min(1000 * Math.pow(2, attemptCount - 1), 6000);
+      const jitter = Math.floor(Math.random() * 300);
+      return baseDelay + jitter;
+    },
   },
   hooks: {
     beforeError: [
       async ({ error }) => {
         if (error instanceof TimeoutError) {
           error.message =
-            "The server took too long to respond. Please check your connection and try again.";
+            "The server took too long to respond while waking up. Please try again.";
           return error;
         }
 
@@ -35,11 +38,6 @@ export const limitSwapKy = ky.create({
           if (status === 429) {
             error.message =
               "Too many requests. Please wait a moment and try again.";
-            return error;
-          }
-          if (status === 502 || status === 503 || status === 504) {
-            error.message =
-              "Service is momentarily waking up. Please retry in a few seconds.";
             return error;
           }
 
@@ -53,12 +51,21 @@ export const limitSwapKy = ky.create({
               const msg = Reflect.get(rawBody, "message");
               if (Array.isArray(msg)) {
                 error.message = msg.join(", ");
-              } else if (typeof msg === "string") {
+                return error;
+              }
+              if (typeof msg === "string" && msg.trim().length > 0) {
                 error.message = msg;
+                return error;
               }
             }
           } catch {
-            // Keep default error message if response is not JSON
+            // Keep status fallback if response is not JSON
+          }
+
+          if (status === 502 || status === 503 || status === 504) {
+            error.message =
+              "Limit Swap backend is waking up from idle. Please retry shortly.";
+            return error;
           }
         }
 
@@ -69,5 +76,39 @@ export const limitSwapKy = ky.create({
 });
 
 export const limitSwapClient = createApiClient<KyggerTree>(limitSwapKy);
+
+let pingPromise: Promise<boolean> | null = null;
+let lastPingTime = 0;
+const PING_DEBOUNCE_MS = 15000;
+
+export async function pingBackend() {
+  const now = Date.now();
+  if (now - lastPingTime < PING_DEBOUNCE_MS) {
+    return true;
+  }
+  if (pingPromise) {
+    return await pingPromise;
+  }
+
+  pingPromise = (async () => {
+    try {
+      await limitSwapKy.get("", {
+        timeout: 30000,
+        retry: {
+          limit: 3,
+          delay: (attempt) => Math.min(1000 * Math.pow(2, attempt - 1), 4000),
+        },
+      });
+      lastPingTime = Date.now();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      pingPromise = null;
+    }
+  })();
+
+  return await pingPromise;
+}
 
 export * from "./types";

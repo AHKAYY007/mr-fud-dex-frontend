@@ -7,6 +7,7 @@ import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
 import { parseUnits } from "viem";
 import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
+import { formatErrorMessage } from "@/lib/utils/errorHandler";
 
 export interface CreateLimitOrderParams {
   makerAsset: string;
@@ -33,14 +34,21 @@ export interface BackendLimitOrder {
   maker?: string;
   makerAsset: string;
   takerAsset: string;
-  makerAmount: string;
-  takerAmount: string;
-  expireTime: string;
+  makerAmount?: string;
+  takerAmount?: string;
+  makingAmount?: string;
+  takingAmount?: string;
+  makerAssetDecimals?: number;
+  takerAssetDecimals?: number;
+  expireTime?: string;
+  expiredAt?: number | string;
   status: "open" | "filled" | "cancelled" | "expired" | number | string;
   createdAt?: number | string;
   signature?: string;
   makerTokenSymbol?: string;
   takerTokenSymbol?: string;
+  makerAssetSymbol?: string;
+  takerAssetSymbol?: string;
 }
 
 export interface PreparedLimitOrderResponse {
@@ -346,19 +354,13 @@ export function useBackendLimitOrders() {
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (
-        msg.toLowerCase().includes("user rejected") ||
-        msg.toLowerCase().includes("rejected")
-      ) {
-        toast.error("Signature request was rejected.", {
-          id: "limit-order-progress",
-        });
-      } else {
-        toast.error(`Failed to submit limit order: ${msg}`, {
-          id: "limit-order-progress",
-        });
-      }
+      const msg = formatErrorMessage(
+        err,
+        "Failed to submit limit order. Please check your token balances and try again.",
+      );
+      toast.error(msg, {
+        id: "limit-order-progress",
+      });
     },
   });
 
@@ -464,8 +466,11 @@ export function useBackendLimitOrders() {
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Failed to cancel order: ${msg}`);
+      const msg = formatErrorMessage(
+        err,
+        "Failed to cancel order. Please try again.",
+      );
+      toast.error(msg);
     },
   });
 

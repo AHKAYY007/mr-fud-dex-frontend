@@ -1,20 +1,12 @@
-# EXAMPLE USAGE:
-#
-#   Refer for explanation to following link:
-#   https://lefthook.dev/configuration/
-#
 pre-push:
   parallel: true
   jobs:
-    - name: build
-      run: bun run build
-
-    - name: vercel-deploy
+    - name: build-or-deploy
       run: |
-        if command -v vercel >/dev/null 2>&1; then
-          if vercel whoami 2>/dev/null | grep -q "mikelneonedwin"; then
-            vercel --prod
-          fi
+        if command -v vercel >/dev/null 2>&1 && vercel whoami 2>/dev/null | grep -q "mikelneonedwin"; then
+          vercel --prod
+        else
+          bun run build
         fi
 
 pre-commit:
