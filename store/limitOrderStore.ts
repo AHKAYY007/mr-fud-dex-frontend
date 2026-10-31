@@ -4,11 +4,14 @@ import { create } from "zustand";
 
 export interface LimitOrder {
   id: string;
+  orderId?: number;
   walletAddress: string;
   orderType: "Limit Sell" | "Limit Buy";
   priceType?: "cap" | "market";
   sellTokenSymbol: string;
+  sellTokenAddress?: string;
   buyTokenSymbol: string;
+  buyTokenAddress?: string;
   sellAmount: string;
   buyAmount: string;
   targetPrice: string;

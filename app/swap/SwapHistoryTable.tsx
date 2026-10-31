@@ -1,95 +1,17 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
 import { useAccount } from "wagmi";
 import {
   useBackendSwapHistory,
   type SwapTransaction,
 } from "@/web3/hooks/useBackendSwapHistory";
 import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
-import {
-  BNB as BNBSvg,
-  USDC as USDCSvg,
-  ETH as ETHSvg,
-  USDT as USDTSvg,
-  DAI as DAISvg,
-  XVS as XVSSvg,
-} from "@/components/svgs";
+import TokenIcon from "@/components/TokenIcon";
 import toast from "react-hot-toast";
 
 interface SwapHistoryTableProps {
   onClose?: () => void;
-}
-
-function TokenIcon({ symbol, size = 35 }: { symbol: string; size?: number }) {
-  const s = symbol.toUpperCase();
-  const style = { width: `${size}px`, height: `${size}px` };
-
-  if (s === "BNB" || s === "WBNB") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <BNBSvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "USDC") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <USDCSvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "ETH") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <ETHSvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "USDT") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <USDTSvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "DAI") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <DAISvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "XVS") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <XVSSvg className="w-full h-full rounded-full" />
-      </div>
-    );
-  }
-  if (s === "OCICAT") {
-    return (
-      <div style={style} className="rounded-full overflow-hidden shrink-0">
-        <Image
-          src="/ocicat.png"
-          alt="OCICAT"
-          width={size}
-          height={size}
-          className="w-full h-full object-cover rounded-full"
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={style}
-      className="rounded-full bg-gradient-to-br from-[#00C3FE] to-[#0077D3] flex items-center justify-center text-white text-[10px] font-bold shrink-0 uppercase shadow-sm"
-    >
-      {symbol.slice(0, 2)}
-    </div>
-  );
 }
 
 const STABLE_SYMBOLS = new Set(["BNB", "WBNB", "USDT", "USDC", "DAI"]);
@@ -201,28 +123,59 @@ export default function SwapHistoryTable({
                   {/* Overlapping Token Circles */}
                   <div className="relative w-[57px] h-[35px] shrink-0">
                     <div className="absolute left-0 top-0 z-0">
-                      <TokenIcon symbol={tx.sellTokenSymbol} size={35} />
+                      <TokenIcon
+                        symbol={tx.sellTokenSymbol}
+                        address={tx.sellTokenAddress}
+                        size={35}
+                      />
                     </div>
                     <div className="absolute left-[22px] top-0 z-10 border-2 border-[#004A7C] rounded-full">
-                      <TokenIcon symbol={tx.buyTokenSymbol} size={35} />
+                      <TokenIcon
+                        symbol={tx.buyTokenSymbol}
+                        address={tx.buyTokenAddress}
+                        size={35}
+                      />
                     </div>
                   </div>
 
                   {/* Token Swap Details */}
                   <div className="flex flex-col gap-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-wide uppercase bg-[#2582C9]/30 text-[#87DDFF] border border-[#2582C9]/50">
+                        {tx.type}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium ${
+                          tx.status === "confirmed"
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            : tx.status === "failed"
+                              ? "bg-red-500/20 text-red-300 border border-red-500/30"
+                              : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                        }`}
+                      >
+                        <span
+                          className={`w-1 h-1 rounded-full ${
+                            tx.status === "confirmed"
+                              ? "bg-emerald-400"
+                              : tx.status === "failed"
+                                ? "bg-red-400"
+                                : "bg-amber-400 animate-pulse"
+                          }`}
+                        />
+                        <span className="capitalize">{tx.status}</span>
+                      </span>
+                    </div>
+
                     <span className="font-['Inter'] font-bold text-xs text-white leading-tight truncate">
                       {tx.sellAmount} {tx.sellTokenSymbol} → {tx.buyAmount}{" "}
                       {tx.buyTokenSymbol}
                     </span>
-                    {rateStr ? (
+
+                    {rateStr && (
                       <span
                         className={`font-['Inter'] font-medium text-[9px] ${priceColor} leading-tight`}
                       >
                         1 {tx.sellTokenSymbol} ≈ {rateStr} {tx.buyTokenSymbol}
-                      </span>
-                    ) : (
-                      <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
-                        {tx.type} • {tx.status}
                       </span>
                     )}
                   </div>

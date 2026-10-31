@@ -4,7 +4,7 @@ pre-push:
     - name: build-or-deploy
       run: |
         if command -v vercel >/dev/null 2>&1 && vercel whoami 2>/dev/null | grep -q "mikelneonedwin"; then
-          vercel --prod
+          vercel deploy --prod --yes --non-interactive
         else
           bun run build
         fi

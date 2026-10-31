@@ -28,8 +28,9 @@ export interface CreateLimitOrderParams {
 }
 
 export interface BackendLimitOrder {
-  id?: string;
+  id?: string | number;
   orderId?: number;
+  providerOrderId?: number;
   orderHash?: string;
   maker?: string;
   makerAsset: string;
@@ -459,9 +460,18 @@ export function useBackendLimitOrders() {
       const result = await cancelRes.json();
       return result;
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      const orderId =
+        typeof variables === "object" ? variables.orderId : undefined;
+      const orderHash =
+        typeof variables === "string" ? variables : variables?.orderHash;
+      const orderLabel = orderId
+        ? `Order #${orderId}`
+        : orderHash
+          ? `order ${orderHash.slice(0, 6)}...${orderHash.slice(-4)}`
+          : "Limit order";
       toast.success(
-        "Cancellation submitted. Gasless cancellation can take up to a few minutes to confirm.",
+        `Gasless cancellation submitted for ${orderLabel}. It can take up to a few minutes to confirm.`,
       );
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },

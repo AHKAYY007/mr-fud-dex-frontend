@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { limitSwapClient } from "@/lib/api/mrfud/client";
+import { CONSTANTS } from "@/web3/config/constants";
+import { resolveTokenSymbol } from "@/lib/utils/tokenMeta";
 
 export interface SwapTransaction {
   id: string;
@@ -9,8 +11,10 @@ export interface SwapTransaction {
   walletAddress: string;
   type: "Swap" | "Wrap" | "Unwrap";
   sellTokenSymbol: string;
+  sellTokenAddress?: string;
   sellAmount: string;
   buyTokenSymbol: string;
+  buyTokenAddress?: string;
   buyAmount: string;
   timestamp: number;
   status: "confirmed" | "failed" | "pending";
@@ -18,29 +22,11 @@ export interface SwapTransaction {
 }
 
 const NATIVE_BNB = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
-const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c".toLowerCase();
-
-// Known BSC token addresses -> symbol (frontend-resolved, backend only stores addresses)
-const KNOWN_TOKEN_SYMBOLS: Record<string, string> = {
-  [NATIVE_BNB]: "BNB",
-  [WBNB]: "WBNB",
-  "0x55d398326f99059ff775485246999027b3197955": "USDT",
-  "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "USDC",
-  "0x2170ed0880ac9a755fd29b2688956bd959f933f8": "ETH",
-  "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3": "DAI",
-  "0xcf6bb5389c92bdda8a3747ddb454cb7a64626c63": "XVS",
-  "0xe9e7cea3dedca5984780bafc599bd69add087d56": "BUSD",
-  "0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82": "CAKE",
-};
+const WBNB = CONSTANTS.WBNB_CONTRACT_ADDRESS.toLowerCase();
 
 function resolveSymbol(address: string | undefined) {
   if (!address) return "";
-  const key = address.toLowerCase();
-  if (KNOWN_TOKEN_SYMBOLS[key]) return KNOWN_TOKEN_SYMBOLS[key];
-  if (/^0x[a-fA-F0-9]{40}$/.test(address)) {
-    return `${address.slice(0, 4)}...${address.slice(-3)}`;
-  }
-  return address.slice(0, 6);
+  return resolveTokenSymbol(address, address.slice(0, 6));
 }
 
 function toMsTimestamp(value: unknown) {
@@ -108,18 +94,37 @@ function mapBackendRecord(rec: RawHistoryRecord) {
         ? rec.out_amount
         : "";
 
+  const inLower = inToken?.toLowerCase();
+  const outLower = outToken?.toLowerCase();
+  let type: "Swap" | "Wrap" | "Unwrap" = "Swap";
+  if (
+    (inLower === NATIVE_BNB ||
+      inLower === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee") &&
+    outLower === WBNB
+  ) {
+    type = "Wrap";
+  } else if (
+    inLower === WBNB &&
+    (outLower === NATIVE_BNB ||
+      outLower === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+  ) {
+    type = "Unwrap";
+  }
+
   return {
     id: txHash,
     txHash,
     walletAddress: "all", // Backend records are session-scoped to the authenticated wallet
-    type: "Swap",
+    type,
     sellTokenSymbol: resolveSymbol(inToken),
+    sellTokenAddress: inToken,
     sellAmount: typeof rec.amount === "string" ? rec.amount : "0",
     buyTokenSymbol: resolveSymbol(outToken),
+    buyTokenAddress: outToken,
     buyAmount,
     timestamp,
     status,
-    routeType: "DEX Aggregator",
+    routeType: type === "Swap" ? "DEX Aggregator" : "Native Wrap",
   } satisfies SwapTransaction;
 }
 
