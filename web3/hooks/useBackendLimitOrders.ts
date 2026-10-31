@@ -106,7 +106,8 @@ export function useBackendLimitOrders() {
       }
     },
     enabled: Boolean(isConnected && address && isAuthenticated),
-    staleTime: 15000,
+    staleTime: 60000,
+    refetchOnWindowFocus: false,
   });
 
   const refreshOrders = async () => {
@@ -371,10 +372,21 @@ export function useBackendLimitOrders() {
       orderOrTarget:
         string | { orderHash?: string; orderId?: number; id?: string },
     ) => {
-      const orderHash =
-        typeof orderOrTarget === "string"
-          ? orderOrTarget
-          : orderOrTarget?.orderHash || orderOrTarget?.id || "";
+      let orderHash = "";
+      if (typeof orderOrTarget === "string") {
+        orderHash = orderOrTarget.trim();
+      } else if (
+        orderOrTarget?.orderHash &&
+        /^0x[a-fA-F0-9]{64}$/.test(orderOrTarget.orderHash.trim())
+      ) {
+        orderHash = orderOrTarget.orderHash.trim();
+      } else if (
+        orderOrTarget?.id &&
+        /^0x[a-fA-F0-9]{64}$/.test(orderOrTarget.id.trim())
+      ) {
+        orderHash = orderOrTarget.id.trim();
+      }
+
       const orderId =
         typeof orderOrTarget === "object" ? orderOrTarget.orderId : undefined;
 

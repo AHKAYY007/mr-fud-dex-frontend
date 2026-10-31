@@ -222,6 +222,7 @@ export default function SwapPage() {
     userSlippage,
     1500,
     isAutoSlippage,
+    activeTab === "swap",
   );
 
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
@@ -1118,7 +1119,7 @@ export default function SwapPage() {
           // The tx was submitted but confirmation polling gave up: do not
           // pretend it failed, just stop blocking the UI.
           toast.error(
-            "Transaction submitted. Confirmation is taking longer than usual — check BscScan.",
+            "Transaction submitted. Confirmation is taking longer than usual, check BscScan.",
             { id: "swap-tx" },
           );
           setSwapProgress(100);
@@ -1797,7 +1798,7 @@ export default function SwapPage() {
             {/* Left Content */}
             <div className="relative z-10 flex flex-col items-start gap-2 max-w-[280px]">
               <h2 className="text-lg sm:text-xl font-bold text-white leading-tight">
-                Trade, Swap, and Predict — All Onchain
+                Trade, Swap, and Predict. All Onchain
               </h2>
               <p className="text-[10px] text-white/90 leading-tight">
                 One platform for assets, swaps, and prediction markets. Fast,
@@ -2560,7 +2561,7 @@ export default function SwapPage() {
               <div className="flex items-center gap-2">
                 <span className="text-sm">⚡</span>
                 <span className="text-[11px] leading-tight">
-                  Aggregator busy — auto-routing via{" "}
+                  Aggregator busy, auto-routing via{" "}
                   <strong className="text-white">PancakeSwap V2</strong> router.
                 </span>
               </div>

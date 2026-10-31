@@ -52,6 +52,7 @@ export function useSwapQuote(
   slippagePercent: number = 1.0,
   debounceMs: number = 1500,
   isAutoSlippage: boolean = false,
+  isEnabled: boolean = true,
 ) {
   const [debouncedSellAmount, setDebouncedSellAmount] = useState(sellAmount);
   const publicClient = usePublicClient();
@@ -128,7 +129,6 @@ export function useSwapQuote(
       isAutoSlippage ? "auto" : slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
-      userAddress,
     ],
     [
       sellToken.symbol,
@@ -140,7 +140,6 @@ export function useSwapQuote(
       slippagePercent,
       sellToken.curveAddress,
       buyToken.curveAddress,
-      userAddress,
     ],
   );
 
@@ -459,7 +458,7 @@ export function useSwapQuote(
         isRateLimited: isAggregatorRateLimited,
       };
     },
-    enabled: Boolean(parseFloat(debouncedSellAmount) > 0),
+    enabled: isEnabled && Boolean(parseFloat(debouncedSellAmount) > 0),
     staleTime: 60_000,
     refetchInterval: false,
     refetchOnWindowFocus: false,
