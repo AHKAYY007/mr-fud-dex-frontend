@@ -71,6 +71,19 @@ export interface PreparedLimitOrderResponse {
     | string;
 }
 
+function normalizeDomain(
+  domain?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (!domain) return undefined;
+  const numChainId = Number(domain.chainId);
+  return {
+    ...domain,
+    ...(domain.chainId !== undefined && !Number.isNaN(numChainId)
+      ? { chainId: numChainId }
+      : {}),
+  };
+}
+
 export function useBackendLimitOrders() {
   const { address, isConnected, chainId } = useAccount();
   const isTestnet = chainId === 97;
@@ -270,12 +283,7 @@ export function useBackendLimitOrders() {
         const typesWithoutDomain = { ...typedDataObj.types };
         delete typesWithoutDomain.EIP712Domain;
 
-        const domain = {
-          ...typedDataObj.domain,
-          ...(typedDataObj.domain?.chainId !== undefined
-            ? { chainId: Number(typedDataObj.domain.chainId) }
-            : {}),
-        };
+        const domain = normalizeDomain(typedDataObj.domain);
 
         signature = await signTypedDataAsync({
           domain: domain as any,
@@ -450,12 +458,7 @@ export function useBackendLimitOrders() {
         const typesWithoutDomain = { ...typedDataObj.types };
         delete typesWithoutDomain.EIP712Domain;
 
-        const domain = {
-          ...typedDataObj.domain,
-          ...(typedDataObj.domain?.chainId !== undefined
-            ? { chainId: Number(typedDataObj.domain.chainId) }
-            : {}),
-        };
+        const domain = normalizeDomain(typedDataObj.domain);
 
         signature = await signTypedDataAsync({
           domain: domain as any,
