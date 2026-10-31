@@ -270,8 +270,15 @@ export function useBackendLimitOrders() {
         const typesWithoutDomain = { ...typedDataObj.types };
         delete typesWithoutDomain.EIP712Domain;
 
+        const domain = {
+          ...typedDataObj.domain,
+          ...(typedDataObj.domain?.chainId !== undefined
+            ? { chainId: Number(typedDataObj.domain.chainId) }
+            : {}),
+        };
+
         signature = await signTypedDataAsync({
-          domain: typedDataObj.domain as any,
+          domain: domain as any,
           types: typesWithoutDomain as any,
           primaryType: primaryType as any,
           message: typedDataObj.message as any,
@@ -443,8 +450,15 @@ export function useBackendLimitOrders() {
         const typesWithoutDomain = { ...typedDataObj.types };
         delete typesWithoutDomain.EIP712Domain;
 
+        const domain = {
+          ...typedDataObj.domain,
+          ...(typedDataObj.domain?.chainId !== undefined
+            ? { chainId: Number(typedDataObj.domain.chainId) }
+            : {}),
+        };
+
         signature = await signTypedDataAsync({
-          domain: typedDataObj.domain as any,
+          domain: domain as any,
           types: typesWithoutDomain as any,
           primaryType: primaryType as any,
           message: typedDataObj.message as any,
