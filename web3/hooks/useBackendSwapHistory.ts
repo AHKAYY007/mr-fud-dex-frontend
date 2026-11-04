@@ -23,7 +23,7 @@ export interface SwapTransaction {
   buyTokenAddress?: string;
   buyAmount: string;
   timestamp: number;
-  status: "confirmed" | "failed" | "pending";
+  status: "confirmed" | "failed" | "cancelled" | "pending";
   routeType?: string;
 }
 
@@ -58,7 +58,7 @@ function extractRecordList(data: unknown) {
 
 type RawHistoryRecord = Record<string, unknown>;
 
-function mapBackendRecord(rec: RawHistoryRecord) {
+function mapBackendRecord(rec: RawHistoryRecord, walletAddress: string) {
   const txHash =
     typeof rec.txHash === "string"
       ? rec.txHash
@@ -87,7 +87,9 @@ function mapBackendRecord(rec: RawHistoryRecord) {
       ? "confirmed"
       : rec.status === "failed"
         ? "failed"
-        : "pending";
+        : rec.status === "cancelled"
+          ? "cancelled"
+          : "pending";
 
   const timestamp =
     toMsTimestamp(rec.createdAt ?? rec.created_at ?? rec.timestamp) ||
@@ -120,7 +122,7 @@ function mapBackendRecord(rec: RawHistoryRecord) {
   return {
     id: txHash,
     txHash,
-    walletAddress: "all", // Backend records are session-scoped to the authenticated wallet
+    walletAddress,
     type,
     sellTokenSymbol: resolveSymbol(inToken),
     sellTokenAddress: inToken,
@@ -141,7 +143,7 @@ export async function fetchBackendSwapHistory(address: string, chainId = 56) {
   });
   const data: unknown = await res.json();
   const records = extractRecordList(data);
-  const mapped = records.map(mapBackendRecord);
+  const mapped = records.map((rec) => mapBackendRecord(rec, address));
   return mapped.filter((tx) => tx !== null);
 }
 
@@ -154,6 +156,7 @@ export async function recordBackendSwap(record: {
   amount: string;
   outAmount?: string;
   outDecimals?: number;
+  inDecimals?: number;
   status: "pending" | "confirmed" | "failed";
   blockNumber?: number;
 }) {

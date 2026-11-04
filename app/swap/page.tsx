@@ -842,6 +842,10 @@ export default function SwapPage() {
 
   // 2. MARKET SWAP FLOW (Live On-Chain Transaction Execution)
   const performMarketSwap = async () => {
+    if (!address) {
+      toast.error("Please connect your wallet first.");
+      return;
+    }
     setIsSwapping(true);
     setSwapProgress(15);
     setTxHash(undefined);
@@ -1061,7 +1065,7 @@ export default function SwapPage() {
       toast.loading("Transaction pending on BSC...", { id: "swap-tx" });
 
       recordBackendSwap({
-        walletAddress: address ?? "",
+        walletAddress: address,
         txHash: hash,
         chainId: 56,
         inToken:
@@ -1070,6 +1074,7 @@ export default function SwapPage() {
           buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
         amount: sellAmount,
         outDecimals: buyToken.decimals || 18,
+        inDecimals: sellToken.decimals || 18,
         status: "pending",
       });
 
@@ -1101,7 +1106,7 @@ export default function SwapPage() {
           setTxModalStatus("confirmed");
           refetchBalances();
           recordBackendSwap({
-            walletAddress: address ?? "",
+            walletAddress: address,
             txHash: hash,
             chainId: 56,
             inToken:
@@ -1113,6 +1118,7 @@ export default function SwapPage() {
             amount: sellAmount,
             outAmount: estimatedReceive,
             outDecimals: buyToken.decimals || 18,
+            inDecimals: sellToken.decimals || 18,
             status: "confirmed",
           });
           toast.success(
@@ -1122,7 +1128,7 @@ export default function SwapPage() {
           setSellAmount("");
         } else {
           recordBackendSwap({
-            walletAddress: address ?? "",
+            walletAddress: address,
             txHash: hash,
             chainId: 56,
             inToken:
@@ -1133,6 +1139,7 @@ export default function SwapPage() {
               buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
             amount: sellAmount,
             outDecimals: buyToken.decimals || 18,
+            inDecimals: sellToken.decimals || 18,
             status: "failed",
           });
           throw new Error("Transaction reverted on-chain.");
@@ -1461,7 +1468,7 @@ export default function SwapPage() {
           setTxHash(hash);
           setTxModalStatus("confirmed");
           recordBackendSwap({
-            walletAddress: address ?? "",
+            walletAddress: address,
             txHash: hash,
             chainId: 56,
             inToken: NATIVE_BNB_ADDRESS,
@@ -1469,6 +1476,7 @@ export default function SwapPage() {
             amount: sellAmount,
             outAmount: sellAmount,
             outDecimals: 18,
+            inDecimals: 18,
             status: "confirmed",
           });
           setSellAmount("");
@@ -1497,7 +1505,7 @@ export default function SwapPage() {
           setTxHash(hash);
           setTxModalStatus("confirmed");
           recordBackendSwap({
-            walletAddress: address ?? "",
+            walletAddress: address,
             txHash: hash,
             chainId: 56,
             inToken: CONSTANTS.WBNB_CONTRACT_ADDRESS,
@@ -1505,6 +1513,7 @@ export default function SwapPage() {
             amount: sellAmount,
             outAmount: sellAmount,
             outDecimals: 18,
+            inDecimals: 18,
             status: "confirmed",
           });
           setSellAmount("");

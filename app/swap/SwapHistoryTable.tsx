@@ -89,6 +89,8 @@ export default function SwapHistoryTable({
                   ? rate.toLocaleString(undefined, { maximumFractionDigits: 4 })
                   : rate.toPrecision(4);
             }
+            const isUnsuccessful =
+              tx.status === "failed" || tx.status === "cancelled";
             return (
               <div
                 key={tx.id || tx.txHash}
@@ -124,7 +126,7 @@ export default function SwapHistoryTable({
                         className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium ${
                           tx.status === "confirmed"
                             ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                            : tx.status === "failed"
+                            : isUnsuccessful
                               ? "bg-red-500/20 text-red-300 border border-red-500/30"
                               : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
                         }`}
@@ -133,7 +135,7 @@ export default function SwapHistoryTable({
                           className={`w-1 h-1 rounded-full ${
                             tx.status === "confirmed"
                               ? "bg-emerald-400"
-                              : tx.status === "failed"
+                              : isUnsuccessful
                                 ? "bg-red-400"
                                 : "bg-amber-400 animate-pulse"
                           }`}
@@ -220,12 +222,12 @@ export default function SwapHistoryTable({
                       </svg>
                     </button>
 
-                    {tx.status === "failed" && (
+                    {isUnsuccessful && (
                       <button
                         type="button"
                         onClick={() => handleDelete(tx.txHash)}
                         disabled={isDeleting}
-                        title="Delete this failed transaction from history"
+                        title="Delete this failed or cancelled transaction from history"
                         className="h-5 px-1.5 rounded-full bg-red-500/20 hover:bg-red-500/30 active:scale-95 flex items-center justify-center text-red-300 transition-all cursor-pointer font-['Inter'] text-[9px] font-medium disabled:opacity-50"
                       >
                         Delete
