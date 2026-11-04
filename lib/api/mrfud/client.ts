@@ -1,7 +1,26 @@
 import ky, { HTTPError, TimeoutError } from "ky";
 import { createApiClient } from "kygger";
+import { z } from "zod";
 import { env } from "@/lib/env";
 import type { KyggerTree } from "./types";
+
+const apiErrorSchema = z.object({
+  message: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+export async function readApiErrorMessage(
+  response: Response,
+  fallback: string,
+) {
+  const body = await response.json().catch(() => undefined);
+  const parsed = apiErrorSchema.safeParse(body);
+  if (!parsed.success) return fallback;
+  const { message } = parsed.data;
+  if (Array.isArray(message)) {
+    return message.join(", ") || fallback;
+  }
+  return message?.trim() || fallback;
+}
 
 export const limitSwapKy = ky.create({
   prefix:

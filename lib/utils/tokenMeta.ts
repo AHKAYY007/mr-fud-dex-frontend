@@ -74,6 +74,14 @@ export const STABLE_AND_NATIVE_SYMBOLS = new Set([
   "BUSD",
 ]);
 
+export function resolveLimitOrderType(sellSymbol: string, buySymbol: string) {
+  const sellsQuoteAsset = STABLE_AND_NATIVE_SYMBOLS.has(
+    sellSymbol.toUpperCase(),
+  );
+  const buysQuoteAsset = STABLE_AND_NATIVE_SYMBOLS.has(buySymbol.toUpperCase());
+  return sellsQuoteAsset && !buysQuoteAsset ? "Limit Buy" : "Limit Sell";
+}
+
 /**
  * Resolves a token symbol from an address or existing symbol string.
  * Returns the resolved uppercase symbol, short hex representation, or fallback.

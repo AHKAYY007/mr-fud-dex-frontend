@@ -2,7 +2,11 @@
 /* eslint-disable no-restricted-syntax -- Web3 and EIP-712 typing require type assertions */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { limitSwapClient, limitSwapKy } from "@/lib/api/mrfud/client";
+import {
+  limitSwapClient,
+  limitSwapKy,
+  readApiErrorMessage,
+} from "@/lib/api/mrfud/client";
 import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
 import { parseUnits } from "viem";
 import { useBackendAuth } from "./useBackendAuth";
@@ -193,11 +197,11 @@ export function useBackendLimitOrders() {
       });
 
       if (!prepRes.ok) {
-        const errorJson = (await prepRes.json().catch(() => ({}))) as {
-          message?: string;
-        };
         throw new Error(
-          errorJson.message || "Failed to prepare limit order with server.",
+          await readApiErrorMessage(
+            prepRes,
+            "Failed to prepare limit order with server.",
+          ),
         );
       }
 
@@ -362,10 +366,12 @@ export function useBackendLimitOrders() {
         });
 
         if (!createRes.ok) {
-          const errorJson = (await createRes.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          throw new Error(errorJson.message || "Failed to submit limit order.");
+          throw new Error(
+            await readApiErrorMessage(
+              createRes,
+              "Failed to submit limit order.",
+            ),
+          );
         }
 
         const result = await createRes.json();
@@ -444,11 +450,11 @@ export function useBackendLimitOrders() {
         });
 
         if (!prepRes.ok) {
-          const errData = (await prepRes.json().catch(() => ({}))) as {
-            message?: string;
-          };
           throw new Error(
-            errData.message || "Failed to prepare cancellation signature.",
+            await readApiErrorMessage(
+              prepRes,
+              "Failed to prepare cancellation signature.",
+            ),
           );
         }
 
@@ -495,10 +501,12 @@ export function useBackendLimitOrders() {
       });
 
       if (!cancelRes.ok) {
-        const errData = (await cancelRes.json().catch(() => ({}))) as {
-          message?: string;
-        };
-        throw new Error(errData.message || "Failed to submit cancellation.");
+        throw new Error(
+          await readApiErrorMessage(
+            cancelRes,
+            "Failed to submit cancellation.",
+          ),
+        );
       }
 
       const result = await cancelRes.json();
@@ -534,10 +542,9 @@ export function useBackendLimitOrders() {
         searchParams: { network: isTestnet ? "testnet" : "mainnet" },
       });
       if (!res.ok) {
-        const error = (await res.json().catch(() => ({}))) as {
-          message?: string;
-        };
-        throw new Error(error.message || "Failed to delete order history.");
+        throw new Error(
+          await readApiErrorMessage(res, "Failed to delete order history."),
+        );
       }
       return res.json().catch(() => undefined);
     },

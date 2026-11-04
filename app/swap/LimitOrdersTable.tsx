@@ -8,19 +8,17 @@ import {
   BackendLimitOrder,
 } from "@/web3/hooks/useBackendLimitOrders";
 import { useLimitOrderStore, LimitOrder } from "@/store/limitOrderStore";
-import { toPlainString } from "@/lib/utils";
+import { formatMarketCap, toPlainString } from "@/lib/utils";
 import TokenIcon from "@/components/TokenIcon";
 import {
   resolveTokenSymbol,
-  STABLE_AND_NATIVE_SYMBOLS,
+  resolveLimitOrderType,
 } from "@/lib/utils/tokenMeta";
 import toast from "react-hot-toast";
 
 interface LimitOrdersTableProps {
   onClose?: () => void;
 }
-
-const STABLE_SYMBOLS = STABLE_AND_NATIVE_SYMBOLS;
 
 function formatOrderAmount(amount?: string, decimals = 18) {
   if (!amount) return "0";
@@ -187,30 +185,6 @@ function LimitOrdersTableInternal({
 
         const sellAmountFormatted = formatOrderAmount(rawMaking, makerDecimals);
         const buyAmountFormatted = formatOrderAmount(rawTaking, takerDecimals);
-        let targetPrice = "0.0000";
-        try {
-          const sellBase = BigInt(rawMaking);
-          const buyBase = BigInt(rawTaking);
-          if (sellBase > BigInt(0)) {
-            const sell = Number(formatUnits(sellBase, makerDecimals));
-            const buy = Number(formatUnits(buyBase, takerDecimals));
-            if (sell > 0 && Number.isFinite(buy)) {
-              const rate = buy / sell;
-              targetPrice =
-                rate >= 1
-                  ? rate.toLocaleString(undefined, {
-                      maximumFractionDigits: 6,
-                    })
-                  : rate.toPrecision(4);
-            }
-          }
-        } catch {
-          const parsedSell =
-            parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
-          const parsedBuy =
-            parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
-          targetPrice = (parsedBuy / parsedSell).toFixed(4);
-        }
 
         const makerSymbol =
           bo.makerTokenSymbol ||
@@ -223,10 +197,7 @@ function LimitOrdersTableInternal({
           resolveTokenSymbol(bo.takerAsset) ||
           "TOKEN";
 
-        const makerIsStable = STABLE_SYMBOLS.has(makerSymbol.toUpperCase());
-        const takerIsStable = STABLE_SYMBOLS.has(takerSymbol.toUpperCase());
-        const orderType =
-          makerIsStable && !takerIsStable ? "Limit Buy" : "Limit Sell";
+        const orderType = resolveLimitOrderType(makerSymbol, takerSymbol);
 
         const extractedOrderId =
           typeof bo.orderId === "number"
@@ -266,7 +237,7 @@ function LimitOrdersTableInternal({
           buyTokenAddress: bo.takerAsset,
           sellAmount: sellAmountFormatted,
           buyAmount: buyAmountFormatted,
-          targetPrice: bo.targetPrice || targetPrice,
+          targetPrice: bo.targetPrice || "",
           targetPriceType: bo.targetPriceType,
           targetTokenSymbol: bo.targetTokenSymbol,
           expiry: expiryStr,
@@ -325,6 +296,11 @@ function LimitOrdersTableInternal({
     try {
       if (order.backendOrderHash) {
         await deleteBackendOrder(order.backendOrderHash);
+        for (const localOrder of localOrders) {
+          if (localOrder.orderHash === order.backendOrderHash) {
+            removeLocalOrder(localOrder.id);
+          }
+        }
       } else {
         removeLocalOrder(order.id);
         toast.success("Order removed from history.");
@@ -471,12 +447,13 @@ function LimitOrdersTableInternal({
                       </button>
                     )}
 
-                    {order.status === "cancelled" && (
+                    {(order.status === "cancelled" ||
+                      order.status === "expired") && (
                       <button
                         type="button"
                         onClick={() => handleDelete(order)}
                         disabled={isThisOrderDeleting}
-                        title="Delete this cancelled order from history"
+                        title="Delete this order from history"
                         className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 text-[9px] font-medium transition-colors border border-white/15 mr-0.5 cursor-pointer disabled:opacity-50"
                       >
                         {isThisOrderDeleting ? "Deleting..." : "Delete"}
@@ -596,7 +573,10 @@ function LimitOrdersTableInternal({
                       {order.targetPriceType === "marketCap"
                         ? "market cap"
                         : "price"}
-                      : {order.targetPrice}
+                      :{" "}
+                      {order.targetPriceType === "marketCap"
+                        ? formatMarketCap(order.targetPrice)
+                        : order.targetPrice}
                       {order.targetTokenSymbol
                         ? ` ${order.targetTokenSymbol}`
                         : ""}

@@ -79,6 +79,7 @@ import { formatErrorMessage } from "@/lib/utils/errorHandler";
 import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
 import { recordBackendSwap } from "@/web3/hooks/useBackendSwapHistory";
 import { CONSTANTS } from "@/web3/config/constants";
+import { resolveLimitOrderType } from "@/lib/utils/tokenMeta";
 
 import { useTokens } from "@/context/TokensContext";
 import { useTokenSparklines } from "@/hooks/useTokenSparklines";
@@ -130,7 +131,7 @@ export default function SwapPage() {
   const [limitTargetMode, setLimitTargetMode] = useState<"price" | "marketCap">(
     "price",
   );
-  const [limitDirection, setLimitDirection] = useState<"sell" | "buy">("buy");
+  const [limitTargetSide, setLimitTargetSide] = useState<"sell" | "buy">("buy");
   const [priceType, setPriceType] = useState<"cap" | "market">("cap");
   const [appliedPercentage, setAppliedPercentage] = useState<number | null>(
     null,
@@ -526,12 +527,19 @@ export default function SwapPage() {
     return 0;
   }, [buyToken, livePriceMap, buyTokenLivePrice]);
 
-  // Target token based on limit order direction
-  const targetToken = limitDirection === "buy" ? buyToken : sellToken;
+  // The order type comes from the assets being exchanged. Which token
+  // supplies the target price is a separate choice.
+  const limitOrderType = resolveLimitOrderType(
+    sellToken.symbol,
+    buyToken.symbol,
+  );
+
+  // Target token based on limit target side
+  const targetToken = limitTargetSide === "buy" ? buyToken : sellToken;
   const targetTokenLivePrice =
-    limitDirection === "buy" ? buyTokenLivePrice : sellTokenLivePrice;
+    limitTargetSide === "buy" ? buyTokenLivePrice : sellTokenLivePrice;
   const targetTokenMarketCap =
-    limitDirection === "buy" ? buyTokenMarketCap : sellTokenMarketCap;
+    limitTargetSide === "buy" ? buyTokenMarketCap : sellTokenMarketCap;
 
   // Rate calculation (fallback to USD ratio if quote is not loaded yet)
   const exchangeRate = useMemo(() => {
@@ -554,7 +562,7 @@ export default function SwapPage() {
     const parsed = parseFloat(limitPrice);
     if (isNaN(parsed) || parsed <= 0) return exchangeRate;
 
-    const isBuy = limitDirection === "buy";
+    const isBuy = limitTargetSide === "buy";
     if (limitTargetMode === "marketCap") {
       if (targetTokenMarketCap > 0) {
         const ratio = parsed / targetTokenMarketCap;
@@ -582,7 +590,7 @@ export default function SwapPage() {
     limitTargetMode,
     targetTokenMarketCap,
     targetTokenLivePrice,
-    limitDirection,
+    limitTargetSide,
     exchangeRate,
   ]);
 
@@ -1358,11 +1366,9 @@ export default function SwapPage() {
           ? orderResult
           : orderResult?.orderHash || orderResult?.data?.orderHash;
 
-      const isBuyingCheaper = limitDirection === "buy";
-
       useLimitOrderStore.getState().addOrder({
         walletAddress: address,
-        orderType: isBuyingCheaper ? "Limit Buy" : "Limit Sell",
+        orderType: limitOrderType,
         priceType,
         sellTokenSymbol: sellToken.symbol,
         buyTokenSymbol: buyToken.symbol,
@@ -1381,7 +1387,7 @@ export default function SwapPage() {
       setSwapProgress(100);
       setTxModalStatus("confirmed");
       toast.success(
-        `Limit order created: ${isBuyingCheaper ? "Buy" : "Sell"} ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
+        `Limit order created: ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
         { id: "limit-order-flow" },
       );
       setSellAmount("");
@@ -1532,10 +1538,10 @@ export default function SwapPage() {
   // Percentage adjust helper for limit order target price & market cap
   const computeLimitPrice = (
     pct: number,
-    dir: "sell" | "buy" = limitDirection,
+    side: "sell" | "buy" = limitTargetSide,
     mode: "price" | "marketCap" = limitTargetMode,
   ) => {
-    const isBuy = dir === "buy";
+    const isBuy = side === "buy";
     const currentPrice = isBuy ? buyTokenLivePrice : sellTokenLivePrice;
     const currentCap = isBuy ? buyTokenMarketCap : sellTokenMarketCap;
     const baseRate = exchangeRate > 0 ? exchangeRate : 1;
@@ -1587,18 +1593,17 @@ export default function SwapPage() {
   // Switch which side of the pair (the token above or the token below) the
   // user is targeting, without moving the input fields around.
   const toggleLimitTargetToken = () => {
-    const nextDirection: "sell" | "buy" =
-      limitDirection === "buy" ? "sell" : "buy";
-    setLimitDirection(nextDirection);
+    const nextSide: "sell" | "buy" = limitTargetSide === "buy" ? "sell" : "buy";
+    setLimitTargetSide(nextSide);
     const pct = appliedPercentage ?? 0;
-    setLimitPrice(computeLimitPrice(pct, nextDirection));
+    setLimitPrice(computeLimitPrice(pct, nextSide));
   };
 
   const toggleLimitTargetMode = () => {
     const nextMode = limitTargetMode === "price" ? "marketCap" : "price";
     setLimitTargetMode(nextMode);
     const pct = appliedPercentage ?? 0;
-    setLimitPrice(computeLimitPrice(pct, limitDirection, nextMode));
+    setLimitPrice(computeLimitPrice(pct, limitTargetSide, nextMode));
   };
 
   // Ticker items populated with real live data
@@ -2796,8 +2801,7 @@ export default function SwapPage() {
                     <div className="flex justify-between">
                       <span className="font-inter">Order Type</span>
                       <span className="font-inter text-white">
-                        {limitDirection === "buy" ? "Limit Buy" : "Limit Sell"}{" "}
-                        (Gasless EIP-712)
+                        {limitOrderType} (Gasless EIP-712)
                       </span>
                     </div>
                     <div className="flex justify-between">

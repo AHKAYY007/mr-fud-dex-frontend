@@ -1,9 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { limitSwapClient, limitSwapKy } from "@/lib/api/mrfud/client";
+import toast from "react-hot-toast";
+import {
+  limitSwapClient,
+  limitSwapKy,
+  readApiErrorMessage,
+} from "@/lib/api/mrfud/client";
 import { CONSTANTS } from "@/web3/config/constants";
 import { resolveTokenSymbol } from "@/lib/utils/tokenMeta";
+import { formatErrorMessage } from "@/lib/utils/errorHandler";
 
 export interface SwapTransaction {
   id: string;
@@ -175,15 +181,9 @@ export async function deleteBackendSwapRecord(params: {
     },
   });
   if (!res.ok) {
-    const error: unknown = await res.json().catch(() => ({}));
-    const message =
-      error &&
-      typeof error === "object" &&
-      "message" in error &&
-      typeof error.message === "string"
-        ? error.message
-        : undefined;
-    throw new Error(message || "Failed to delete swap history record.");
+    throw new Error(
+      await readApiErrorMessage(res, "Failed to delete swap history record."),
+    );
   }
   await res.json().catch(() => undefined);
 }
@@ -209,9 +209,15 @@ export function useDeleteBackendSwapRecord(address?: string) {
   return useMutation({
     mutationFn: deleteBackendSwapRecord,
     onSuccess: () => {
+      toast.success("Transaction removed from history.");
       queryClient.invalidateQueries({
         queryKey: ["backend-swap-history", address?.toLowerCase()],
       });
+    },
+    onError: (err: unknown) => {
+      toast.error(
+        formatErrorMessage(err, "Failed to remove transaction from history."),
+      );
     },
   });
 }

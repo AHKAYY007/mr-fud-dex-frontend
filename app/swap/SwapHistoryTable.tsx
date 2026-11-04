@@ -35,7 +35,7 @@ export default function SwapHistoryTable({
   const { address } = useAccount();
   const { data: backendTransactions, isLoading } =
     useBackendSwapHistory(address);
-  const { mutateAsync: deleteRecord, isPending: isDeleting } =
+  const { mutate: deleteRecord, isPending: isDeleting } =
     useDeleteBackendSwapRecord(address);
 
   const userTransactions = React.useMemo(() => {
@@ -48,14 +48,9 @@ export default function SwapHistoryTable({
     toast.success("Transaction hash copied to clipboard!");
   };
 
-  const handleDelete = async (txHash: string) => {
+  const handleDelete = (txHash: string) => {
     if (!address) return;
-    try {
-      await deleteRecord({ txHash, walletAddress: address, chainId: 56 });
-      toast.success("Transaction removed from history.");
-    } catch {
-      toast.error("Failed to remove transaction from history.");
-    }
+    deleteRecord({ txHash, walletAddress: address, chainId: 56 });
   };
 
   return (
@@ -94,8 +89,6 @@ export default function SwapHistoryTable({
                   ? rate.toLocaleString(undefined, { maximumFractionDigits: 4 })
                   : rate.toPrecision(4);
             }
-            const priceColor = "text-white";
-
             return (
               <div
                 key={tx.id || tx.txHash}
@@ -156,7 +149,7 @@ export default function SwapHistoryTable({
 
                     {rateStr && (
                       <span
-                        className={`font-['Inter'] font-medium text-[9px] ${priceColor} leading-tight`}
+                        className={`font-['Inter'] font-medium text-[9px] text-white leading-tight`}
                       >
                         1 {tx.sellTokenSymbol} ≈ {rateStr} {tx.buyTokenSymbol}
                       </span>
