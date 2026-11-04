@@ -2,7 +2,7 @@
 /* eslint-disable no-restricted-syntax -- Web3 and EIP-712 typing require type assertions */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { limitSwapClient } from "@/lib/api/mrfud/client";
+import { limitSwapClient, limitSwapKy } from "@/lib/api/mrfud/client";
 import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
 import { parseUnits } from "viem";
 import { useBackendAuth } from "./useBackendAuth";
@@ -19,6 +19,9 @@ export interface CreateLimitOrderParams {
   expireTime: string; // timestamp in ms string
   priceType?: "cap" | "market" | "exactIn" | "exactOut";
   priceAdjustmentPercent?: number;
+  targetPrice?: string;
+  targetPriceType?: "price" | "marketCap";
+  targetTokenSymbol?: string;
   referrer?: string;
   referrerFee?: number;
   onStatusUpdate?: (
@@ -41,6 +44,8 @@ export interface BackendLimitOrder {
   takingAmount?: string;
   makerAssetDecimals?: number;
   takerAssetDecimals?: number;
+  makerDecimals?: number;
+  takerDecimals?: number;
   expireTime?: string;
   expiredAt?: number | string;
   status: "open" | "filled" | "cancelled" | "expired" | number | string;
@@ -50,6 +55,9 @@ export interface BackendLimitOrder {
   takerTokenSymbol?: string;
   makerAssetSymbol?: string;
   takerAssetSymbol?: string;
+  targetPrice?: string;
+  targetPriceType?: "price" | "marketCap";
+  targetTokenSymbol?: string;
 }
 
 export interface PreparedLimitOrderResponse {
@@ -173,6 +181,13 @@ export function useBackendLimitOrders() {
           priceType: mappedPriceType,
           ...(params.priceAdjustmentPercent !== undefined && {
             priceAdjustmentPercent: params.priceAdjustmentPercent,
+          }),
+          ...(params.targetPrice && { targetPrice: params.targetPrice }),
+          ...(params.targetPriceType && {
+            targetPriceType: params.targetPriceType,
+          }),
+          ...(params.targetTokenSymbol && {
+            targetTokenSymbol: params.targetTokenSymbol,
           }),
         },
       });
@@ -513,6 +528,29 @@ export function useBackendLimitOrders() {
     },
   });
 
+  const deleteOrderMutation = useMutation({
+    mutationFn: async (orderHash: string) => {
+      const res = await limitSwapKy.delete(`limit-orders/${orderHash}`, {
+        searchParams: { network: isTestnet ? "testnet" : "mainnet" },
+      });
+      if (!res.ok) {
+        const error = (await res.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        throw new Error(error.message || "Failed to delete order history.");
+      }
+      return res.json().catch(() => undefined);
+    },
+    onSuccess: () => {
+      toast.success("Order removed from history.");
+      queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
+    },
+    onError: (err: unknown) => {
+      const msg = formatErrorMessage(err, "Failed to delete order history.");
+      toast.error(msg);
+    },
+  });
+
   return {
     orders: orders || [],
     isLoadingOrders,
@@ -523,5 +561,7 @@ export function useBackendLimitOrders() {
     isCreatingOrder: createOrderMutation.isPending,
     cancelOrder: cancelOrderMutation.mutateAsync,
     isCancellingOrder: cancelOrderMutation.isPending,
+    deleteOrder: deleteOrderMutation.mutateAsync,
+    isDeletingOrder: deleteOrderMutation.isPending,
   };
 }

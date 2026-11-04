@@ -89,11 +89,14 @@ export type OpenOceanSwapResponseDto = {
 };
 
 export type SwapHistoryRecordDto = {
+  walletAddress: string;
   txHash: string;
   chainId: number;
   inToken: string;
   outToken: string;
   amount: string;
+  outAmount?: string;
+  outDecimals?: number;
   status: "pending" | "confirmed" | "failed";
   blockNumber?: number;
 };
@@ -138,6 +141,9 @@ export type PrepareLimitOrderDto = {
   makerDecimals: number;
   takerDecimals: number;
   expireTime: string;
+  targetPrice?: string;
+  targetPriceType?: "price" | "marketCap";
+  targetTokenSymbol?: string;
 };
 
 export type LimitOrderPrepareResponseDto = {
@@ -332,6 +338,7 @@ export interface KyggerTree {
       pathname: "/openocean/swap-history";
       query: {
         chainId?: number;
+        address: string;
       };
     };
     "/goplus/token-security": {

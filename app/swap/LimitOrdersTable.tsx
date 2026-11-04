@@ -146,15 +146,20 @@ function LimitOrdersTableInternal({
     orders: backendOrders,
     isLoadingOrders,
     cancelOrder: cancelBackendOrder,
+    deleteOrder: deleteBackendOrder,
   } = useBackendLimitOrders();
 
   const [cancellingOrderId, setCancellingOrderId] = React.useState<
     string | number | null
   >(null);
+  const [deletingOrderId, setDeletingOrderId] = React.useState<string | null>(
+    null,
+  );
 
   // Local fallback store
   const storeOrders = useLimitOrderStore((state) => state.orders);
   const cancelLocalOrder = useLimitOrderStore((state) => state.cancelOrder);
+  const removeLocalOrder = useLimitOrderStore((state) => state.removeOrder);
 
   const localOrders = React.useMemo(() => {
     if (!address) return storeOrders || [];
@@ -177,15 +182,35 @@ function LimitOrdersTableInternal({
       > = safeBackend.map((bo: BackendLimitOrder, idx: number) => {
         const rawMaking = bo.makerAmount || bo.makingAmount || "0";
         const rawTaking = bo.takerAmount || bo.takingAmount || "0";
-        const makerDecimals = bo.makerAssetDecimals ?? 18;
-        const takerDecimals = bo.takerAssetDecimals ?? 18;
+        const makerDecimals = bo.makerDecimals ?? bo.makerAssetDecimals ?? 18;
+        const takerDecimals = bo.takerDecimals ?? bo.takerAssetDecimals ?? 18;
 
         const sellAmountFormatted = formatOrderAmount(rawMaking, makerDecimals);
         const buyAmountFormatted = formatOrderAmount(rawTaking, takerDecimals);
-        const parsedSell =
-          parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
-        const parsedBuy = parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
-        const targetPrice = (parsedBuy / parsedSell).toFixed(4);
+        let targetPrice = "0.0000";
+        try {
+          const sellBase = BigInt(rawMaking);
+          const buyBase = BigInt(rawTaking);
+          if (sellBase > BigInt(0)) {
+            const sell = Number(formatUnits(sellBase, makerDecimals));
+            const buy = Number(formatUnits(buyBase, takerDecimals));
+            if (sell > 0 && Number.isFinite(buy)) {
+              const rate = buy / sell;
+              targetPrice =
+                rate >= 1
+                  ? rate.toLocaleString(undefined, {
+                      maximumFractionDigits: 6,
+                    })
+                  : rate.toPrecision(4);
+            }
+          }
+        } catch {
+          const parsedSell =
+            parseFloat(sellAmountFormatted.replace(/,/g, "")) || 1;
+          const parsedBuy =
+            parseFloat(buyAmountFormatted.replace(/,/g, "")) || 0;
+          targetPrice = (parsedBuy / parsedSell).toFixed(4);
+        }
 
         const makerSymbol =
           bo.makerTokenSymbol ||
@@ -241,7 +266,9 @@ function LimitOrdersTableInternal({
           buyTokenAddress: bo.takerAsset,
           sellAmount: sellAmountFormatted,
           buyAmount: buyAmountFormatted,
-          targetPrice,
+          targetPrice: bo.targetPrice || targetPrice,
+          targetPriceType: bo.targetPriceType,
+          targetTokenSymbol: bo.targetTokenSymbol,
           expiry: expiryStr,
           status:
             bo.status === "open" || bo.status === 1
@@ -290,6 +317,25 @@ function LimitOrdersTableInternal({
     }
   };
 
+  const handleDelete = async (
+    order: LimitOrder & { backendOrderHash?: string; orderId?: number },
+  ) => {
+    const targetKey = order.backendOrderHash ?? order.id;
+    setDeletingOrderId(targetKey);
+    try {
+      if (order.backendOrderHash) {
+        await deleteBackendOrder(order.backendOrderHash);
+      } else {
+        removeLocalOrder(order.id);
+        toast.success("Order removed from history.");
+      }
+    } catch {
+      // Error toast is handled in hook
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success("Order hash copied to clipboard!");
@@ -333,14 +379,30 @@ function LimitOrdersTableInternal({
               (order.id.startsWith("0x") ? order.id : undefined);
 
             const displayHash = hash || order.walletAddress || "";
-            const priceColor =
-              order.orderType === "Limit Buy"
-                ? "text-[#67C94D]"
-                : "text-[#FA3C39]";
+            const sellAmountNum = parseFloat(
+              order.sellAmount.replace(/,/g, ""),
+            );
+            const buyAmountNum = parseFloat(order.buyAmount.replace(/,/g, ""));
+            const exchangeRate =
+              Number.isFinite(sellAmountNum) &&
+              sellAmountNum > 0 &&
+              Number.isFinite(buyAmountNum)
+                ? buyAmountNum / sellAmountNum
+                : 0;
+            const exchangeRateLabel =
+              exchangeRate >= 1
+                ? exchangeRate.toLocaleString(undefined, {
+                    maximumFractionDigits: 6,
+                  })
+                : exchangeRate > 0
+                  ? exchangeRate.toPrecision(4)
+                  : "0";
 
             const targetKey =
               order.orderId ?? order.backendOrderHash ?? order.id;
             const isThisOrderCancelling = cancellingOrderId === targetKey;
+            const isThisOrderDeleting =
+              deletingOrderId === (order.backendOrderHash ?? order.id);
 
             return (
               <div
@@ -406,6 +468,18 @@ function LimitOrdersTableInternal({
                         className="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-300 text-[9px] font-medium transition-colors border border-red-500/30 mr-0.5 cursor-pointer disabled:opacity-50"
                       >
                         {isThisOrderCancelling ? "Cancelling..." : "Cancel"}
+                      </button>
+                    )}
+
+                    {order.status === "cancelled" && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(order)}
+                        disabled={isThisOrderDeleting}
+                        title="Delete this cancelled order from history"
+                        className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 text-[9px] font-medium transition-colors border border-white/15 mr-0.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {isThisOrderDeleting ? "Deleting..." : "Delete"}
                       </button>
                     )}
 
@@ -504,18 +578,30 @@ function LimitOrdersTableInternal({
                 </div>
 
                 {/* 3. Footer Row: Target Price & Timestamp for all orders */}
-                <div className="flex items-center justify-between pt-1 border-t border-white/5 gap-2">
-                  <span
-                    className={`font-['Inter'] font-medium text-[9px] ${priceColor} leading-tight`}
-                  >
-                    1 {order.sellTokenSymbol} ≈ {order.targetPrice}{" "}
-                    {order.buyTokenSymbol}
-                  </span>
-                  <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight shrink-0">
-                    {order.createdAt > 0
-                      ? formatOrderTimestamp(order.createdAt)
-                      : order.expiry || "Active"}
-                  </span>
+                <div className="flex flex-col gap-1 pt-1 border-t border-white/5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-['Inter'] font-medium text-[9px] text-white leading-tight">
+                      1 {order.sellTokenSymbol} ≈ {exchangeRateLabel}{" "}
+                      {order.buyTokenSymbol}
+                    </span>
+                    <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight shrink-0">
+                      {order.createdAt > 0
+                        ? formatOrderTimestamp(order.createdAt)
+                        : order.expiry || "Active"}
+                    </span>
+                  </div>
+                  {order.targetPrice && (
+                    <span className="font-['Inter'] font-medium text-[9px] text-white leading-tight">
+                      Target{" "}
+                      {order.targetPriceType === "marketCap"
+                        ? "market cap"
+                        : "price"}
+                      : {order.targetPrice}
+                      {order.targetTokenSymbol
+                        ? ` ${order.targetTokenSymbol}`
+                        : ""}
+                    </span>
+                  )}
                 </div>
               </div>
             );

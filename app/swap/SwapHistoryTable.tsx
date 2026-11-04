@@ -4,37 +4,13 @@ import React from "react";
 import { useAccount } from "wagmi";
 import {
   useBackendSwapHistory,
-  type SwapTransaction,
+  useDeleteBackendSwapRecord,
 } from "@/web3/hooks/useBackendSwapHistory";
-import { useBackendAuth } from "@/web3/hooks/useBackendAuth";
 import TokenIcon from "@/components/TokenIcon";
 import toast from "react-hot-toast";
 
 interface SwapHistoryTableProps {
   onClose?: () => void;
-}
-
-const STABLE_SYMBOLS = new Set(["BNB", "WBNB", "USDT", "USDC", "DAI"]);
-
-function getPriceColor(
-  sellSymbol: string,
-  buySymbol: string,
-  type?: SwapTransaction["type"],
-) {
-  const sell = sellSymbol.toUpperCase();
-  const buy = buySymbol.toUpperCase();
-
-  if (type === "Wrap") return "text-[#67C94D]";
-  if (type === "Unwrap") return "text-[#FA3C39]";
-
-  const sellIsStable = STABLE_SYMBOLS.has(sell);
-  const buyIsStable = STABLE_SYMBOLS.has(buy);
-
-  // Buying a token with a stable/native asset is a buy (green); selling a
-  // token into a stable/native asset is a sell (red).
-  if (sellIsStable && !buyIsStable) return "text-[#67C94D]";
-  if (!sellIsStable && buyIsStable) return "text-[#FA3C39]";
-  return "text-[#67C94D]";
 }
 
 function formatTimeAgo(timestamp: number) {
@@ -56,10 +32,11 @@ function formatTimeAgo(timestamp: number) {
 export default function SwapHistoryTable({
   onClose: _onClose,
 }: SwapHistoryTableProps) {
-  const { isConnected } = useAccount();
-  const { isAuthenticated } = useBackendAuth();
+  const { address } = useAccount();
   const { data: backendTransactions, isLoading } =
-    useBackendSwapHistory(isAuthenticated);
+    useBackendSwapHistory(address);
+  const { mutateAsync: deleteRecord, isPending: isDeleting } =
+    useDeleteBackendSwapRecord(address);
 
   const userTransactions = React.useMemo(() => {
     const list = backendTransactions || [];
@@ -69,6 +46,16 @@ export default function SwapHistoryTable({
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success("Transaction hash copied to clipboard!");
+  };
+
+  const handleDelete = async (txHash: string) => {
+    if (!address) return;
+    try {
+      await deleteRecord({ txHash, walletAddress: address, chainId: 56 });
+      toast.success("Transaction removed from history.");
+    } catch {
+      toast.error("Failed to remove transaction from history.");
+    }
   };
 
   return (
@@ -88,7 +75,7 @@ export default function SwapHistoryTable({
               ? "Loading transaction history..."
               : "No past swap transactions yet."}
           </span>
-          {!isConnected && (
+          {!address && (
             <span className="text-[11px] text-gray-400">
               Connect your wallet to execute swaps and view records.
             </span>
@@ -107,11 +94,7 @@ export default function SwapHistoryTable({
                   ? rate.toLocaleString(undefined, { maximumFractionDigits: 4 })
                   : rate.toPrecision(4);
             }
-            const priceColor = getPriceColor(
-              tx.sellTokenSymbol,
-              tx.buyTokenSymbol,
-              tx.type,
-            );
+            const priceColor = "text-white";
 
             return (
               <div
@@ -243,6 +226,18 @@ export default function SwapHistoryTable({
                         <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                       </svg>
                     </button>
+
+                    {tx.status === "failed" && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(tx.txHash)}
+                        disabled={isDeleting}
+                        title="Delete this failed transaction from history"
+                        className="h-5 px-1.5 rounded-full bg-red-500/20 hover:bg-red-500/30 active:scale-95 flex items-center justify-center text-red-300 transition-all cursor-pointer font-['Inter'] text-[9px] font-medium disabled:opacity-50"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

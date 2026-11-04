@@ -83,33 +83,6 @@ import { CONSTANTS } from "@/web3/config/constants";
 import { useTokens } from "@/context/TokensContext";
 import { useTokenSparklines } from "@/hooks/useTokenSparklines";
 
-function SmallTokenIcon({ symbol }: { symbol: string }) {
-  const s = symbol.toUpperCase();
-  if (s === "USDC") return <USDCSvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "BNB" || s === "WBNB")
-    return <BNBSvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "ETH") return <ETHSvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "USDT") return <USDTSvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "DAI") return <DAISvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "XVS") return <XVSSvg className="w-2.5 h-2.5 rounded-full" />;
-  if (s === "OCICAT") {
-    return (
-      <Image
-        src="/ocicat.png"
-        alt="OCICAT"
-        width={10}
-        height={10}
-        className="w-2.5 h-2.5 rounded-full object-cover"
-      />
-    );
-  }
-  return (
-    <div className="w-2.5 h-2.5 rounded-full bg-[#2775CA] flex items-center justify-center text-[6px] text-white font-bold">
-      {symbol.slice(0, 1)}
-    </div>
-  );
-}
-
 function formatSignedPercentage(value: number) {
   if (!Number.isFinite(value) || value === 0) return "0";
   const rounded = Math.round(value * 10) / 10;
@@ -702,13 +675,9 @@ export default function SwapPage() {
     return "0.00";
   }, [limitPrice, limitTargetMode, targetTokenMarketCap, targetTokenLivePrice]);
 
-  // Flip the limit order direction (input order) or the token pair for swaps
+  // Swap the token pair. In both tabs the sell input stays on top and the
+  // buy input stays below; only the coins (and amounts) are exchanged.
   const handleReverseTokens = () => {
-    if (activeTab === "limit") {
-      const nextDirection = limitDirection === "buy" ? "sell" : "buy";
-      handleApplyPercentage(0, nextDirection);
-      return;
-    }
     reverseTokens();
     if (estimatedReceive) {
       setSellAmount(estimatedReceive);
@@ -872,16 +841,6 @@ export default function SwapPage() {
     setTxModalStatus("awaiting_wallet");
 
     try {
-      if (!isAuthenticated) {
-        toast.loading("Authenticating session...", { id: "swap-tx" });
-        const authSuccess = await authenticate();
-        if (!authSuccess) {
-          setIsSwapping(false);
-          setTxModalStatus("idle");
-          return;
-        }
-      }
-
       toast.loading("Please confirm transaction in your wallet...", {
         id: "swap-tx",
       });
@@ -1094,6 +1053,7 @@ export default function SwapPage() {
       toast.loading("Transaction pending on BSC...", { id: "swap-tx" });
 
       recordBackendSwap({
+        walletAddress: address ?? "",
         txHash: hash,
         chainId: 56,
         inToken:
@@ -1101,6 +1061,7 @@ export default function SwapPage() {
         outToken:
           buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
         amount: sellAmount,
+        outDecimals: buyToken.decimals || 18,
         status: "pending",
       });
 
@@ -1132,6 +1093,7 @@ export default function SwapPage() {
           setTxModalStatus("confirmed");
           refetchBalances();
           recordBackendSwap({
+            walletAddress: address ?? "",
             txHash: hash,
             chainId: 56,
             inToken:
@@ -1142,6 +1104,7 @@ export default function SwapPage() {
               buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
             amount: sellAmount,
             outAmount: estimatedReceive,
+            outDecimals: buyToken.decimals || 18,
             status: "confirmed",
           });
           toast.success(
@@ -1151,6 +1114,7 @@ export default function SwapPage() {
           setSellAmount("");
         } else {
           recordBackendSwap({
+            walletAddress: address ?? "",
             txHash: hash,
             chainId: 56,
             inToken:
@@ -1160,6 +1124,7 @@ export default function SwapPage() {
             outToken:
               buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
             amount: sellAmount,
+            outDecimals: buyToken.decimals || 18,
             status: "failed",
           });
           throw new Error("Transaction reverted on-chain.");
@@ -1357,6 +1322,16 @@ export default function SwapPage() {
           ? CONSTANTS.WBNB_CONTRACT_ADDRESS
           : buyToken.address;
 
+      const currentTargetPrice =
+        limitPrice ||
+        toPlainString(
+          exchangeRate >= 1
+            ? exchangeRate >= 100
+              ? exchangeRate.toFixed(2)
+              : exchangeRate.toFixed(4)
+            : exchangeRate.toPrecision(4),
+        );
+
       const orderResult = (await createBackendLimitOrder({
         makerAsset: makerAssetAddress,
         takerAsset,
@@ -1367,6 +1342,9 @@ export default function SwapPage() {
         expireTime,
         priceType,
         priceAdjustmentPercent,
+        targetPrice: currentTargetPrice,
+        targetPriceType: limitTargetMode,
+        targetTokenSymbol: targetToken.symbol,
         onStatusUpdate: (st) => {
           setTxModalStatus(st);
         },
@@ -1381,15 +1359,6 @@ export default function SwapPage() {
           : orderResult?.orderHash || orderResult?.data?.orderHash;
 
       const isBuyingCheaper = limitDirection === "buy";
-      const currentTargetPrice =
-        limitPrice ||
-        toPlainString(
-          exchangeRate >= 1
-            ? exchangeRate >= 100
-              ? exchangeRate.toFixed(2)
-              : exchangeRate.toFixed(4)
-            : exchangeRate.toPrecision(4),
-        );
 
       useLimitOrderStore.getState().addOrder({
         walletAddress: address,
@@ -1400,6 +1369,8 @@ export default function SwapPage() {
         sellAmount,
         buyAmount: targetOutput,
         targetPrice: currentTargetPrice,
+        targetPriceType: limitTargetMode,
+        targetTokenSymbol: targetToken.symbol,
         stopLossPrice: addSL ? stopLossPrice : undefined,
         takeProfitPrice: addTP ? takeProfitPrice : undefined,
         expiry,
@@ -1478,27 +1449,20 @@ export default function SwapPage() {
         setIsSwapping(true);
         setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
-        if (!isAuthenticated) {
-          toast.loading("Authenticating session...", { id: "swap-tx" });
-          const authSuccess = await authenticate();
-          if (!authSuccess) {
-            setIsSwapping(false);
-            setTxModalStatus("idle");
-            return;
-          }
-        }
         const hash = await wrapBNB(sellAmount);
         if (hash) {
           setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
           recordBackendSwap({
+            walletAddress: address ?? "",
             txHash: hash,
             chainId: 56,
             inToken: NATIVE_BNB_ADDRESS,
             outToken: CONSTANTS.WBNB_CONTRACT_ADDRESS,
             amount: sellAmount,
             outAmount: sellAmount,
+            outDecimals: 18,
             status: "confirmed",
           });
           setSellAmount("");
@@ -1521,27 +1485,20 @@ export default function SwapPage() {
         setIsSwapping(true);
         setSwapProgress(20);
         setTxModalStatus("awaiting_wallet");
-        if (!isAuthenticated) {
-          toast.loading("Authenticating session...", { id: "swap-tx" });
-          const authSuccess = await authenticate();
-          if (!authSuccess) {
-            setIsSwapping(false);
-            setTxModalStatus("idle");
-            return;
-          }
-        }
         const hash = await unwrapWBNB(sellAmount);
         if (hash) {
           setSwapProgress(100);
           setTxHash(hash);
           setTxModalStatus("confirmed");
           recordBackendSwap({
+            walletAddress: address ?? "",
             txHash: hash,
             chainId: 56,
             inToken: CONSTANTS.WBNB_CONTRACT_ADDRESS,
             outToken: NATIVE_BNB_ADDRESS,
             amount: sellAmount,
             outAmount: sellAmount,
+            outDecimals: 18,
             status: "confirmed",
           });
           setSellAmount("");
@@ -1573,134 +1530,75 @@ export default function SwapPage() {
   };
 
   // Percentage adjust helper for limit order target price & market cap
-  const handleApplyPercentage = (pct: number, dir?: "sell" | "buy") => {
-    const currentDir = dir || limitDirection;
-    if (dir && dir !== limitDirection) {
-      setLimitDirection(dir);
+  const computeLimitPrice = (
+    pct: number,
+    dir: "sell" | "buy" = limitDirection,
+    mode: "price" | "marketCap" = limitTargetMode,
+  ) => {
+    const isBuy = dir === "buy";
+    const currentPrice = isBuy ? buyTokenLivePrice : sellTokenLivePrice;
+    const currentCap = isBuy ? buyTokenMarketCap : sellTokenMarketCap;
+    const baseRate = exchangeRate > 0 ? exchangeRate : 1;
+
+    if (mode === "marketCap") {
+      if (currentCap > 0) {
+        const targetCap = currentCap * (1 + pct / 100);
+        return toPlainString(Math.round(targetCap).toString());
+      }
+      const targetRate = isBuy
+        ? baseRate / (1 + pct / 100)
+        : baseRate * (1 + pct / 100);
+      return formatMarketPrice(targetRate);
     }
+
+    if (currentPrice > 0) {
+      const targetP = currentPrice * (1 + pct / 100);
+      return formatMarketPrice(targetP);
+    }
+    const targetRate = isBuy
+      ? baseRate / (1 + pct / 100)
+      : baseRate * (1 + pct / 100);
+    return formatMarketPrice(targetRate);
+  };
+
+  const handleApplyPercentage = (pct: number) => {
     setAppliedPercentage(pct);
     setCustomPercentage(formatSignedPercentage(pct));
     setPriceType("cap");
-
-    const isBuy = currentDir === "buy";
-    const currentPrice = isBuy ? buyTokenLivePrice : sellTokenLivePrice;
-    const currentCap = isBuy ? buyTokenMarketCap : sellTokenMarketCap;
-
-    if (limitTargetMode === "marketCap") {
-      if (currentCap > 0) {
-        const targetCap = currentCap * (1 + pct / 100);
-        setLimitPrice(toPlainString(Math.round(targetCap).toString()));
-      } else {
-        const baseRate = exchangeRate > 0 ? exchangeRate : 1;
-        const targetRate = isBuy
-          ? baseRate / (1 + pct / 100)
-          : baseRate * (1 + pct / 100);
-        setLimitPrice(formatMarketPrice(targetRate));
-      }
-    } else {
-      if (currentPrice > 0) {
-        const targetP = currentPrice * (1 + pct / 100);
-        setLimitPrice(formatMarketPrice(targetP));
-      } else {
-        const baseRate = exchangeRate > 0 ? exchangeRate : 1;
-        const targetRate = isBuy
-          ? baseRate / (1 + pct / 100)
-          : baseRate * (1 + pct / 100);
-        setLimitPrice(formatMarketPrice(targetRate));
-      }
-    }
+    setLimitPrice(computeLimitPrice(pct));
   };
 
   const handleCustomPercentageChange = (val: string) => {
     const clean = val.trim();
-    const explicitSign = clean.startsWith("-")
-      ? -1
-      : clean.startsWith("+")
-        ? 1
-        : null;
-    const digits = clean.replace(/[^0-9]/g, "");
+    setCustomPercentage(clean);
 
-    if (!digits) {
-      setCustomPercentage(
-        explicitSign === -1 ? "-" : explicitSign === 1 ? "+" : "",
-      );
+    const numeric = Number(clean);
+    if (!clean || !Number.isFinite(numeric)) {
       setAppliedPercentage(null);
       return;
     }
 
-    const magnitude = Math.min(100, Math.max(0, parseInt(digits, 10)));
-    const directionSign = limitDirection === "buy" ? -1 : 1;
-    const signedVal = (explicitSign ?? directionSign) * magnitude;
-    setCustomPercentage(formatSignedPercentage(signedVal));
+    const signedVal = Math.max(-99.99, Math.min(1000, numeric));
     setAppliedPercentage(signedVal);
     setPriceType("cap");
-
-    const isBuy = limitDirection === "buy";
-    const currentPrice = isBuy ? buyTokenLivePrice : sellTokenLivePrice;
-    const currentCap = isBuy ? buyTokenMarketCap : sellTokenMarketCap;
-
-    if (limitTargetMode === "marketCap") {
-      if (currentCap > 0) {
-        const targetCap = currentCap * (1 + signedVal / 100);
-        setLimitPrice(toPlainString(Math.round(targetCap).toString()));
-      }
-    } else {
-      if (currentPrice > 0) {
-        const targetP = currentPrice * (1 + signedVal / 100);
-        setLimitPrice(formatMarketPrice(targetP));
-      } else {
-        const baseRate = exchangeRate > 0 ? exchangeRate : 1;
-        const targetRate = isBuy
-          ? baseRate / (1 + signedVal / 100)
-          : baseRate * (1 + signedVal / 100);
-        setLimitPrice(formatMarketPrice(targetRate));
-      }
-    }
+    setLimitPrice(computeLimitPrice(signedVal));
   };
 
-  const handleSelectMarketPrice = () => {
-    setPriceType("market");
-    setAppliedPercentage(0);
-    setCustomPercentage("0");
-    if (limitTargetMode === "marketCap") {
-      setLimitPrice(
-        targetTokenMarketCap > 0
-          ? toPlainString(Math.round(targetTokenMarketCap).toString())
-          : "0",
-      );
-    } else {
-      setLimitPrice(
-        targetTokenLivePrice > 0
-          ? formatMarketPrice(targetTokenLivePrice)
-          : formatMarketPrice(exchangeRate),
-      );
-    }
+  // Switch which side of the pair (the token above or the token below) the
+  // user is targeting, without moving the input fields around.
+  const toggleLimitTargetToken = () => {
+    const nextDirection: "sell" | "buy" =
+      limitDirection === "buy" ? "sell" : "buy";
+    setLimitDirection(nextDirection);
+    const pct = appliedPercentage ?? 0;
+    setLimitPrice(computeLimitPrice(pct, nextDirection));
   };
 
   const toggleLimitTargetMode = () => {
     const nextMode = limitTargetMode === "price" ? "marketCap" : "price";
     setLimitTargetMode(nextMode);
     const pct = appliedPercentage ?? 0;
-    const isBuy = limitDirection === "buy";
-    const currentPrice = isBuy ? buyTokenLivePrice : sellTokenLivePrice;
-    const currentCap = isBuy ? buyTokenMarketCap : sellTokenMarketCap;
-
-    if (nextMode === "marketCap") {
-      if (currentCap > 0) {
-        const targetCap = currentCap * (1 + pct / 100);
-        setLimitPrice(toPlainString(Math.round(targetCap).toString()));
-      }
-    } else {
-      if (currentPrice > 0) {
-        const targetP = currentPrice * (1 + pct / 100);
-        setLimitPrice(formatMarketPrice(targetP));
-      } else if (exchangeRate > 0) {
-        const targetRate = isBuy
-          ? exchangeRate / (1 + pct / 100)
-          : exchangeRate * (1 + pct / 100);
-        setLimitPrice(formatMarketPrice(targetRate));
-      }
-    }
+    setLimitPrice(computeLimitPrice(pct, limitDirection, nextMode));
   };
 
   // Ticker items populated with real live data
@@ -1905,10 +1803,6 @@ export default function SwapPage() {
             {/* "You Pay" (Sell) Section with Insufficient Balance Error Styling */}
             <div
               className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px_22px] flex flex-col gap-2 transition-all border ${
-                activeTab === "limit" && limitDirection === "buy"
-                  ? "order-3"
-                  : "order-1"
-              } ${
                 isInsufficientBalance
                   ? "border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.15)]"
                   : "border-transparent"
@@ -2085,9 +1979,7 @@ export default function SwapPage() {
                 onClick={handleReverseTokens}
                 title={
                   activeTab === "limit"
-                    ? limitDirection === "buy"
-                      ? "Switch to Sell Higher"
-                      : "Switch to Buy Cheaper"
+                    ? "Swap the sell and buy tokens"
                     : "Reverse tokens"
                 }
                 className="pointer-events-auto w-12 h-12 rounded-full bg-[#174975] border-4 border-[#0A0E19] flex items-center justify-center shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)] hover:scale-105 active:scale-95 transition-transform cursor-pointer"
@@ -2105,13 +1997,7 @@ export default function SwapPage() {
             </div>
 
             {/* "You Receive" (Buy) Section */}
-            <div
-              className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2 ${
-                activeTab === "limit" && limitDirection === "buy"
-                  ? "order-1"
-                  : "order-3"
-              }`}
-            >
+            <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2">
               <span className="font-geist text-[9px] font-bold text-[#67C94D] tracking-[1.2px] uppercase leading-4">
                 BUY
               </span>
@@ -2177,25 +2063,8 @@ export default function SwapPage() {
             {activeTab === "limit" && (
               <div className="order-4 w-full flex flex-col gap-3 pt-1.5 mt-2 animate-in fade-in duration-200">
                 <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2.5">
-                  {/* Target token indicator: direction is set by which input is first */}
-                  <div className="w-full flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="w-3.5 h-3.5 rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-white/10"
-                        title={`Targeting ${targetToken.symbol}`}
-                      >
-                        <SmallTokenIcon symbol={targetToken.symbol} />
-                      </div>
-                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#87DDFF]">
-                        {limitDirection === "buy"
-                          ? "Buy Cheaper Limit"
-                          : "Sell Higher Limit"}
-                      </span>
-                    </div>
-                  </div>
-
                   {/* Live Market Price & Price Cap (Market Cap) Reference Bar */}
-                  <div className="w-full flex items-center justify-between text-[10px] text-gray-400 px-0.5">
+                  <div className="w-full flex items-center justify-between text-[10px] text-gray-400 px-0.5 gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[#87DDFF] font-medium">Price:</span>
                       <span className="text-white font-medium">
@@ -2215,10 +2084,23 @@ export default function SwapPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleSelectMarketPrice}
-                      className="text-[#38B9FF] hover:underline font-medium text-[10px] cursor-pointer"
+                      onClick={toggleLimitTargetToken}
+                      title="Switch which token's price and market cap the limit target uses"
+                      className="flex items-center gap-1 text-[#38B9FF] hover:underline font-medium text-[10px] cursor-pointer shrink-0"
                     >
-                      Reset to Market
+                      <span>Target: {targetToken.symbol}</span>
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M20 17H4M4 17L8 13M4 17L8 21M4 7H20M20 7L16 3M20 7L16 11" />
+                      </svg>
                     </button>
                   </div>
 
@@ -2293,11 +2175,9 @@ export default function SwapPage() {
                     </button>
                   </div>
 
-                  {/* Preset Pills following direction & Custom Percentage Input */}
-                  {/* Sell Higher shows +discounts, Buy Cheaper shows -discounts */}
+                  {/* Preset Pills & Custom Percentage Input */}
                   {(() => {
-                    const presetPercentages =
-                      limitDirection === "buy" ? [-50, -20, -10] : [10, 20, 50];
+                    const presetPercentages = [10, 20, 50];
                     return (
                       <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
                         {presetPercentages.map((pct) => (
@@ -2325,8 +2205,8 @@ export default function SwapPage() {
                             <input
                               ref={customPercentInputRef}
                               type="text"
-                              inputMode="decimal"
-                              placeholder="%"
+                              inputMode="text"
+                              placeholder="-10"
                               autoFocus
                               value={customPercentage}
                               onChange={(e) =>
@@ -2921,10 +2801,15 @@ export default function SwapPage() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="font-inter">Target Price</span>
+                      <span className="font-inter">
+                        {limitTargetMode === "marketCap"
+                          ? "Target Market Cap"
+                          : "Target Price"}
+                      </span>
                       <span className="font-inter text-white">
-                        {limitPrice || exchangeRate.toFixed(2)}{" "}
-                        {buyToken.symbol}
+                        {limitTargetMode === "marketCap"
+                          ? formatMarketCap(parseFloat(limitPrice) || 0)
+                          : `${limitPrice || exchangeRate.toFixed(2)} ${targetToken.symbol}`}
                       </span>
                     </div>
                     {addSL && stopLossPrice && (

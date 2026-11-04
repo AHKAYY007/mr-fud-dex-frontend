@@ -15,6 +15,8 @@ export interface LimitOrder {
   sellAmount: string;
   buyAmount: string;
   targetPrice: string;
+  targetPriceType?: "price" | "marketCap";
+  targetTokenSymbol?: string;
   stopLossPrice?: string;
   takeProfitPrice?: string;
   expiry: string;
@@ -31,6 +33,7 @@ interface LimitOrderState {
     order: Omit<LimitOrder, "id" | "createdAt" | "status">,
   ) => LimitOrder;
   cancelOrder: (id: string) => void;
+  removeOrder: (id: string) => void;
   updateOrderPrice: (id: string, newTargetPrice: string) => void;
   getOrdersByWallet: (walletAddress?: string) => LimitOrder[];
 }
@@ -54,6 +57,12 @@ export const useLimitOrderStore = create<LimitOrderState>((set, get) => ({
       orders: state.orders.map((o) =>
         o.id === id ? { ...o, status: "cancelled" } : o,
       ),
+    }));
+  },
+
+  removeOrder: (id: string) => {
+    set((state) => ({
+      orders: state.orders.filter((o) => o.id !== id),
     }));
   },
 

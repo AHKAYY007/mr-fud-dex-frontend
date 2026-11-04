@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { limitSwapClient } from "@/lib/api/mrfud/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { limitSwapClient, limitSwapKy } from "@/lib/api/mrfud/client";
 import { CONSTANTS } from "@/web3/config/constants";
 import { resolveTokenSymbol } from "@/lib/utils/tokenMeta";
 
@@ -128,10 +128,10 @@ function mapBackendRecord(rec: RawHistoryRecord) {
   } satisfies SwapTransaction;
 }
 
-export async function fetchBackendSwapHistory(chainId = 56) {
+export async function fetchBackendSwapHistory(address: string, chainId = 56) {
   const res = await limitSwapClient.get({
     path: "/openocean/swap-history",
-    query: { chainId },
+    query: { chainId, address },
   });
   const data: unknown = await res.json();
   const records = extractRecordList(data);
@@ -140,12 +140,14 @@ export async function fetchBackendSwapHistory(chainId = 56) {
 }
 
 export async function recordBackendSwap(record: {
+  walletAddress: string;
   txHash: string;
   chainId: number;
   inToken: string;
   outToken: string;
   amount: string;
   outAmount?: string;
+  outDecimals?: number;
   status: "pending" | "confirmed" | "failed";
   blockNumber?: number;
 }) {
@@ -160,13 +162,56 @@ export async function recordBackendSwap(record: {
   }
 }
 
-export function useBackendSwapHistory(enabled: boolean) {
+export async function deleteBackendSwapRecord(params: {
+  txHash: string;
+  walletAddress: string;
+  chainId?: number;
+}) {
+  const res = await limitSwapKy.delete("openocean/swap-history", {
+    searchParams: {
+      address: params.walletAddress,
+      txHash: params.txHash,
+      chainId: params.chainId ?? 56,
+    },
+  });
+  if (!res.ok) {
+    const error: unknown = await res.json().catch(() => ({}));
+    const message =
+      error &&
+      typeof error === "object" &&
+      "message" in error &&
+      typeof error.message === "string"
+        ? error.message
+        : undefined;
+    throw new Error(message || "Failed to delete swap history record.");
+  }
+  await res.json().catch(() => undefined);
+}
+
+export function useBackendSwapHistory(address?: string) {
   return useQuery({
-    queryKey: ["backend-swap-history"],
-    queryFn: () => fetchBackendSwapHistory(56),
-    enabled,
+    queryKey: ["backend-swap-history", address?.toLowerCase()],
+    queryFn: () => {
+      if (!address) {
+        return Promise.resolve([]);
+      }
+      return fetchBackendSwapHistory(address, 56);
+    },
+    enabled: Boolean(address),
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: 1,
+  });
+}
+
+export function useDeleteBackendSwapRecord(address?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteBackendSwapRecord,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["backend-swap-history", address?.toLowerCase()],
+      });
+    },
   });
 }
