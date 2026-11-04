@@ -1,3 +1,4 @@
+ 
 // @ts-nocheck
 import type { KyResponse } from "ky";
 
@@ -97,15 +98,16 @@ export type SwapHistoryRecordDto = {
   amount: string;
   outAmount?: string;
   outDecimals?: number;
-  status: "pending" | "confirmed" | "failed";
+  inDecimals?: number;
+  status: "pending" | "confirmed" | "failed" | "cancelled";
   blockNumber?: number;
 };
 
 export type TokenSecurityRiskResponseDto = {
-  honeypot?: Record<string, unknown> | null;
-  openSource?: Record<string, unknown> | null;
-  proxy?: Record<string, unknown> | null;
-  blacklisted?: Record<string, unknown> | null;
+  honeypot?: boolean | null;
+  openSource?: boolean | null;
+  proxy?: boolean | null;
+  blacklisted?: boolean | null;
   buyTax?: Record<string, unknown> | null;
   sellTax?: Record<string, unknown> | null;
   transferTax?: Record<string, unknown> | null;
@@ -138,12 +140,12 @@ export type PrepareLimitOrderDto = {
   takerAmount?: string;
   priceType?: "exactIn" | "exactOut";
   priceAdjustmentPercent?: number;
-  makerDecimals: number;
-  takerDecimals: number;
-  expireTime: string;
   targetPrice?: string;
   targetPriceType?: "price" | "marketCap";
   targetTokenSymbol?: string;
+  makerDecimals: number;
+  takerDecimals: number;
+  expireTime: string;
 };
 
 export type LimitOrderPrepareResponseDto = {
@@ -216,6 +218,7 @@ export type LimitOrderCancelPrepareResponseDto = {
 export type CancelLimitOrderDto = {
   orderHash: string;
   signature: string;
+  orderId?: number;
   makerAsset?: string;
   takerAsset?: string;
   makerAmount?: string;
@@ -258,6 +261,7 @@ export type Paths =
   | "/goplus/token-security"
   | "/limit-orders/prepare"
   | "/limit-orders"
+  | "/limit-orders/{orderHash}"
   | "/limit-orders/cancel/prepare"
   | "/limit-orders/cancel"
   | "/market-data/ohlcv";
@@ -337,8 +341,8 @@ export interface KyggerTree {
     "/openocean/swap-history": {
       pathname: "/openocean/swap-history";
       query: {
-        chainId?: number;
         address: string;
+        chainId?: number;
       };
     };
     "/goplus/token-security": {
@@ -428,6 +432,20 @@ export interface KyggerTree {
   delete: {
     "/auth/signout": {
       pathname: "/auth/signout";
+    };
+    "/openocean/swap-history": {
+      pathname: "/openocean/swap-history";
+      query: {
+        address: string;
+        txHash: string;
+        chainId: number;
+      };
+    };
+    "/limit-orders/{orderHash}": {
+      pathname: "/limit-orders/{orderHash}";
+      params: {
+        orderHash: string;
+      };
     };
   };
 }
