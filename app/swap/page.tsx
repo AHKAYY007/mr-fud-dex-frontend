@@ -1816,7 +1816,7 @@ export default function SwapPage() {
           <div className="w-full relative flex flex-col gap-1.5">
             {/* "You Pay" (Sell) Section with Insufficient Balance Error Styling */}
             <div
-              className={`w-full bg-[#031C32] rounded-[20px] p-[16px_17px_22px] flex flex-col gap-2 transition-all border ${
+              className={`order-1 w-full bg-[#031C32] rounded-[20px] p-[16px_17px_22px] flex flex-col gap-2 transition-all border ${
                 isInsufficientBalance
                   ? "border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.15)]"
                   : "border-transparent"
@@ -2011,7 +2011,7 @@ export default function SwapPage() {
             </div>
 
             {/* "You Receive" (Buy) Section */}
-            <div className="w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2">
+            <div className="order-3 w-full bg-[#031C32] rounded-[20px] p-[16px_17px] flex flex-col gap-2">
               <span className="font-geist text-[9px] font-bold text-[#67C94D] tracking-[1.2px] uppercase leading-4">
                 BUY
               </span>
