@@ -1576,11 +1576,48 @@ export default function SwapPage() {
     return formatMarketPrice(targetRate);
   };
 
-  const handleApplyPercentage = (pct: number) => {
-    setAppliedPercentage(pct);
-    setCustomPercentage(formatSignedPercentage(pct));
+  // Positive targets wait for a higher sell price, negative targets wait for a
+  // cheaper buy price. The label follows the sign the user is currently on.
+  const isBuyCheaper =
+    appliedPercentage === null
+      ? limitOrderType === "Limit Buy"
+      : appliedPercentage < 0;
+
+  const applyLimitPercentage = (pct: number) => {
+    const bounded = Math.max(-99.99, Math.min(1000, pct));
+    setAppliedPercentage(bounded);
+    setCustomPercentage(formatSignedPercentage(bounded));
     setPriceType("cap");
-    setLimitPrice(computeLimitPrice(pct));
+    setLimitPrice(computeLimitPrice(bounded));
+  };
+
+  const limitDirectionSign = isBuyCheaper ? -1 : 1;
+
+  const handleToggleLimitDirection = () => {
+    const basePct = appliedPercentage ?? (isBuyCheaper ? -10 : 10);
+    const nextPct = basePct === 0 ? (isBuyCheaper ? 10 : -10) : -basePct;
+    applyLimitPercentage(nextPct);
+  };
+
+  const handleResetToMarket = () => {
+    setPriceType("market");
+    setAppliedPercentage(null);
+    setCustomPercentage("");
+    setIsCustomPercentActive(false);
+
+    const currentPrice =
+      targetTokenLivePrice > 0 ? targetTokenLivePrice : exchangeRate;
+    const currentCap = targetTokenMarketCap;
+
+    setLimitPrice(
+      limitTargetMode === "marketCap"
+        ? currentCap > 0
+          ? toPlainString(Math.round(currentCap).toString())
+          : "0"
+        : currentPrice > 0
+          ? formatMarketPrice(currentPrice)
+          : "0.00",
+    );
   };
 
   const handleCustomPercentageChange = (val: string) => {
@@ -2189,29 +2226,86 @@ export default function SwapPage() {
                     </button>
                   </div>
 
+                  {/* Direction toggle & reset to live market */}
+                  <div className="w-full flex items-center justify-between gap-2 pt-1.5">
+                    <button
+                      type="button"
+                      onClick={handleToggleLimitDirection}
+                      title="Switch between buying cheaper and selling higher"
+                      className="h-6 px-2 rounded-[5px] bg-[#174975] hover:bg-[#1e588b] border border-[#38B9FF]/30 flex items-center gap-1 font-geist text-[10px] sm:text-[11px] font-medium text-[#87DDFF] hover:text-white transition-all cursor-pointer"
+                    >
+                      {isBuyCheaper ? (
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 5v14" />
+                          <path d="m19 12-7 7-7-7" />
+                        </svg>
+                      ) : (
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 19V5" />
+                          <path d="m5 12 7-7 7 7" />
+                        </svg>
+                      )}
+                      {isBuyCheaper ? "Buy cheaper" : "Sell higher"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleResetToMarket}
+                      title="Reset the target to the live market value"
+                      className={`h-6 px-2 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium transition-all cursor-pointer ${
+                        priceType === "market"
+                          ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                          : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
+                      }`}
+                    >
+                      Market
+                    </button>
+                  </div>
+
                   {/* Preset Pills & Custom Percentage Input */}
                   {(() => {
                     const presetPercentages = [10, 20, 50];
                     return (
-                      <div className="w-full flex items-center gap-1 pt-1.5 overflow-x-auto no-scrollbar">
-                        {presetPercentages.map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => {
-                              setIsCustomPercentActive(false);
-                              handleApplyPercentage(pct);
-                            }}
-                            className={`flex-1 h-6 min-w-[32px] px-1 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer ${
-                              appliedPercentage === pct &&
-                              !isCustomPercentActive
-                                ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
-                                : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
-                            }`}
-                          >
-                            {pct > 0 ? `+${pct}%` : `${pct}%`}
-                          </button>
-                        ))}
+                      <div className="w-full flex items-center gap-1 pt-1 overflow-x-auto no-scrollbar">
+                        {presetPercentages.map((pct) => {
+                          const signedPct = limitDirectionSign * pct;
+                          return (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                setIsCustomPercentActive(false);
+                                applyLimitPercentage(signedPct);
+                              }}
+                              className={`flex-1 h-6 min-w-[32px] px-1 rounded-[5px] font-geist text-[10px] sm:text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer ${
+                                appliedPercentage === signedPct &&
+                                !isCustomPercentActive
+                                  ? "bg-[#00C3FE] text-black font-semibold shadow-sm"
+                                  : "bg-[#174975] hover:bg-[#1e588b] text-[#489ECC] hover:text-white"
+                              }`}
+                            >
+                              {`${signedPct > 0 ? "+" : ""}${signedPct}%`}
+                            </button>
+                          );
+                        })}
 
                         {/* Custom Percentage Input Option */}
                         {isCustomPercentActive ? (
@@ -2816,13 +2910,19 @@ export default function SwapPage() {
                     <div className="flex justify-between">
                       <span className="font-inter">
                         {limitTargetMode === "marketCap"
-                          ? "Target Market Cap"
-                          : "Target Price"}
+                          ? `Market Cap (${targetToken.symbol})`
+                          : `Order Price (${targetToken.symbol})`}
                       </span>
                       <span className="font-inter text-white">
                         {limitTargetMode === "marketCap"
-                          ? formatMarketCap(parseFloat(limitPrice) || 0)
-                          : `${limitPrice || exchangeRate.toFixed(2)} ${targetToken.symbol}`}
+                          ? formatMarketCap(
+                              parseFloat(limitPrice) || targetTokenMarketCap,
+                            )
+                          : `$${formatMarketPrice(
+                              parseFloat(limitPrice) ||
+                                targetTokenLivePrice ||
+                                exchangeRate,
+                            )}`}
                       </span>
                     </div>
                     {addSL && stopLossPrice && (

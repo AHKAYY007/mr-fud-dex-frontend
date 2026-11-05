@@ -9,6 +9,7 @@ import {
 } from "@/lib/api/mrfud/client";
 import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
 import { parseUnits } from "viem";
+import { HTTPError } from "ky";
 import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
 import { formatErrorMessage } from "@/lib/utils/errorHandler";
@@ -99,10 +100,23 @@ function normalizeDomain(
 export function useBackendLimitOrders() {
   const { address, isConnected, chainId } = useAccount();
   const isTestnet = chainId === 97;
-  const { isAuthenticated } = useBackendAuth();
+  const { isAuthenticated, authenticate } = useBackendAuth();
   const queryClient = useQueryClient();
   const { signMessageAsync } = useSignMessage();
   const { signTypedDataAsync } = useSignTypedData();
+
+  // A session can expire between connecting and placing the order. ky rejects
+  // non-2xx responses, so both requests sign in again once on a 401 and replay
+  // the request instead of surfacing an authentication error to the user.
+  const postWithSessionRetry = async (request: () => Promise<Response>) => {
+    try {
+      return await request();
+    } catch (error) {
+      const status = error instanceof HTTPError ? error.response.status : null;
+      if (status !== 401 || !(await authenticate())) throw error;
+      return await request();
+    }
+  };
 
   // Query authenticated user's limit orders
   const {
@@ -169,32 +183,37 @@ export function useBackendLimitOrders() {
         params.priceType === "exactOut" ? "exactOut" : "exactIn";
 
       // 1. Prepare order from backend
-      const prepRes = await limitSwapClient.post({
-        path: "/limit-orders/prepare",
-        query: {
-          network: isTestnet ? "testnet" : "mainnet",
-        },
-        json: {
-          makerAsset: params.makerAsset,
-          takerAsset: params.takerAsset,
-          makerAmount: params.makerAmount,
-          takerAmount: params.takerAmount,
-          makerDecimals: params.makerDecimals,
-          takerDecimals: params.takerDecimals,
-          expireTime: params.expireTime,
-          priceType: mappedPriceType,
-          ...(params.priceAdjustmentPercent !== undefined && {
-            priceAdjustmentPercent: params.priceAdjustmentPercent,
-          }),
-          ...(params.targetPrice && { targetPrice: params.targetPrice }),
-          ...(params.targetPriceType && {
-            targetPriceType: params.targetPriceType,
-          }),
-          ...(params.targetTokenSymbol && {
-            targetTokenSymbol: params.targetTokenSymbol,
-          }),
-        },
-      });
+      const preparePayload = {
+        makerAsset: params.makerAsset,
+        takerAsset: params.takerAsset,
+        makerAmount: params.makerAmount,
+        takerAmount: params.takerAmount,
+        makerDecimals: params.makerDecimals,
+        takerDecimals: params.takerDecimals,
+        expireTime: params.expireTime,
+        priceType: mappedPriceType,
+        ...(params.priceAdjustmentPercent !== undefined && {
+          priceAdjustmentPercent: params.priceAdjustmentPercent,
+        }),
+        ...(params.targetPrice && { targetPrice: params.targetPrice }),
+        ...(params.targetPriceType && {
+          targetPriceType: params.targetPriceType,
+        }),
+        ...(params.targetTokenSymbol && {
+          targetTokenSymbol: params.targetTokenSymbol,
+        }),
+      };
+
+      const requestPreparedOrder = () =>
+        limitSwapClient.post({
+          path: "/limit-orders/prepare",
+          query: {
+            network: isTestnet ? "testnet" : "mainnet",
+          },
+          json: preparePayload,
+        });
+
+      const prepRes = await postWithSessionRetry(requestPreparedOrder);
 
       if (!prepRes.ok) {
         throw new Error(
@@ -345,25 +364,30 @@ export function useBackendLimitOrders() {
 
       try {
         // 4. Submit signed limit order
-        const createRes = await limitSwapClient.post({
-          path: "/limit-orders",
-          query: {
-            network: isTestnet ? "testnet" : "mainnet",
-          },
-          json: {
-            orderHash,
-            signature,
-            makerAsset,
-            takerAsset,
-            makerAmount: makerAmountBase,
-            takerAmount: takerAmountBase,
-            expireTime,
-            ...(params.referrer && { referrer: params.referrer }),
-            ...(params.referrerFee !== undefined && {
-              referrerFee: params.referrerFee,
-            }),
-          },
-        });
+        const submitPayload = {
+          orderHash,
+          signature,
+          makerAsset,
+          takerAsset,
+          makerAmount: makerAmountBase,
+          takerAmount: takerAmountBase,
+          expireTime,
+          ...(params.referrer && { referrer: params.referrer }),
+          ...(params.referrerFee !== undefined && {
+            referrerFee: params.referrerFee,
+          }),
+        };
+
+        const requestOrderSubmission = () =>
+          limitSwapClient.post({
+            path: "/limit-orders",
+            query: {
+              network: isTestnet ? "testnet" : "mainnet",
+            },
+            json: submitPayload,
+          });
+
+        const createRes = await postWithSessionRetry(requestOrderSubmission);
 
         if (!createRes.ok) {
           throw new Error(
