@@ -74,7 +74,7 @@ import TransactionLifecycleModal, {
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { fetchOpenOceanSwap } from "@/lib/api/openocean";
-import { pingBackend } from "@/lib/api/mrfud/client";
+import { getHttpStatus, pingBackend } from "@/lib/api/mrfud/client";
 import { formatErrorMessage } from "@/lib/utils/errorHandler";
 import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
 import { recordBackendSwap } from "@/web3/hooks/useBackendSwapHistory";
@@ -88,6 +88,22 @@ function formatSignedPercentage(value: number) {
   if (!Number.isFinite(value) || value === 0) return "0";
   const rounded = Math.round(value * 10) / 10;
   return `${rounded > 0 ? "+" : ""}${rounded}`;
+}
+
+function canReturnWrappedBnb(error: unknown, submissionStarted: boolean) {
+  if (!submissionStarted) return true;
+
+  const status = getHttpStatus(error);
+  if (status !== undefined) {
+    // 408 and 409 can mean the request or order already moved; only a clean
+    // client-side rejection is safe to treat as definite.
+    return status >= 400 && status < 500 && status !== 408 && status !== 409;
+  }
+
+  // No HTTP response means the wallet or client threw. A refusal there is a
+  // definite failure, while anything else is left alone.
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  return message.includes("rejected") || message.includes("denied");
 }
 
 export default function SwapPage() {
@@ -1187,11 +1203,16 @@ export default function SwapPage() {
       id: "limit-order-flow",
     });
 
+    // Only the shortfall wrapped by this attempt may be returned on failure.
+    let wrappedShortfall: bigint | null = null;
+    let orderSubmissionStarted = false;
+
     try {
       // Authenticate first so a rejected signature never costs gas.
       if (!isAuthenticated) {
         const authSuccess = await authenticate();
         if (!authSuccess) {
+          toast.dismiss("limit-order-flow");
           setTxModalStatus("idle");
           setIsSwapping(false);
           return;
@@ -1223,6 +1244,11 @@ export default function SwapPage() {
             value: shortfall,
           });
 
+          // Record the wrapped amount before waiting: if the receipt lookup
+          // times out the deposit may still have mined, and the rollback needs
+          // to know what to return.
+          wrappedShortfall = shortfall;
+
           setTxHash(wrapHash);
           setTxModalStatus("pending");
           setSwapProgress(40);
@@ -1234,6 +1260,7 @@ export default function SwapPage() {
             onReplaced: () => {},
           });
           if (wrapReceipt.status !== "success") {
+            wrappedShortfall = null;
             throw new Error(
               "Could not prepare the BNB required for this order.",
             );
@@ -1347,6 +1374,7 @@ export default function SwapPage() {
             : exchangeRate.toPrecision(4),
         );
 
+      orderSubmissionStarted = true;
       const orderResult = (await createBackendLimitOrder({
         makerAsset: makerAssetAddress,
         takerAsset,
@@ -1409,6 +1437,48 @@ export default function SwapPage() {
       setTxErrorMessage(msg);
       setTxModalStatus("failed");
       toast.error(msg, { id: "limit-order-flow" });
+
+      if (
+        wrappedShortfall !== null &&
+        canReturnWrappedBnb(err, orderSubmissionStarted)
+      ) {
+        try {
+          toast.loading("Returning your wrapped BNB...", {
+            id: "limit-order-rollback",
+          });
+          const unwrapHash = await writeContractAsync({
+            address: wbnbAddress,
+            abi: WBNB_ABI,
+            functionName: "withdraw",
+            args: [wrappedShortfall],
+          });
+          const unwrapReceipt = await publicClient.waitForTransactionReceipt({
+            hash: unwrapHash,
+            timeout: 120_000,
+            pollingInterval: 2_000,
+            onReplaced: () => {},
+          });
+          if (unwrapReceipt.status !== "success") {
+            throw new Error("Unwrap transaction reverted.");
+          }
+          await refetchBalances();
+          toast.success(
+            "Limit order failed, so your wrapped BNB was returned.",
+            { id: "limit-order-rollback" },
+          );
+        } catch {
+          toast.error(
+            "Your limit order failed and the WBNB is still in your wallet. Unwrap it from the swap panel.",
+            { id: "limit-order-rollback" },
+          );
+        }
+      } else if (wrappedShortfall !== null) {
+        toast(
+          "Your order may have reached the server, so WBNB was left in your wallet. Check your open orders before unwrapping.",
+          { id: "limit-order-rollback", icon: "⚠️", duration: 8000 },
+        );
+      }
+
       setIsSwapping(false);
     }
   };

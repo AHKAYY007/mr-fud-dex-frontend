@@ -22,6 +22,11 @@ export async function readApiErrorMessage(
   return message?.trim() || fallback;
 }
 
+/** The upstream HTTP status behind a ky failure, when there is one. */
+export function getHttpStatus(error: unknown) {
+  return error instanceof HTTPError ? error.response.status : undefined;
+}
+
 export const limitSwapKy = ky.create({
   prefix:
     typeof window !== "undefined"
