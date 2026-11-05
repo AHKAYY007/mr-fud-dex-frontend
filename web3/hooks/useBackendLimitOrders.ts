@@ -8,7 +8,7 @@ import {
   readApiErrorMessage,
 } from "@/lib/api/mrfud/client";
 import { useAccount, useSignMessage, useSignTypedData } from "wagmi";
-import { parseUnits } from "viem";
+import { isAddress, isAddressEqual, parseUnits } from "viem";
 import { HTTPError } from "ky";
 import { useBackendAuth } from "./useBackendAuth";
 import toast from "react-hot-toast";
@@ -213,29 +213,58 @@ export function useBackendLimitOrders() {
           json: preparePayload,
         });
 
-      const prepRes = await postWithSessionRetry(requestPreparedOrder);
+      const prepareOrder = async () => {
+        const res = await postWithSessionRetry(requestPreparedOrder);
 
-      if (!prepRes.ok) {
-        throw new Error(
-          await readApiErrorMessage(
-            prepRes,
-            "Failed to prepare limit order with server.",
-          ),
+        if (!res.ok) {
+          throw new Error(
+            await readApiErrorMessage(
+              res,
+              "Failed to prepare limit order with server.",
+            ),
+          );
+        }
+
+        const raw = (await res.json()) as
+          | PreparedLimitOrderResponse
+          | { data?: PreparedLimitOrderResponse; message?: string };
+
+        const order = (
+          raw && typeof raw === "object" && "data" in raw && raw.data
+            ? raw.data
+            : raw
+        ) as PreparedLimitOrderResponse;
+
+        return { rawPrepared: raw, prepared: order };
+      };
+
+      const namesAnotherWallet = (maker?: string) =>
+        Boolean(
+          address &&
+          maker &&
+          isAddress(maker) &&
+          !isAddressEqual(maker, address),
         );
+
+      let { rawPrepared, prepared } = await prepareOrder();
+
+      // A cached server session can belong to the previously connected wallet.
+      // Prepare then names that wallet, and a signature from the currently
+      // connected wallet can never verify against it. Sign in again for the
+      // connected address and prepare once more.
+      if (namesAnotherWallet(prepared.orderMaker)) {
+        if (!(await authenticate())) {
+          throw new Error(
+            "Please sign in with the wallet that is placing the order.",
+          );
+        }
+        ({ rawPrepared, prepared } = await prepareOrder());
+        if (namesAnotherWallet(prepared.orderMaker)) {
+          throw new Error(
+            "Could not refresh your wallet session. Reconnect your wallet and try again.",
+          );
+        }
       }
-
-      const rawPrepared = (await prepRes.json()) as
-        | PreparedLimitOrderResponse
-        | { data?: PreparedLimitOrderResponse; message?: string };
-
-      const prepared = (
-        rawPrepared &&
-        typeof rawPrepared === "object" &&
-        "data" in rawPrepared &&
-        rawPrepared.data
-          ? rawPrepared.data
-          : rawPrepared
-      ) as PreparedLimitOrderResponse;
 
       // Extract EIP-712 typed data if returned
       const rawTypedData =
@@ -282,23 +311,6 @@ export function useBackendLimitOrders() {
       const makerAsset = prepared.makerAsset || params.makerAsset;
       const takerAsset = prepared.takerAsset || params.takerAsset;
 
-      // Fallback deterministic order message matching backend LimitOrderService.messageForOrder
-      const fallbackOrderMessage =
-        `makerAsset:\n${makerAsset}\ntakerAsset:\n${takerAsset}\n` +
-        `makerAmount:\n${makerAmountBase}\ntakerAmount:\n${takerAmountBase}\n` +
-        `expireTime:\n${expireTime}`;
-
-      const messageToSign =
-        typeof prepared?.message === "string" && prepared.message.trim() !== ""
-          ? prepared.message
-          : typeof rawPrepared === "object" &&
-              rawPrepared &&
-              "message" in rawPrepared &&
-              typeof rawPrepared.message === "string" &&
-              rawPrepared.message.trim() !== ""
-            ? rawPrepared.message
-            : undefined;
-
       // 2. Sign prepared message with wallet
       params.onStatusUpdate?.(
         "awaiting_wallet",
@@ -324,15 +336,19 @@ export function useBackendLimitOrders() {
         const domain = normalizeDomain(typedDataObj.domain);
 
         signature = await signTypedDataAsync({
+          account: address,
           domain: domain as any,
           types: typesWithoutDomain as any,
           primaryType: primaryType as any,
           message: typedDataObj.message as any,
         });
       } else {
-        signature = await signMessageAsync({
-          message: messageToSign || fallbackOrderMessage,
-        });
+        // The backend only accepts an EIP-712 signature for mainnet limit
+        // orders. Signing anything else here would fail verification, so stop
+        // with an actionable message instead.
+        throw new Error(
+          "The server did not return signable order data. Please prepare the order again.",
+        );
       }
 
       // 3. Immediately transition to submitting state once signature is obtained
@@ -506,6 +522,7 @@ export function useBackendLimitOrders() {
         const domain = normalizeDomain(typedDataObj.domain);
 
         signature = await signTypedDataAsync({
+          account: address,
           domain: domain as any,
           types: typesWithoutDomain as any,
           primaryType: primaryType as any,

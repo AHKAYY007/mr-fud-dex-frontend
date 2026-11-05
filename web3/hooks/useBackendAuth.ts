@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { getAddress } from "viem";
+import { getAddress, isAddress, isAddressEqual } from "viem";
 import {
   limitSwapClient,
   limitSwapKy,
@@ -37,7 +37,18 @@ export function useBackendAuth() {
         const res = await limitSwapClient.get({
           path: "/auth/session",
         });
-        const data = await res.json();
+        const data: SessionData | null = await res.json();
+        // The cookie can still hold the previous wallet's session after an
+        // account switch. Treat it as signed out so the next limit order
+        // authenticates the wallet that is actually connected.
+        const sessionAddress = data?.address;
+        if (
+          !sessionAddress ||
+          !isAddress(sessionAddress) ||
+          !isAddressEqual(sessionAddress, address)
+        ) {
+          return null;
+        }
         return data;
       } catch {
         return null;
