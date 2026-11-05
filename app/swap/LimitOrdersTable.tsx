@@ -153,6 +153,11 @@ function LimitOrdersTableInternal({
   const [deletingOrderId, setDeletingOrderId] = React.useState<string | null>(
     null,
   );
+  // Backend rows disappear through the query cache, while local mirrors are
+  // only removed from the store after the backend confirms the delete.
+  const [pendingDeleteHashes, setPendingDeleteHashes] = React.useState<
+    Set<string>
+  >(() => new Set());
 
   // Local fallback store
   const storeOrders = useLimitOrderStore((state) => state.orders);
@@ -252,17 +257,23 @@ function LimitOrdersTableInternal({
       });
 
       const backendHashes = new Set(
-        formattedBackend.map((o) => o.backendOrderHash).filter(Boolean),
+        formattedBackend.flatMap((o) =>
+          o.backendOrderHash ? [o.backendOrderHash.toLowerCase()] : [],
+        ),
       );
 
-      const nonDuplicateLocal = safeLocal.filter(
-        (lo) => !lo.orderHash || !backendHashes.has(lo.orderHash),
-      );
+      const nonDuplicateLocal = safeLocal.filter((lo) => {
+        const orderHash = lo.orderHash?.toLowerCase();
+        if (!orderHash) return true;
+        return (
+          !backendHashes.has(orderHash) && !pendingDeleteHashes.has(orderHash)
+        );
+      });
 
       return [...formattedBackend, ...nonDuplicateLocal].sort(
         (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
       );
-    }, [backendOrders, localOrders, address]);
+    }, [backendOrders, localOrders, address, pendingDeleteHashes]);
 
   const handleCancel = async (
     order: LimitOrder & { backendOrderHash?: string; orderId?: number },
@@ -291,23 +302,35 @@ function LimitOrdersTableInternal({
   const handleDelete = async (
     order: LimitOrder & { backendOrderHash?: string; orderId?: number },
   ) => {
-    const targetKey = order.backendOrderHash ?? order.id;
-    setDeletingOrderId(targetKey);
+    // Purely local orders have no backend counterpart, so removing them is the
+    // whole operation.
+    if (!order.backendOrderHash) {
+      removeLocalOrder(order.id);
+      toast.success("Order removed from history.");
+      return;
+    }
+
+    const orderHash = order.backendOrderHash;
+    const normalizedHash = orderHash.toLowerCase();
+    setDeletingOrderId(orderHash);
+    setPendingDeleteHashes((current) => new Set(current).add(normalizedHash));
+
     try {
-      if (order.backendOrderHash) {
-        await deleteBackendOrder(order.backendOrderHash);
-        for (const localOrder of localOrders) {
-          if (localOrder.orderHash === order.backendOrderHash) {
-            removeLocalOrder(localOrder.id);
-          }
+      await deleteBackendOrder(orderHash);
+      for (const localOrder of localOrders) {
+        if (localOrder.orderHash?.toLowerCase() === normalizedHash) {
+          removeLocalOrder(localOrder.id);
         }
-      } else {
-        removeLocalOrder(order.id);
-        toast.success("Order removed from history.");
       }
     } catch {
-      // Error toast is handled in hook
+      // The hook shows the error. Clearing the pending hash restores the local
+      // mirror, and the mutation restores the cached backend row.
     } finally {
+      setPendingDeleteHashes((current) => {
+        const next = new Set(current);
+        next.delete(normalizedHash);
+        return next;
+      });
       setDeletingOrderId(null);
     }
   };

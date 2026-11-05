@@ -97,6 +97,10 @@ function normalizeDomain(
   };
 }
 
+function matchesOrderHash(order: BackendLimitOrder, normalizedHash: string) {
+  return order.orderHash?.toLowerCase() === normalizedHash;
+}
+
 export function useBackendLimitOrders() {
   const { address, isConnected, chainId } = useAccount();
   const isTestnet = chainId === 97;
@@ -589,13 +593,42 @@ export function useBackendLimitOrders() {
       }
       return res.json().catch(() => undefined);
     },
-    onSuccess: () => {
-      toast.success("Order removed from history.");
-      queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
+    onMutate: async (orderHash) => {
+      // Drop the row as soon as the button is clicked, then reconcile with the
+      // server. Only the current wallet/network list is touched.
+      const queryKey = ["backend-limit-orders", address, isTestnet] as const;
+      await queryClient.cancelQueries({ queryKey });
+      const normalized = orderHash.toLowerCase();
+      const removed = queryClient
+        .getQueryData<BackendLimitOrder[]>(queryKey)
+        ?.find((order) => matchesOrderHash(order, normalized));
+
+      queryClient.setQueryData<BackendLimitOrder[]>(queryKey, (current) =>
+        current?.filter((order) => !matchesOrderHash(order, normalized)),
+      );
+      return { queryKey, removed };
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, orderHash, context) => {
+      const normalized = orderHash.toLowerCase();
+      const removed = context?.removed;
+      const queryKey = context?.queryKey;
+      if (removed && queryKey) {
+        queryClient.setQueryData<BackendLimitOrder[]>(queryKey, (current) => {
+          if (!current) return current;
+          const alreadyThere = current.some((item) =>
+            matchesOrderHash(item, normalized),
+          );
+          return alreadyThere ? current : [removed, ...current];
+        });
+      }
       const msg = formatErrorMessage(err, "Failed to delete order history.");
       toast.error(msg);
+    },
+    onSuccess: () => {
+      toast.success("Order removed from history.");
+      queryClient.invalidateQueries({
+        queryKey: ["backend-limit-orders", address, isTestnet],
+      });
     },
   });
 
