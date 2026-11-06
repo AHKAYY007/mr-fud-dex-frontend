@@ -1182,6 +1182,11 @@ export default function SwapPage() {
       return;
     }
 
+    if (!isCorrectNetwork) {
+      await switchToBsc();
+      return;
+    }
+
     const wbnbAddress = getAddress(CONSTANTS.WBNB_CONTRACT_ADDRESS);
     const limitSpender = getAddress(
       CONSTANTS.KYBERSWAP_BSC_LIMIT_ORDER_ADDRESS,
