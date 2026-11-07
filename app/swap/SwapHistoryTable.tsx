@@ -35,8 +35,10 @@ export default function SwapHistoryTable({
   const { address } = useAccount();
   const { data: backendTransactions, isLoading } =
     useBackendSwapHistory(address);
-  const { mutate: deleteRecord, isPending: isDeleting } =
-    useDeleteBackendSwapRecord(address);
+  const { mutate: deleteRecord } = useDeleteBackendSwapRecord(address);
+  const [deletingTxHash, setDeletingTxHash] = React.useState<string | null>(
+    null,
+  );
 
   const userTransactions = React.useMemo(() => {
     const list = backendTransactions || [];
@@ -49,8 +51,16 @@ export default function SwapHistoryTable({
   };
 
   const handleDelete = (txHash: string) => {
-    if (!address) return;
-    deleteRecord({ txHash, walletAddress: address, chainId: 56 });
+    if (!address || deletingTxHash) return;
+    setDeletingTxHash(txHash);
+    deleteRecord(
+      { txHash, walletAddress: address, chainId: 56 },
+      {
+        onSettled: () => {
+          setDeletingTxHash(null);
+        },
+      },
+    );
   };
 
   return (
@@ -222,17 +232,15 @@ export default function SwapHistoryTable({
                       </svg>
                     </button>
 
-                    {isUnsuccessful && (
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(tx.txHash)}
-                        disabled={isDeleting}
-                        title="Delete this failed or cancelled transaction from history"
-                        className="h-5 px-1.5 rounded-full bg-red-500/20 hover:bg-red-500/30 active:scale-95 flex items-center justify-center text-red-300 transition-all cursor-pointer font-['Inter'] text-[9px] font-medium disabled:opacity-50"
-                      >
-                        Delete
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(tx.txHash)}
+                      disabled={deletingTxHash === tx.txHash}
+                      title="Delete this transaction from history"
+                      className="h-5 px-1.5 rounded-full bg-red-500/20 hover:bg-red-500/30 active:scale-95 flex items-center justify-center text-red-300 transition-all cursor-pointer font-['Inter'] text-[9px] font-medium disabled:opacity-50"
+                    >
+                      {deletingTxHash === tx.txHash ? "Deleting..." : "Delete"}
+                    </button>
                   </div>
                 </div>
               </div>
