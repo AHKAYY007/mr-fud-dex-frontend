@@ -158,7 +158,6 @@ function LimitOrdersTableInternal({
   const [pendingDeleteHashes, setPendingDeleteHashes] = React.useState<
     Set<string>
   >(() => new Set());
-
   // Local fallback store
   const storeOrders = useLimitOrderStore((state) => state.orders);
   const cancelLocalOrder = useLimitOrderStore((state) => state.cancelOrder);
@@ -173,6 +172,12 @@ function LimitOrdersTableInternal({
         o.walletAddress.toLowerCase() === normalized,
     );
   }, [storeOrders, address]);
+
+  const currentTimestamp = React.useSyncExternalStore(
+    () => () => {},
+    () => Date.now(),
+    () => 0,
+  );
 
   // Combine backend orders with local orders
   const allOrders: Array<LimitOrder & { backendOrderHash?: string }> =
@@ -228,6 +233,54 @@ function LimitOrdersTableInternal({
           }
         }
 
+        let status: LimitOrder["status"] = "open";
+        const normalizedStatus =
+          typeof bo.status === "string" ? bo.status.toLowerCase() : bo.status;
+        if (
+          normalizedStatus === "filled" ||
+          normalizedStatus === 2 ||
+          normalizedStatus === "completed"
+        ) {
+          status = "filled";
+        } else if (normalizedStatus === "expired") {
+          status = "expired";
+        } else if (
+          normalizedStatus === "cancelled" ||
+          normalizedStatus === "canceled" ||
+          normalizedStatus === 3
+        ) {
+          status = "cancelled";
+        } else if (
+          normalizedStatus === "open" ||
+          normalizedStatus === "active" ||
+          normalizedStatus === "submitted" ||
+          normalizedStatus === 1
+        ) {
+          // Check if timestamp already passed the expiry time
+          if (rawExpiry && currentTimestamp > 0) {
+            const num = Number(rawExpiry);
+            const expiryTimestampMs =
+              !isNaN(num) && num > 0
+                ? num > 10_000_000_000
+                  ? num
+                  : num * 1000
+                : new Date(rawExpiry).getTime();
+            if (
+              !isNaN(expiryTimestampMs) &&
+              expiryTimestampMs > 0 &&
+              expiryTimestampMs <= currentTimestamp
+            ) {
+              status = "expired";
+            } else {
+              status = "open";
+            }
+          } else {
+            status = "open";
+          }
+        } else {
+          status = "cancelled";
+        }
+
         return {
           id: bo.orderHash || String(bo.id || `be-order-${idx}`),
           orderId: extractedOrderId,
@@ -246,34 +299,65 @@ function LimitOrdersTableInternal({
           targetPriceType: bo.targetPriceType,
           targetTokenSymbol: bo.targetTokenSymbol,
           expiry: expiryStr,
-          status:
-            bo.status === "open" || bo.status === 1
-              ? "open"
-              : bo.status === "filled" || bo.status === 2
-                ? "filled"
-                : "cancelled",
+          status,
           createdAt: typeof bo.createdAt === "number" ? bo.createdAt : 0,
         };
       });
 
       const backendHashes = new Set(
-        formattedBackend.flatMap((o) =>
-          o.backendOrderHash ? [o.backendOrderHash.toLowerCase()] : [],
-        ),
+        formattedBackend.flatMap((o) => {
+          if (!o.backendOrderHash) return [];
+          const lower = o.backendOrderHash.toLowerCase();
+          const clean = lower.replace(/^0x/, "");
+          return [lower, `0x${clean}`, clean];
+        }),
       );
 
-      const nonDuplicateLocal = safeLocal.filter((lo) => {
-        const orderHash = lo.orderHash?.toLowerCase();
-        if (!orderHash) return true;
-        return (
-          !backendHashes.has(orderHash) && !pendingDeleteHashes.has(orderHash)
-        );
-      });
+      const nonDuplicateLocal = safeLocal
+        .filter((lo) => {
+          const orderHash = lo.orderHash?.toLowerCase();
+          if (!orderHash) return true;
+          const clean = orderHash.replace(/^0x/, "");
+          return (
+            !backendHashes.has(orderHash) &&
+            !backendHashes.has(`0x${clean}`) &&
+            !backendHashes.has(clean) &&
+            !pendingDeleteHashes.has(orderHash) &&
+            !pendingDeleteHashes.has(`0x${clean}`) &&
+            !pendingDeleteHashes.has(clean)
+          );
+        })
+        .map((lo) => {
+          // Also check if any standalone local order has passed its expiry
+          if (lo.status === "open" && lo.expiry && currentTimestamp > 0) {
+            const num = Number(lo.expiry);
+            const expiryTimestampMs =
+              !isNaN(num) && num > 0
+                ? num > 10_000_000_000
+                  ? num
+                  : num * 1000
+                : new Date(lo.expiry).getTime();
+            if (
+              !isNaN(expiryTimestampMs) &&
+              expiryTimestampMs > 0 &&
+              expiryTimestampMs <= currentTimestamp
+            ) {
+              return { ...lo, status: "expired" as const };
+            }
+          }
+          return lo;
+        });
 
       return [...formattedBackend, ...nonDuplicateLocal].sort(
         (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
       );
-    }, [backendOrders, localOrders, address, pendingDeleteHashes]);
+    }, [
+      backendOrders,
+      localOrders,
+      address,
+      pendingDeleteHashes,
+      currentTimestamp,
+    ]);
 
   const handleCancel = async (
     order: LimitOrder & { backendOrderHash?: string; orderId?: number },
@@ -424,6 +508,13 @@ function LimitOrdersTableInternal({
                         <span className="w-1 h-1 rounded-full bg-[#F0F0F0]" />
                         <span className="font-['Geist'] text-[9px] text-[#F0F0F0] font-normal leading-none">
                           Filled
+                        </span>
+                      </div>
+                    ) : order.status === "expired" ? (
+                      <div className="border border-amber-500/50 rounded-[90px] px-2 py-0.5 flex items-center gap-1">
+                        <span className="w-1 h-1 rounded-full bg-amber-400" />
+                        <span className="font-['Geist'] text-[9px] text-amber-400 font-normal leading-none">
+                          Expired
                         </span>
                       </div>
                     ) : (
