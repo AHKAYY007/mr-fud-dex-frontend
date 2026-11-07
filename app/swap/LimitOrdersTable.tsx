@@ -173,11 +173,14 @@ function LimitOrdersTableInternal({
     );
   }, [storeOrders, address]);
 
-  const currentTimestamp = React.useSyncExternalStore(
-    () => () => {},
-    () => Date.now(),
-    () => 0,
-  );
+  const [currentTimestamp, setCurrentTimestamp] = React.useState<number>(0);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setCurrentTimestamp(Date.now());
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [backendOrders, localOrders]);
 
   // Combine backend orders with local orders
   const allOrders: Array<LimitOrder & { backendOrderHash?: string }> =
