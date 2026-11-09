@@ -74,7 +74,11 @@ import TransactionLifecycleModal, {
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import { fetchOpenOceanSwap } from "@/lib/api/openocean";
-import { getHttpStatus, pingBackend } from "@/lib/api/mrfud/client";
+import {
+  getHttpStatus,
+  pingBackend,
+  subscribeServerWake,
+} from "@/lib/api/mrfud/client";
 import { formatErrorMessage } from "@/lib/utils/errorHandler";
 import { useLiveTokenPrices } from "@/web3/hooks/useLiveTokenPrices";
 import { recordBackendSwap } from "@/web3/hooks/useBackendSwapHistory";
@@ -448,10 +452,14 @@ export default function SwapPage() {
   // Backend SIWE Session Authentication & DB Limit Orders
   const { isAuthenticated, authenticate } = useBackendAuth();
   const { createOrder: createBackendLimitOrder } = useBackendLimitOrders();
+  const [isServerWakingUp, setIsServerWakingUp] = useState<boolean>(false);
 
   // Ping serverless backend as soon as swap page is visited so it wakes early
   useEffect(() => {
     void pingBackend();
+    return subscribeServerWake((waking) => {
+      setIsServerWakingUp(waking);
+    });
   }, []);
 
   // Limit specific options
@@ -1215,7 +1223,10 @@ export default function SwapPage() {
     try {
       // Authenticate first so a rejected signature never costs gas.
       if (!isAuthenticated) {
-        const authSuccess = await authenticate();
+        toast.loading("Connecting to server...", {
+          id: "limit-order-flow",
+        });
+        const authSuccess = await authenticate({ silent: true });
         if (!authSuccess) {
           toast.dismiss("limit-order-flow");
           setTxModalStatus("idle");
@@ -1964,6 +1975,9 @@ export default function SwapPage() {
                   inputMode="decimal"
                   placeholder="0.00"
                   value={sellAmount}
+                  onFocus={() => {
+                    void pingBackend();
+                  }}
                   onChange={(e) => {
                     const raw = e.target.value.replace(/[^0-9.]/g, "");
                     const parts = raw.split(".");
@@ -2915,7 +2929,11 @@ export default function SwapPage() {
             <SwipeActionButton
               label={activeTab === "limit" ? "Create Limit Order" : "Swap"}
               pendingLabel={
-                activeTab === "limit" ? "Creating Order..." : "Swapping..."
+                isServerWakingUp
+                  ? "Connecting to server..."
+                  : activeTab === "limit"
+                    ? "Creating Order..."
+                    : "Swapping..."
               }
               onAction={handleAction}
               isPending={isSwapping}

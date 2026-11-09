@@ -72,82 +72,93 @@ export function useBackendAuth() {
 
   const isAuthenticated = Boolean(session);
 
-  const authenticate = useCallback(async () => {
-    if (!isConnected || !address) {
-      toast.error("Please connect your wallet first.");
-      return false;
-    }
-
-    let activeChainId = chainId;
-    if (!isSupportedBackendChainId(activeChainId)) {
-      if (switchChainAsync) {
-        try {
-          const switchedChain = await switchChainAsync({ chainId: bsc.id });
-          activeChainId = switchedChain?.id ?? bsc.id;
-        } catch {
-          toast.error(
-            "Please switch to BNB Chain to authenticate with the backend.",
-          );
-          return false;
+  const authenticate = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!isConnected || !address) {
+        if (!options?.silent) {
+          toast.error("Please connect your wallet first.");
         }
-      } else {
-        toast.error("Unsupported network. Please switch to BNB Chain.");
         return false;
       }
-    }
 
-    setIsAuthenticating(true);
-    try {
-      const challengeRes = await limitSwapClient.post({
-        path: "/auth/challenge",
-        json: {
-          address: getAddress(address),
-          chainId: activeChainId || bsc.id,
-          domain: window.location.host,
-          uri: window.location.origin,
-        },
-      });
-
-      const challengeData = await challengeRes.json();
-      const messageToSign = challengeData.message;
-
-      if (!messageToSign) {
-        throw new Error("Failed to obtain challenge message from server.");
+      let activeChainId = chainId;
+      if (!isSupportedBackendChainId(activeChainId)) {
+        if (switchChainAsync) {
+          try {
+            const switchedChain = await switchChainAsync({ chainId: bsc.id });
+            activeChainId = switchedChain?.id ?? bsc.id;
+          } catch {
+            if (!options?.silent) {
+              toast.error(
+                "Please switch to BNB Chain to authenticate with the backend.",
+              );
+            }
+            return false;
+          }
+        } else {
+          if (!options?.silent) {
+            toast.error("Unsupported network. Please switch to BNB Chain.");
+          }
+          return false;
+        }
       }
 
-      const signature = await signMessageAsync({ message: messageToSign });
+      setIsAuthenticating(true);
+      try {
+        const challengeRes = await limitSwapClient.post({
+          path: "/auth/challenge",
+          json: {
+            address: getAddress(address),
+            chainId: activeChainId || bsc.id,
+            domain: window.location.host,
+            uri: window.location.origin,
+          },
+        });
 
-      await limitSwapClient.post({
-        path: "/auth/verify",
-        json: {
-          message: messageToSign,
-          signature,
-        },
-      });
+        const challengeData = await challengeRes.json();
+        const messageToSign = challengeData.message;
 
-      await queryClient.invalidateQueries({
-        queryKey: ["backend-auth-session"],
-      });
-      toast.success("Wallet authenticated with Limit Swap backend!");
-      return true;
-    } catch (err: unknown) {
-      const msg = formatErrorMessage(
-        err,
-        "Authentication failed. Please verify the request in your wallet and try again.",
-      );
-      toast.error(msg);
-      return false;
-    } finally {
-      setIsAuthenticating(false);
-    }
-  }, [
-    isConnected,
-    address,
-    chainId,
-    switchChainAsync,
-    signMessageAsync,
-    queryClient,
-  ]);
+        if (!messageToSign) {
+          throw new Error("Failed to obtain challenge message from server.");
+        }
+
+        const signature = await signMessageAsync({ message: messageToSign });
+
+        await limitSwapClient.post({
+          path: "/auth/verify",
+          json: {
+            message: messageToSign,
+            signature,
+          },
+        });
+
+        await queryClient.invalidateQueries({
+          queryKey: ["backend-auth-session"],
+        });
+        toast.success("Wallet authenticated with Limit Swap backend!");
+        return true;
+      } catch (err: unknown) {
+        if (!options?.silent) {
+          const msg = formatErrorMessage(
+            err,
+            "Authentication failed. Please verify the request in your wallet and try again.",
+          );
+          toast.error(msg);
+        }
+        return false;
+      } finally {
+        setIsAuthenticating(false);
+      }
+    },
+    [
+      isConnected,
+      address,
+      chainId,
+      switchChainAsync,
+      signMessageAsync,
+      queryClient,
+    ],
+  );
 
   const signOut = useCallback(async () => {
     await performBackendLogout(queryClient, address);

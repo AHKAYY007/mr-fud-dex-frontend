@@ -435,14 +435,9 @@ export function useBackendLimitOrders() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["backend-limit-orders"] });
     },
-    onError: (err: unknown) => {
-      const msg = formatErrorMessage(
-        err,
-        "Failed to submit limit order. Please check your token balances and try again.",
-      );
-      toast.error(msg, {
-        id: "limit-order-progress",
-      });
+    onError: () => {
+      // The parent action handler in performLimitOrder manages user-facing error feedback.
+      toast.dismiss("limit-order-progress");
     },
   });
 

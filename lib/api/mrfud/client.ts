@@ -27,6 +27,70 @@ export function getHttpStatus(error: unknown) {
   return error instanceof HTTPError ? error.response.status : undefined;
 }
 
+export type ServerWakeListener = (isWaking: boolean) => void;
+const wakeListeners = new Set<ServerWakeListener>();
+let activeWakeCount = 0;
+
+export function subscribeServerWake(listener: ServerWakeListener) {
+  wakeListeners.add(listener);
+  listener(activeWakeCount > 0);
+  return () => {
+    wakeListeners.delete(listener);
+  };
+}
+
+export function isServerWaking() {
+  return activeWakeCount > 0;
+}
+
+function notifyWakeState(waking: boolean) {
+  for (const listener of wakeListeners) {
+    try {
+      listener(waking);
+    } catch {
+      // Ignore listener errors
+    }
+  }
+}
+
+function markWakeStart() {
+  activeWakeCount += 1;
+  if (activeWakeCount === 1) {
+    notifyWakeState(true);
+  }
+}
+
+function markWakeEnd() {
+  if (activeWakeCount > 0) {
+    activeWakeCount -= 1;
+    if (activeWakeCount === 0) {
+      notifyWakeState(false);
+    }
+  }
+}
+
+const WAKE_STATUS_CODES = new Set([502, 503, 504]);
+
+function isWakeRelatedError(error: unknown) {
+  if (error instanceof HTTPError && error.response) {
+    return WAKE_STATUS_CODES.has(error.response.status);
+  }
+  if (error instanceof TimeoutError) {
+    return true;
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toLowerCase();
+    return (
+      msg.includes("network error") ||
+      msg.includes("failed to fetch") ||
+      msg.includes("bad gateway") ||
+      msg.includes("gateway timeout") ||
+      msg.includes("service unavailable")
+    );
+  }
+  return false;
+}
+
 export const limitSwapKy = ky.create({
   prefix:
     typeof window !== "undefined"
@@ -36,24 +100,41 @@ export const limitSwapKy = ky.create({
   headers: {
     Accept: "application/json",
   },
-  timeout: 45000,
+  timeout: 30000,
   retry: {
-    limit: 5,
+    limit: 6,
     methods: ["get", "post", "put", "delete", "patch"],
     statusCodes: [408, 500, 502, 503, 504],
     retryOnTimeout: true,
     delay: (attemptCount) => {
-      const baseDelay = Math.min(1000 * Math.pow(2, attemptCount - 1), 6000);
-      const jitter = Math.floor(Math.random() * 300);
+      const baseDelay = Math.min(1000 * Math.pow(1.8, attemptCount - 1), 5000);
+      const jitter = Math.floor(Math.random() * 250);
       return baseDelay + jitter;
     },
   },
   hooks: {
+    beforeRetry: [
+      ({ error }) => {
+        if (isWakeRelatedError(error)) {
+          markWakeStart();
+        }
+      },
+    ],
+    afterResponse: [
+      () => {
+        if (activeWakeCount > 0) {
+          activeWakeCount = 0;
+          notifyWakeState(false);
+        }
+      },
+    ],
     beforeError: [
       async ({ error }) => {
+        markWakeEnd();
+
         if (error instanceof TimeoutError) {
           error.message =
-            "The server took too long to respond while waking up. Please try again.";
+            "The server took too long to respond. Please check your connection and try again.";
           return error;
         }
 
@@ -88,7 +169,7 @@ export const limitSwapKy = ky.create({
 
           if (status === 502 || status === 503 || status === 504) {
             error.message =
-              "Limit Swap backend is waking up from idle. Please retry shortly.";
+              "The server is taking longer than expected to respond. Please try again in a few moments.";
             return error;
           }
         }

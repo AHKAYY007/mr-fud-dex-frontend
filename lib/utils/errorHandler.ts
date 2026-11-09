@@ -64,7 +64,7 @@ export function formatErrorMessage(
     lower.includes("bad gateway") ||
     lower.includes("service unavailable")
   ) {
-    return "Limit Swap server is warming up from idle. Please retry in a few moments.";
+    return "The server took too long to respond. Please try again in a few moments.";
   }
 
   // Slippage / price movement
