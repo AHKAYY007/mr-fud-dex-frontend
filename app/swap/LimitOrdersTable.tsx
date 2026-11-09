@@ -45,7 +45,8 @@ function formatOrderAmount(amount?: string, decimals = 18) {
 
 function formatOrderTimestamp(timestamp?: number) {
   if (!timestamp) return "";
-  const d = new Date(timestamp);
+  const ms = timestamp > 10_000_000_000 ? timestamp : timestamp * 1000;
+  const d = new Date(ms);
   if (isNaN(d.getTime())) return "";
   const day = d.getDate();
   const months = [
@@ -284,6 +285,20 @@ function LimitOrdersTableInternal({
           status = "cancelled";
         }
 
+        let createdAtMs = 0;
+        const rawCreatedAt = bo.createdAt;
+        if (rawCreatedAt !== undefined && rawCreatedAt !== null) {
+          const num = Number(rawCreatedAt);
+          if (!isNaN(num) && num > 0) {
+            createdAtMs = num > 10_000_000_000 ? num : num * 1000;
+          } else {
+            const parsed = new Date(rawCreatedAt).getTime();
+            if (!isNaN(parsed) && parsed > 0) {
+              createdAtMs = parsed;
+            }
+          }
+        }
+
         return {
           id: bo.orderHash || String(bo.id || `be-order-${idx}`),
           orderId: extractedOrderId,
@@ -303,7 +318,7 @@ function LimitOrdersTableInternal({
           targetTokenSymbol: bo.targetTokenSymbol,
           expiry: expiryStr,
           status,
-          createdAt: typeof bo.createdAt === "number" ? bo.createdAt : 0,
+          createdAt: createdAtMs,
         };
       });
 
