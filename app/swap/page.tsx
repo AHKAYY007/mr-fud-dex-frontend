@@ -110,6 +110,20 @@ function canReturnWrappedBnb(error: unknown, submissionStarted: boolean) {
   return message.includes("rejected") || message.includes("denied");
 }
 
+const formatUsdValue = (val: number) => {
+  if (!Number.isFinite(val) || val <= 0) return "0.00";
+  if (val >= 1) {
+    return val.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+  if (val >= 0.01) {
+    return val.toFixed(2);
+  }
+  return toPlainString(Number(val.toPrecision(4)));
+};
+
 export default function SwapPage() {
   const { isConnected, address, chainId } = useAccount();
   const { price: bnbPriceUSD } = useBNBPriceContext();
@@ -631,9 +645,13 @@ export default function SwapPage() {
       const val = parsed * rate;
       return toPlainString(val >= 1 ? val.toFixed(4) : val.toString());
     }
-    return toPlainString(
-      liveEstimatedReceive || (parsed * exchangeRate).toFixed(4),
-    );
+    const fallbackVal =
+      exchangeRate > 0
+        ? parsed * exchangeRate >= 1
+          ? (parsed * exchangeRate).toFixed(4)
+          : toPlainString(Number((parsed * exchangeRate).toPrecision(6)))
+        : "";
+    return toPlainString(liveEstimatedReceive || fallbackVal);
   }, [
     sellAmount,
     isDirectWrap,
@@ -678,13 +696,13 @@ export default function SwapPage() {
   const sellValueUSD = useMemo(() => {
     const parsed = parseFloat(sellAmount);
     if (isNaN(parsed) || parsed <= 0) return "0.00";
-    return (parsed * sellTokenLivePrice).toFixed(2);
+    return formatUsdValue(parsed * sellTokenLivePrice);
   }, [sellAmount, sellTokenLivePrice]);
 
   const buyValueUSD = useMemo(() => {
     const parsed = parseFloat(estimatedReceive);
     if (isNaN(parsed) || parsed <= 0) return "0.00";
-    return (parsed * buyTokenLivePrice).toFixed(2);
+    return formatUsdValue(parsed * buyTokenLivePrice);
   }, [estimatedReceive, buyTokenLivePrice]);
 
   const alternateLimitCap = useMemo(() => {

@@ -8,6 +8,7 @@ import PancakeRouterABI from "@/web3/ABIs/pancake-swap-v2-router-abi.json";
 import BondingCurveABI from "@/web3/ABIs/bonding-curve.json";
 import { TokenItem, NATIVE_BNB_ADDRESS } from "@/app/swap/TokenSelectorModal";
 import { fetchOpenOceanQuote } from "@/lib/api/openocean";
+import { toPlainString } from "@/lib/utils";
 
 export interface SwapQuoteResult {
   estimatedReceive: string;
@@ -231,19 +232,33 @@ export function useSwapQuote(
           })) as bigint;
 
           const formattedOut = formatUnits(tokensOut, buyToken.decimals || 18);
-          const rate = parseFloat(formattedOut) / parsedAmount;
+          const outNumEst = parseFloat(formattedOut);
+          const rate = outNumEst / parsedAmount;
 
           const slippageFactor = BigInt(
             Math.floor((100 - curveEffectiveSlippage) * 1000),
           );
           const minOutBigInt = (tokensOut * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
-          const minOut = parseFloat(
+          const outNumMin = parseFloat(
             formatUnits(minOutBigInt, buyToken.decimals || 18),
-          ).toFixed(4);
+          );
+          const minOut =
+            outNumMin > 0
+              ? outNumMin >= 1
+                ? outNumMin.toFixed(4)
+                : toPlainString(Number(outNumMin.toPrecision(6)))
+              : "0.00";
+
+          const estReceive =
+            outNumEst > 0
+              ? outNumEst >= 1
+                ? outNumEst.toFixed(4)
+                : toPlainString(Number(outNumEst.toPrecision(6)))
+              : "0.00";
 
           return {
-            estimatedReceive: parseFloat(formattedOut).toFixed(4),
+            estimatedReceive: estReceive,
             priceImpact: 0.1,
             effectiveSlippage: curveEffectiveSlippage,
             exchangeRate: rate,
@@ -261,17 +276,31 @@ export function useSwapQuote(
           })) as bigint;
 
           const formattedOut = formatUnits(ethOut, 18);
-          const rate = parseFloat(formattedOut) / parsedAmount;
+          const outNumEst = parseFloat(formattedOut);
+          const rate = outNumEst / parsedAmount;
 
           const slippageFactor = BigInt(
             Math.floor((100 - curveEffectiveSlippage) * 1000),
           );
           const minOutBigInt = (ethOut * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
-          const minOut = parseFloat(formatUnits(minOutBigInt, 18)).toFixed(4);
+          const outNumMin = parseFloat(formatUnits(minOutBigInt, 18));
+          const minOut =
+            outNumMin > 0
+              ? outNumMin >= 1
+                ? outNumMin.toFixed(4)
+                : toPlainString(Number(outNumMin.toPrecision(6)))
+              : "0.00";
+
+          const estReceive =
+            outNumEst > 0
+              ? outNumEst >= 1
+                ? outNumEst.toFixed(4)
+                : toPlainString(Number(outNumEst.toPrecision(6)))
+              : "0.00";
 
           return {
-            estimatedReceive: parseFloat(formattedOut).toFixed(4),
+            estimatedReceive: estReceive,
             priceImpact: 0.1,
             effectiveSlippage: curveEffectiveSlippage,
             exchangeRate: rate,
@@ -347,17 +376,25 @@ export function useSwapQuote(
           const minOutBigInt =
             (BigInt(ooData.outAmount) * slippageFactor) / BigInt(100000);
           const minOutStr = minOutBigInt.toString();
-          const minOut = parseFloat(
+          const outNumMin = parseFloat(
             formatUnits(minOutBigInt, buyToken.decimals || 18),
-          ).toFixed(4);
+          );
+          const minOut =
+            outNumMin > 0
+              ? outNumMin >= 1
+                ? outNumMin.toFixed(4)
+                : toPlainString(Number(outNumMin.toPrecision(6)))
+              : "0.00";
+
+          const estReceive =
+            outNum > 0
+              ? outNum >= 1
+                ? outNum.toFixed(4)
+                : toPlainString(Number(outNum.toPrecision(6)))
+              : "0.00";
 
           return {
-            estimatedReceive:
-              outNum > 0
-                ? outNum < 0.0001
-                  ? "<0.0001"
-                  : outNum.toFixed(4)
-                : "0.00",
+            estimatedReceive: estReceive,
             priceImpact: Number(impact.toFixed(2)),
             effectiveSlippage: finalSlippage,
             exchangeRate: rate,
@@ -429,9 +466,15 @@ export function useSwapQuote(
       const slippageFactor = BigInt(Math.floor((100 - finalSlippage) * 1000));
       const minOutBigInt = (finalAmountOut * slippageFactor) / BigInt(100000);
       const minOutStr = minOutBigInt.toString();
-      const minOut = parseFloat(
+      const outNumMin = parseFloat(
         formatUnits(minOutBigInt, buyToken.decimals || 18),
-      ).toFixed(4);
+      );
+      const minOut =
+        outNumMin > 0
+          ? outNumMin >= 1
+            ? outNumMin.toFixed(4)
+            : toPlainString(Number(outNumMin.toPrecision(6)))
+          : "0.00";
 
       const pathSymbols = dexPath.map((addr) => {
         if (addr.toLowerCase() === sellAddress.toLowerCase())
@@ -441,13 +484,15 @@ export function useSwapQuote(
         return "WBNB";
       });
 
+      const estReceive =
+        outNum > 0
+          ? outNum >= 1
+            ? outNum.toFixed(4)
+            : toPlainString(Number(outNum.toPrecision(6)))
+          : "0.00";
+
       return {
-        estimatedReceive:
-          outNum > 0
-            ? outNum < 0.0001
-              ? "<0.0001"
-              : outNum.toFixed(4)
-            : "0.00",
+        estimatedReceive: estReceive,
         priceImpact: Number(impact.toFixed(2)),
         effectiveSlippage: finalSlippage,
         exchangeRate: rate,
