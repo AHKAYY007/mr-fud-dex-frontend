@@ -327,6 +327,7 @@ export function useSwapQuote(
             ? "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
             : buyAddress,
           amount: debouncedSellAmount,
+          inTokenDecimals: sellToken.decimals || 18,
           slippage: initialSlippage,
           account: userAddress,
         });
