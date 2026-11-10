@@ -221,7 +221,8 @@ export default function SwapPage() {
     txData,
     txValue,
     isRateLimited,
-    isLoading: isQuoteLoading,
+    isLoading: isQuoteLoadingOnly,
+    isDebouncing: isQuoteDebouncing,
     error: quoteError,
   } = useSwapQuote(
     sellToken,
@@ -232,6 +233,8 @@ export default function SwapPage() {
     isAutoSlippage,
     activeTab === "swap",
   );
+
+  const isQuoteLoading = isQuoteLoadingOnly || isQuoteDebouncing;
 
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
   const currentSpender = useMemo(() => {
@@ -696,8 +699,17 @@ export default function SwapPage() {
   const sellValueUSD = useMemo(() => {
     const parsed = parseFloat(sellAmount);
     if (isNaN(parsed) || parsed <= 0) return "0.00";
+    if (activeTab === "swap" && liveExchangeRate > 0 && buyTokenLivePrice > 0) {
+      return formatUsdValue(parsed * liveExchangeRate * buyTokenLivePrice);
+    }
     return formatUsdValue(parsed * sellTokenLivePrice);
-  }, [sellAmount, sellTokenLivePrice]);
+  }, [
+    sellAmount,
+    activeTab,
+    liveExchangeRate,
+    buyTokenLivePrice,
+    sellTokenLivePrice,
+  ]);
 
   const buyValueUSD = useMemo(() => {
     const parsed = parseFloat(estimatedReceive);
@@ -2166,7 +2178,11 @@ export default function SwapPage() {
                   readOnly
                   placeholder="0.00"
                   value={toPlainString(estimatedReceive)}
-                  className={`w-full bg-transparent font-geist font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px] transition-all ${getDynamicFontSize(estimatedReceive)}`}
+                  className={`w-full bg-transparent font-geist font-light text-white placeholder-[rgba(195,197,217,0.3)] outline-none leading-[39px] transition-all ${
+                    isQuoteLoading && activeTab === "swap"
+                      ? "animate-pulse opacity-70"
+                      : ""
+                  } ${getDynamicFontSize(estimatedReceive)}`}
                 />
 
                 <button
@@ -2212,7 +2228,11 @@ export default function SwapPage() {
                 </button>
               </div>
 
-              <span className="font-inter text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5">
+              <span
+                className={`font-inter text-sm font-normal text-[rgba(195,197,217,0.6)] leading-5 ${
+                  isQuoteLoading && activeTab === "swap" ? "animate-pulse" : ""
+                }`}
+              >
                 ${buyValueUSD}
               </span>
             </div>
@@ -2870,19 +2890,10 @@ export default function SwapPage() {
                 Insufficient BNB for Gas
               </span>
             </button>
-          ) : needsApproval &&
-            !isDirectWrap &&
+          ) : !isDirectWrap &&
             !isDirectUnwrap &&
-            activeTab !== "limit" ? (
-            /* ERC-20 Allowance Flow */
-            <SwipeActionButton
-              label={`Approve & Swap ${sellToken.symbol}`}
-              pendingLabel="Approving..."
-              onAction={handleApprove}
-              isPending={isApproving}
-              disabled={isGasEstimateLoading}
-            />
-          ) : !isDirectWrap && !isDirectUnwrap && isQuoteLoading ? (
+            isQuoteLoading &&
+            activeTab === "swap" ? (
             /* Rule 6: Quote available (loading state) */
             <button
               disabled
@@ -2912,6 +2923,18 @@ export default function SwapPage() {
                 Fetching Quote...
               </span>
             </button>
+          ) : needsApproval &&
+            !isDirectWrap &&
+            !isDirectUnwrap &&
+            activeTab !== "limit" ? (
+            /* ERC-20 Allowance Flow */
+            <SwipeActionButton
+              label={`Approve & Swap ${sellToken.symbol}`}
+              pendingLabel="Approving..."
+              onAction={handleApprove}
+              isPending={isApproving}
+              disabled={isGasEstimateLoading}
+            />
           ) : !isDirectWrap && !isDirectUnwrap && quoteError ? (
             /* Rule 6: Quote available (error state) */
             <button

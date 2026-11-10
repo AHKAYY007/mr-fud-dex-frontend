@@ -24,6 +24,7 @@ export interface SwapQuoteResult {
   txData?: `0x${string}`;
   txValue?: bigint;
   isLoading: boolean;
+  isDebouncing: boolean;
   isRateLimited: boolean;
   error: string | null;
   refetchQuote: () => void;
@@ -144,7 +145,7 @@ export function useSwapQuote(
     ],
   );
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey,
     queryFn: async () => {
       const isStablecoinPair =
@@ -542,7 +543,10 @@ export function useSwapQuote(
     txTo: data?.txTo,
     txData: data?.txData,
     txValue: data?.txValue,
-    isLoading,
+    isLoading:
+      (isLoading || isFetching) && Boolean(parseFloat(debouncedSellAmount) > 0),
+    isDebouncing:
+      sellAmount !== debouncedSellAmount && Boolean(parseFloat(sellAmount) > 0),
     isRateLimited: Boolean(data?.isRateLimited),
     error: error ? "Insufficient liquidity for this trade" : null,
     refetchQuote: refetch,
