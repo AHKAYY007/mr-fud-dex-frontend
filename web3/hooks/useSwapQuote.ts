@@ -24,7 +24,6 @@ export interface SwapQuoteResult {
   txData?: `0x${string}`;
   txValue?: bigint;
   isLoading: boolean;
-  isDebouncing: boolean;
   isRateLimited: boolean;
   error: string | null;
   refetchQuote: () => void;
@@ -545,8 +544,6 @@ export function useSwapQuote(
     txValue: data?.txValue,
     isLoading:
       (isLoading || isFetching) && Boolean(parseFloat(debouncedSellAmount) > 0),
-    isDebouncing:
-      sellAmount !== debouncedSellAmount && Boolean(parseFloat(sellAmount) > 0),
     isRateLimited: Boolean(data?.isRateLimited),
     error: error ? "Insufficient liquidity for this trade" : null,
     refetchQuote: refetch,

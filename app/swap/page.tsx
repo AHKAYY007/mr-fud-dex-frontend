@@ -221,8 +221,7 @@ export default function SwapPage() {
     txData,
     txValue,
     isRateLimited,
-    isLoading: isQuoteLoadingOnly,
-    isDebouncing: isQuoteDebouncing,
+    isLoading: isQuoteLoading,
     error: quoteError,
   } = useSwapQuote(
     sellToken,
@@ -233,8 +232,6 @@ export default function SwapPage() {
     isAutoSlippage,
     activeTab === "swap",
   );
-
-  const isQuoteLoading = isQuoteLoadingOnly || isQuoteDebouncing;
 
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
   const currentSpender = useMemo(() => {
