@@ -23,7 +23,10 @@ export default function TradeNotification() {
 
   useEffect(() => {
     if (!env.NEXT_PUBLIC_SOCKET_URL) return;
-    const socket = io(env.NEXT_PUBLIC_SOCKET_URL);
+    const socket = io(env.NEXT_PUBLIC_SOCKET_URL, {
+      reconnectionAttempts: 3,
+      reconnectionDelay: 5000,
+    });
 
     const handleNewTrade = (trade: Trade) => {
       const normalized: Trade = {

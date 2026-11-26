@@ -9,7 +9,10 @@ import { env } from "@/lib/env";
 export default function OcicatTradeFetcher() {
   useEffect(() => {
     if (!env.NEXT_PUBLIC_SOCKET_URL) return;
-    const socket = io(env.NEXT_PUBLIC_SOCKET_URL);
+    const socket = io(env.NEXT_PUBLIC_SOCKET_URL, {
+      reconnectionAttempts: 3,
+      reconnectionDelay: 5000,
+    });
 
     const ocicatStore = useTradeStore.getState();
     const tokenStore = useTokenTradesStore.getState();

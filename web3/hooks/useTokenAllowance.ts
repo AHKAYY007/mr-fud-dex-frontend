@@ -443,10 +443,12 @@ export function useTokenAllowance(
     ],
   );
 
-  const refetchAll = useCallback(() => {
-    refetchNativeBalance();
-    refetchErc20Balance();
-    refetchAllowance();
+  const refetchAll = useCallback(async () => {
+    await Promise.all([
+      refetchNativeBalance(),
+      refetchErc20Balance(),
+      refetchAllowance(),
+    ]);
   }, [refetchNativeBalance, refetchErc20Balance, refetchAllowance]);
 
   return {

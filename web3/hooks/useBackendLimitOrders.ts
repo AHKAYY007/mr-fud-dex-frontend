@@ -356,16 +356,10 @@ export function useBackendLimitOrders() {
       }
 
       // 3. Immediately transition to submitting state once signature is obtained
-      params.onStatusUpdate?.(
-        "submitting",
-        "Submitting limit order to OpenOcean network...",
-      );
-      const toastId = toast.loading(
-        "Submitting limit order to OpenOcean network...",
-        {
-          id: "limit-order-progress",
-        },
-      );
+      params.onStatusUpdate?.("submitting", "Submitting limit order...");
+      const toastId = toast.loading("Submitting limit order...", {
+        id: "limit-order-progress",
+      });
 
       const orderHash =
         prepared.orderHash ||

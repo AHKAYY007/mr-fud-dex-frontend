@@ -1,4 +1,4 @@
-import { limitSwapClient } from "@/lib/api/mrfud/client";
+import { limitSwapKy } from "@/lib/api/mrfud/client";
 
 export interface OpenOceanQuoteParams {
   inTokenAddress: string;
@@ -60,17 +60,24 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
   } = params;
 
   try {
-    const res = await limitSwapClient.get({
-      path: "/openocean/quote",
-      query: {
-        chainId: 56,
-        inToken: inTokenAddress,
-        outToken: outTokenAddress,
-        amount,
-        inTokenDecimals,
-        slippage: slippage.toString(),
-        network,
-      },
+    const searchParams: Record<string, string | number> = {
+      chainId: 56,
+      inToken: inTokenAddress,
+      outToken: outTokenAddress,
+      amount,
+      inTokenDecimals,
+      slippage: slippage.toString(),
+    };
+    if (network) {
+      searchParams.network = network;
+    }
+
+    // Fail fast on 503/429 instead of burning ~25s across limitSwapKy's 6 retries
+    // so useSwapQuote can immediately fall back to PancakeSwap V2.
+    const res = await limitSwapKy.get("openocean/quote", {
+      searchParams,
+      retry: 0,
+      timeout: 8000,
     });
 
     const data: Record<string, unknown> = await res.json();
@@ -115,6 +122,10 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
       };
     }
 
+    if (status === 502 || status === 503 || status === 504) {
+      openOceanCooldownUntil = Date.now() + 15_000;
+    }
+
     const errorMsg = err instanceof Error ? err.message : String(err);
     const response: OpenOceanQuoteResponse = { code: 500, error: errorMsg };
     return response;
@@ -143,25 +154,32 @@ export async function fetchOpenOceanSwap(params: {
   }
 
   try {
-    const res = await limitSwapClient.get({
-      path: "/openocean/swap",
-      query: {
-        chainId: params.chainId ?? 56,
-        account: params.account,
-        swapId: params.swapId,
-        inToken: params.inTokenAddress,
-        outToken: params.outTokenAddress,
-        amount: params.amount,
-        inTokenDecimals: params.inTokenDecimals ?? 18,
-        slippage: params.slippage,
-        referrer: params.referrer,
-        minOutput: params.minOutput,
-        gasPrice: params.gasPrice,
-        network: params.network,
-      },
+    const searchParams: Record<string, string | number> = {
+      chainId: params.chainId ?? 56,
+      inToken: params.inTokenAddress,
+      outToken: params.outTokenAddress,
+      amount: params.amount,
+      inTokenDecimals: params.inTokenDecimals ?? 18,
+    };
+    if (params.account) searchParams.account = params.account;
+    if (params.swapId) searchParams.swapId = params.swapId;
+    if (params.slippage) searchParams.slippage = params.slippage;
+    if (params.referrer) searchParams.referrer = params.referrer;
+    if (params.minOutput) searchParams.minOutput = params.minOutput;
+    if (params.gasPrice !== undefined) searchParams.gasPrice = params.gasPrice;
+    if (params.network) searchParams.network = params.network;
+
+    const res = await limitSwapKy.get("openocean/swap", {
+      searchParams,
+      retry: 0,
+      timeout: 10000,
     });
 
-    const data = await res.json();
+    const data = await res.json<{
+      to?: string;
+      data?: string;
+      value?: string;
+    }>();
     return { code: 200, data };
   } catch (err: unknown) {
     const status =
@@ -185,6 +203,10 @@ export async function fetchOpenOceanSwap(params: {
         code: 429,
         error: "DEX Aggregator rate limited (429). Routing via PancakeSwap V2.",
       };
+    }
+
+    if (status === 502 || status === 503 || status === 504) {
+      openOceanCooldownUntil = Date.now() + 15_000;
     }
 
     const errorMsg = err instanceof Error ? err.message : String(err);

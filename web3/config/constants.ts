@@ -11,6 +11,6 @@ export const CONSTANTS = {
     "0xA8A0213bb2ce671E457Ec14D08EB9d40E6DA8e2d",
   KYBERSWAP_BSC_LIMIT_ORDER_ADDRESS:
     "0xcab2FA2eeab7065B45CBcF6E3936dDE2506b4f6C",
-  BSC_RPC_URL: "https://binance.llamarpc.com",
-  BSC_BACKUP_RPC_URL: "https://bsc-dataseed.binance.org/",
+  BSC_RPC_URL: "https://bsc-dataseed.binance.org/",
+  BSC_BACKUP_RPC_URL: "https://bsc-rpc.publicnode.com",
 } as const;

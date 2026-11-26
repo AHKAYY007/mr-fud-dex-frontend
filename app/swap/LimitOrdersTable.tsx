@@ -233,7 +233,7 @@ function LimitOrdersTableInternal({
               ? new Date(num > 10_000_000_000 ? num : num * 1000)
               : new Date(rawExpiry);
           if (!isNaN(d.getTime())) {
-            expiryStr = d.toLocaleDateString();
+            expiryStr = formatOrderTimestamp(d.getTime());
           }
         }
 
@@ -693,11 +693,24 @@ function LimitOrdersTableInternal({
                       1 {order.sellTokenSymbol} ≈ {exchangeRateLabel}{" "}
                       {order.buyTokenSymbol}
                     </span>
-                    <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight shrink-0">
-                      {order.createdAt > 0
-                        ? formatOrderTimestamp(order.createdAt)
-                        : order.expiry || "Active"}
-                    </span>
+                    <div className="flex flex-col items-end gap-0.5 shrink-0">
+                      {order.createdAt > 0 && (
+                        <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                          {formatOrderTimestamp(order.createdAt)}
+                        </span>
+                      )}
+                      {order.expiry && order.expiry !== "N/A" ? (
+                        <span className="font-['Inter'] font-medium text-[9px] text-red-400 leading-tight">
+                          {order.expiry}
+                        </span>
+                      ) : (
+                        order.createdAt <= 0 && (
+                          <span className="font-['Inter'] font-medium text-[9px] text-[#38B9FF] leading-tight">
+                            Active
+                          </span>
+                        )
+                      )}
+                    </div>
                   </div>
                   {order.targetPrice && (
                     <span className="font-['Inter'] font-medium text-[9px] text-white leading-tight">

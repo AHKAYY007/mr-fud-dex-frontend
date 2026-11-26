@@ -228,7 +228,7 @@ export default function SwapPage() {
     buyToken,
     sellAmount,
     userSlippage,
-    1500,
+    500,
     isAutoSlippage,
     activeTab === "swap",
   );
@@ -481,7 +481,7 @@ export default function SwapPage() {
   const [addTP, setAddTP] = useState<boolean>(false);
   const [stopLossPrice, setStopLossPrice] = useState<string>("");
   const [takeProfitPrice, setTakeProfitPrice] = useState<string>("");
-  const [expiry, setExpiry] = useState<string>("7 days");
+  const [expiry, setExpiry] = useState<string>("7");
   const [isExpiryDropdownOpen, setIsExpiryDropdownOpen] =
     useState<boolean>(false);
   const [isLimitSummaryOpen, setIsLimitSummaryOpen] = useState<boolean>(false);
@@ -897,6 +897,10 @@ export default function SwapPage() {
       toast.error("Please connect your wallet first.");
       return;
     }
+    if (!isCorrectNetwork) {
+      await switchToBsc();
+      return;
+    }
     setIsSwapping(true);
     setSwapProgress(15);
     setTxHash(undefined);
@@ -1130,32 +1134,82 @@ export default function SwapPage() {
       });
 
       if (publicClient) {
-        const receipt = await publicClient
-          .waitForTransactionReceipt({
-            hash,
-            timeout: 120_000,
-            pollingInterval: 2_000,
-            // Keep waiting on the replacement hash if the wallet speeds it up.
-            onReplaced: () => {},
-          })
-          .catch(() => undefined);
+        // Fast-fail if the transaction never reaches the BSC mempool (e.g.
+        // MetaMask dropped/rejected it after returning a hash) instead of
+        // waiting the full 45s receipt timeout.
+        const pollReceiptOrDrop = async () => {
+          const deadline = Date.now() + 45_000;
+          const mempoolGraceDeadline = Date.now() + 6_000;
 
-        if (!receipt) {
-          // The tx was submitted but confirmation polling gave up: do not
-          // pretend it failed, just stop blocking the UI.
-          toast.error(
-            "Transaction submitted. Confirmation is taking longer than usual, check BscScan.",
-            { id: "swap-tx" },
-          );
+          while (Date.now() < deadline) {
+            const receipt = await publicClient
+              .getTransactionReceipt({ hash })
+              .catch(() => undefined);
+            if (receipt) return { status: "mined" as const, receipt };
+
+            if (Date.now() >= mempoolGraceDeadline) {
+              const tx = await publicClient
+                .getTransaction({ hash })
+                .catch(() => undefined);
+              if (!tx) {
+                return { status: "dropped" as const };
+              }
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 2_000));
+          }
+
+          const finalTx = await publicClient
+            .getTransaction({ hash })
+            .catch(() => undefined);
+          return finalTx
+            ? { status: "timeout" as const }
+            : { status: "dropped" as const };
+        };
+
+        const outcome = await pollReceiptOrDrop();
+
+        if (outcome.status === "dropped") {
+          recordBackendSwap({
+            walletAddress: address,
+            txHash: hash,
+            chainId: 56,
+            inToken:
+              sellToken.symbol === "BNB"
+                ? NATIVE_BNB_ADDRESS
+                : sellToken.address,
+            outToken:
+              buyToken.symbol === "BNB" ? NATIVE_BNB_ADDRESS : buyToken.address,
+            amount: sellAmount,
+            outDecimals: buyToken.decimals || 18,
+            inDecimals: sellToken.decimals || 18,
+            status: "failed",
+          });
+          const droppedMsg =
+            "Transaction failed or was dropped before reaching BSC. Please check your wallet and try again.";
+          setTxErrorMessage(droppedMsg);
+          setTxModalStatus("failed");
+          toast.error(droppedMsg, { id: "swap-tx" });
+          return;
+        }
+
+        if (outcome.status === "timeout") {
+          const slowMsg =
+            "Transaction submitted. Confirmation is taking longer than usual, check BscScan.";
+          setTxErrorMessage(slowMsg);
+          setTxModalStatus("failed");
+          toast.error(slowMsg, { id: "swap-tx" });
           setSwapProgress(100);
           return;
         }
+
+        const { receipt } = outcome;
 
         if (receipt.status === "success") {
           // Progress arrow to end of runway right when swap completes
           setSwapProgress(100);
           setTxModalStatus("confirmed");
-          refetchBalances();
+          await refetchBalances();
           recordBackendSwap({
             walletAddress: address,
             txHash: hash,
@@ -1390,16 +1444,10 @@ export default function SwapPage() {
           : 0;
 
       const nowMs = Date.now();
-      let expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
-      if (expiry.includes("1 day")) {
-        expiryDurationMs = 24 * 60 * 60 * 1000;
-      } else if (expiry.includes("7 days")) {
-        expiryDurationMs = 7 * 24 * 60 * 60 * 1000;
-      } else if (expiry.includes("14 days")) {
-        expiryDurationMs = 14 * 24 * 60 * 60 * 1000;
-      } else if (expiry.includes("30 days")) {
-        expiryDurationMs = 30 * 24 * 60 * 60 * 1000;
-      }
+      const parsedDays = parseFloat(expiry);
+      const expiryDays =
+        Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 7;
+      const expiryDurationMs = expiryDays * 24 * 60 * 60 * 1000;
       const expireTime = (nowMs + expiryDurationMs).toString();
 
       const takerAsset =
@@ -1417,7 +1465,6 @@ export default function SwapPage() {
             : exchangeRate.toPrecision(4),
         );
 
-      orderSubmissionStarted = true;
       const orderResult = (await createBackendLimitOrder({
         makerAsset: makerAssetAddress,
         takerAsset,
@@ -1432,6 +1479,9 @@ export default function SwapPage() {
         targetPriceType: limitTargetMode,
         targetTokenSymbol: targetToken.symbol,
         onStatusUpdate: (st) => {
+          if (st === "submitting") {
+            orderSubmissionStarted = true;
+          }
           setTxModalStatus(st);
         },
       })) as
@@ -1464,6 +1514,7 @@ export default function SwapPage() {
 
       setSwapProgress(100);
       setTxModalStatus("confirmed");
+      await refetchBalances();
       toast.success(
         `Limit order created: ${sellAmount} ${sellToken.symbol} at ${currentTargetPrice} ${buyToken.symbol}!`,
         { id: "limit-order-flow" },
@@ -2612,53 +2663,86 @@ export default function SwapPage() {
                   )}
                 </div>
 
-                {/* Expiry Selector */}
+                {/* Expiry Combo Box */}
                 <div className="w-full flex items-center justify-between px-1 relative">
                   <span className="font-inter text-sm font-medium text-white tracking-[-0.45px]">
                     Expiry
                   </span>
 
                   <div className="relative">
-                    <button
-                      onClick={() =>
-                        setIsExpiryDropdownOpen(!isExpiryDropdownOpen)
-                      }
-                      className="h-7 bg-[#0077D3] border border-[#2582C9] rounded-[8px] px-3 flex items-center gap-1 font-inter text-[10px] text-white hover:opacity-90 cursor-pointer"
-                    >
-                      <span>{expiry}</span>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        className="text-[#38B9FF]"
+                    <div className="h-7 bg-[#0077D3] border border-[#2582C9] rounded-[8px] px-2.5 flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        aria-label="Expiry in days"
+                        value={expiry}
+                        onFocus={() => setIsExpiryDropdownOpen(true)}
+                        onChange={(e) => {
+                          setExpiry(e.target.value);
+                          setIsExpiryDropdownOpen(true);
+                        }}
+                        onBlur={() => {
+                          const num = parseFloat(expiry);
+                          if (!Number.isFinite(num) || num <= 0) {
+                            setExpiry("7");
+                          }
+                          setIsExpiryDropdownOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === "Escape") {
+                            setIsExpiryDropdownOpen(false);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        placeholder="7"
+                        className="w-10 bg-transparent font-inter text-[10px] text-white placeholder:text-white/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <span className="font-inter text-[10px] text-white/80 select-none">
+                        {Number(expiry) === 1 ? "day" : "days"}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Toggle expiry options"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setIsExpiryDropdownOpen(!isExpiryDropdownOpen);
+                        }}
+                        className="text-[#38B9FF] hover:opacity-90 cursor-pointer flex items-center"
                       >
-                        <path
-                          d="M6 9L12 15L18 9"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                        >
+                          <path
+                            d="M6 9L12 15L18 9"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    </div>
 
                     {isExpiryDropdownOpen && (
                       <div className="absolute right-0 top-8 z-30 w-24 bg-[#154A7E] border border-[#38B9FF] rounded-[8px] shadow-xl py-1 flex flex-col overflow-hidden">
-                        {["1 day", "7 days", "14 days", "30 days"].map(
-                          (opt) => (
-                            <button
-                              key={opt}
-                              onClick={() => {
-                                setExpiry(opt);
-                                setIsExpiryDropdownOpen(false);
-                              }}
-                              className={`px-3 py-1.5 text-[11px] text-left hover:bg-white/10 ${expiry === opt ? "text-[#00C3FE] font-bold" : "text-white"}`}
-                            >
-                              {opt}
-                            </button>
-                          ),
-                        )}
+                        {["1", "7", "14", "30"].map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setExpiry(opt);
+                              setIsExpiryDropdownOpen(false);
+                            }}
+                            className={`px-3 py-1.5 text-[11px] text-left hover:bg-white/10 ${expiry === opt ? "text-[#00C3FE] font-bold" : "text-white"}`}
+                          >
+                            {opt === "1" ? "1 day" : `${opt} days`}
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -3074,7 +3158,9 @@ export default function SwapPage() {
                     )}
                     <div className="flex justify-between">
                       <span className="font-inter">Expires</span>
-                      <span className="font-inter text-white">{expiry}</span>
+                      <span className="font-inter text-white">
+                        {expiry} {Number(expiry) === 1 ? "day" : "days"}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-inter">Network Gas</span>
