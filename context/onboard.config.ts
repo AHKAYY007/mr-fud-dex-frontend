@@ -180,23 +180,32 @@ const createOnboard = () => {
   // silent reconnect to a non-installed wallet fails with a clean "not found".
   const naturalInjected = injectedModule();
 
+  const isMobile =
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   // Curated module for the manual connect modal: surfaces the common wallets
-  // even when their extension is not detected, showing install prompts instead.
+  // on desktop even when their extension is not detected. On mobile, hide
+  // unavailable extension wallets so users go straight to WalletConnect.
   const curatedInjected = injectedModule({
     custom: [metamaskCustom, trustCustom, browserWallet],
-    displayUnavailable: [
-      ProviderLabel.MetaMask,
-      ProviderLabel.Trust,
-      ProviderLabel.Binance,
-      ProviderLabel.OKXWallet,
-      ProviderLabel.Brave,
-      ProviderLabel.Rabby,
-      ProviderLabel.TokenPocket,
-      ProviderLabel.Bitget,
-      ProviderLabel.SafePal,
-      ProviderLabel.OneKey,
-      ProviderLabel.Rainbow,
-    ],
+    ...(isMobile
+      ? {}
+      : {
+          displayUnavailable: [
+            ProviderLabel.MetaMask,
+            ProviderLabel.Trust,
+            ProviderLabel.Binance,
+            ProviderLabel.OKXWallet,
+            ProviderLabel.Brave,
+            ProviderLabel.Rabby,
+            ProviderLabel.TokenPocket,
+            ProviderLabel.Bitget,
+            ProviderLabel.SafePal,
+            ProviderLabel.OneKey,
+            ProviderLabel.Rainbow,
+          ],
+        }),
     sort: (wallets) => {
       const order = [
         ProviderLabel.MetaMask,
