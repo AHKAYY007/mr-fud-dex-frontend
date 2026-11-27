@@ -248,8 +248,16 @@ const createOnboard = () => {
   // Boot list: only wallets that can be genuinely detected, so the native
   // silent reconnect (autoConnectLastWallet) never "finds" a wallet it cannot
   // get an interface for. The full curated list is swapped in shortly after.
-  const walletInits = [naturalInjected, coinbase, walletConnect];
-  const fullWalletInits = [curatedInjected, coinbase, walletConnect];
+  const walletInits = [
+    naturalInjected,
+    ...(isMobile ? [] : [coinbase]),
+    walletConnect,
+  ];
+  const fullWalletInits = [
+    curatedInjected,
+    ...(isMobile ? [] : [coinbase]),
+    walletConnect,
+  ];
   const instance = init({
     wallets: walletInits,
     chains: [
