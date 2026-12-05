@@ -83,16 +83,12 @@ function Header() {
 
           {/* Right section */}
           <div
-            className={`flex w-full justify-end lg:justify-between items-center ${
-              prePage ? "gap-16" : "gap-12 2xl:gap-24"
+            className={`flex min-w-0 w-full justify-end lg:justify-between items-center ${
+              prePage ? "gap-10 2xl:gap-14" : "gap-8 lg:gap-10 2xl:gap-12"
             }`}
           >
             {/* Desktop nav */}
-            <nav
-              className={`xl:flex hidden justify-center items-center font-medium text-base 2xl:text-lg gap-8 2xl:gap-8 ${
-                prePage ? "" : "lg:gap-3"
-              }`}
-            >
+            <nav className="xl:flex hidden min-w-0 justify-center items-center font-medium text-base gap-6 lg:gap-4 2xl:gap-6">
               {navLinks.map(({ label, path }) => (
                 <Link
                   key={label}
@@ -118,23 +114,23 @@ function Header() {
             </nav>
 
             {/* Socials */}
-            <div className="max-sm:hidden mx-auto w-fit">
+            <div className="max-sm:hidden mx-auto w-fit shrink-0">
               <Socials theme="dark-blue" />
             </div>
 
             {/* Buttons */}
-            <div className="flex max-sm:w-full items-center justify-end gap-4">
+            <div className="flex shrink-0 max-sm:w-full items-center justify-end gap-4">
               <LaunchApp />
               {show && (
-                <div className="hidden lg:flex items-center w-fit justify-center relative max-sm:-right-8">
+                <div className="hidden lg:flex shrink-0 items-center w-fit justify-center relative max-sm:-right-8">
                   <CreateButton />
                 </div>
               )}
-              <div className="relative max-sm:-right-6">
+              <div className="shrink-0 relative max-sm:-right-6">
                 <CustomConnectButton />
               </div>
               {show && (
-                <span className="max-sm:hidden relative right-4">
+                <span className="max-sm:hidden shrink-0 relative right-4">
                   <UserProfileAvatar />
                 </span>
               )}

@@ -491,17 +491,38 @@ export function useBackendLimitOrders() {
           );
         }
 
-        const prepData = (await prepRes.json()) as {
-          typedData?: {
-            domain: Record<string, unknown>;
-            types: Record<string, unknown[]>;
-            primaryType?: string;
-            message: Record<string, unknown>;
-          };
-        };
+        const prepData = await prepRes.json();
+        const rawTypedData =
+          typeof prepData === "object" &&
+          prepData !== null &&
+          "typedData" in prepData
+            ? (prepData as { typedData?: unknown }).typedData
+            : undefined;
 
-        const typedDataObj = prepData.typedData;
-        if (!typedDataObj || !typedDataObj.types) {
+        let typedDataObj:
+          | {
+              domain?: Record<string, unknown>;
+              types?: Record<string, unknown>;
+              primaryType?: string;
+              message?: Record<string, unknown>;
+            }
+          | undefined;
+
+        if (typeof rawTypedData === "string") {
+          try {
+            typedDataObj = JSON.parse(rawTypedData);
+          } catch {
+            // ignore JSON parse error
+          }
+        } else if (typeof rawTypedData === "object" && rawTypedData !== null) {
+          typedDataObj = rawTypedData as typeof typedDataObj;
+        }
+
+        if (
+          !typedDataObj?.types ||
+          !typedDataObj.domain ||
+          !typedDataObj.message
+        ) {
           throw new Error("Invalid cancellation typedData from server.");
         }
 
