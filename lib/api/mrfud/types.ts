@@ -72,6 +72,14 @@ export type OpenOceanGasPriceResponseDto = {
   slow?: string;
 };
 
+export type SwapFeeDto = {
+  bps?: number;
+  amount?: string;
+  amountUsd?: string;
+  chargedIn?: string;
+  receiver?: string;
+};
+
 export type OpenOceanQuoteResponseDto = {
   inAmount?: string;
   outAmount?: string;
@@ -79,6 +87,10 @@ export type OpenOceanQuoteResponseDto = {
   priceImpact?: string;
   estimatedGas?: string;
   route?: Record<string, unknown>;
+  to?: string;
+  routerAddress?: string;
+  provider?: "kyberswap" | "openocean";
+  fee?: SwapFeeDto;
 };
 
 export type OpenOceanSwapResponseDto = {
@@ -87,6 +99,9 @@ export type OpenOceanSwapResponseDto = {
   value?: string;
   gasPrice?: string;
   gas?: string;
+  routerAddress?: string;
+  provider?: "kyberswap" | "openocean";
+  fee?: SwapFeeDto;
 };
 
 export type SwapHistoryRecordDto = {
