@@ -11,6 +11,14 @@ export interface OpenOceanQuoteParams {
   network?: "mainnet" | "testnet";
 }
 
+export interface PlatformFee {
+  bps: number;
+  amount: string;
+  amountUsd?: string;
+  chargedIn: string;
+  receiver: string;
+}
+
 export interface OpenOceanQuoteResponse {
   code: number;
   data?: {
@@ -23,8 +31,31 @@ export interface OpenOceanQuoteResponse {
     to?: string;
     data?: string;
     value?: string;
+    provider?: "kyberswap" | "openocean";
+    routerAddress?: string;
+    fee?: PlatformFee;
   };
   error?: string;
+}
+
+function parsePlatformFee(value: unknown) {
+  if (!value || typeof value !== "object") return undefined;
+  const fee = value as Record<string, unknown>;
+  if (
+    typeof fee.bps !== "number" ||
+    typeof fee.amount !== "string" ||
+    typeof fee.chargedIn !== "string" ||
+    typeof fee.receiver !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    bps: fee.bps,
+    amount: fee.amount,
+    ...(typeof fee.amountUsd === "string" && { amountUsd: fee.amountUsd }),
+    chargedIn: fee.chargedIn,
+    receiver: fee.receiver,
+  };
 }
 
 // Circuit breaker to protect from 429 rate limit storms
@@ -55,6 +86,7 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
     outTokenAddress,
     amount,
     slippage,
+    account,
     inTokenDecimals = 18,
     network,
   } = params;
@@ -68,6 +100,9 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
       inTokenDecimals,
       slippage: slippage.toString(),
     };
+    if (account) {
+      searchParams.account = account;
+    }
     if (network) {
       searchParams.network = network;
     }
@@ -95,6 +130,15 @@ export async function fetchOpenOceanQuote(params: OpenOceanQuoteParams) {
         to: typeof data.to === "string" ? data.to : undefined,
         data: typeof data.data === "string" ? data.data : undefined,
         value: typeof data.value === "string" ? data.value : undefined,
+        provider:
+          data.provider === "kyberswap" || data.provider === "openocean"
+            ? data.provider
+            : undefined,
+        routerAddress:
+          typeof data.routerAddress === "string"
+            ? data.routerAddress
+            : undefined,
+        fee: parsePlatformFee(data.fee),
       },
     };
     return response;
@@ -179,6 +223,9 @@ export async function fetchOpenOceanSwap(params: {
       to?: string;
       data?: string;
       value?: string;
+      provider?: "kyberswap" | "openocean";
+      routerAddress?: string;
+      fee?: PlatformFee;
     }>();
     return { code: 200, data };
   } catch (err: unknown) {

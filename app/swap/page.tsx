@@ -14,6 +14,7 @@ import { modal } from "@/context/AppKitProvider";
 import {
   parseUnits,
   parseEther,
+  formatUnits,
   isAddress,
   getAddress,
   encodeFunctionData,
@@ -217,6 +218,7 @@ export default function SwapPage() {
     minOutUnits: exactMinOutUnits,
     routePath,
     routeType,
+    platformFee,
     txTo,
     txData,
     txValue,
@@ -233,6 +235,35 @@ export default function SwapPage() {
     activeTab === "swap",
   );
 
+  // Human-readable platform fee for the swap summary. Prefers USD, then falls
+  // back to the input-token amount when no price is available.
+  const platformFeeDisplay = useMemo(() => {
+    if (!platformFee?.amount) return undefined;
+    const usd = platformFee.amountUsd
+      ? Number(platformFee.amountUsd)
+      : undefined;
+    if (usd !== undefined && Number.isFinite(usd) && usd >= 0.01) {
+      return `$${usd.toFixed(2)}`;
+    }
+    try {
+      const formatted = formatUnits(
+        BigInt(platformFee.amount),
+        sellToken.decimals || 18,
+      );
+      const num = Number(formatted);
+      if (!Number.isFinite(num) || num <= 0) {
+        return usd !== undefined && Number.isFinite(usd)
+          ? "< $0.01"
+          : undefined;
+      }
+      return `${num.toLocaleString(undefined, {
+        maximumFractionDigits: 6,
+      })} ${platformFee.symbol}`;
+    } catch {
+      return usd !== undefined && Number.isFinite(usd) ? "< $0.01" : undefined;
+    }
+  }, [platformFee, sellToken.decimals]);
+
   // Dynamically resolve target spender based on active swap route (PancakeSwap vs OpenOcean vs Curve vs KyberSwap Limit Order)
   const currentSpender = useMemo(() => {
     if (activeTab === "limit") {
@@ -242,7 +273,12 @@ export default function SwapPage() {
       const curve = (sellToken.curveAddress || buyToken.curveAddress) as string;
       return isAddress(curve) ? getAddress(curve) : undefined;
     }
-    if (routeType === "OpenOcean Aggregator" && txTo && isAddress(txTo)) {
+    if (
+      (routeType === "OpenOcean Aggregator" ||
+        routeType === "KyberSwap Aggregator") &&
+      txTo &&
+      isAddress(txTo)
+    ) {
       return getAddress(txTo);
     }
     if (routeType === "PancakeSwap V2") {
@@ -956,7 +992,11 @@ export default function SwapPage() {
         // Handle DEX aggregator with graceful on-chain fallback
         let openOceanSuccess = false;
 
-        if (routeType === "OpenOcean Aggregator" || (txTo && txData)) {
+        if (
+          routeType === "OpenOcean Aggregator" ||
+          routeType === "KyberSwap Aggregator" ||
+          (txTo && txData)
+        ) {
           let execTo = txTo;
           let execData = txData;
           let execValue = txValue;
@@ -3252,9 +3292,10 @@ export default function SwapPage() {
                 <div className="w-full flex items-center justify-between text-sm">
                   <span className="font-inter text-[#C3C5D9] font-normal leading-5">
                     Platform Fee
+                    {platformFee ? ` (${platformFee.bps / 100}%)` : ""}
                   </span>
                   <span className="font-inter text-sm font-semibold text-white leading-5">
-                    $0.01
+                    {platformFeeDisplay ?? "—"}
                   </span>
                 </div>
               </>
