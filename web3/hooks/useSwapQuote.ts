@@ -19,7 +19,17 @@ export interface SwapQuoteResult {
   minOutUnits?: string;
   routePath: string[];
   routeType:
-    "Bonding Curve" | "OpenOcean Aggregator" | "PancakeSwap V2" | "Direct";
+    | "Bonding Curve"
+    | "OpenOcean Aggregator"
+    | "KyberSwap Aggregator"
+    | "PancakeSwap V2"
+    | "Direct";
+  platformFee?: {
+    bps: number;
+    amount: string;
+    amountUsd?: string;
+    symbol: string;
+  };
   txTo?: `0x${string}`;
   txData?: `0x${string}`;
   txValue?: bigint;
@@ -394,6 +404,8 @@ export function useSwapQuote(
                 : toPlainString(Number(outNum.toPrecision(6)))
               : "0.00";
 
+          const isKyberSwap = ooData.provider === "kyberswap";
+
           return {
             estimatedReceive: estReceive,
             priceImpact: Number(impact.toFixed(2)),
@@ -401,8 +413,22 @@ export function useSwapQuote(
             exchangeRate: rate,
             minimumReceived: minOut,
             minOutUnits: minOutStr,
-            routePath: [sellToken.symbol, "OpenOcean", buyToken.symbol],
-            routeType: "OpenOcean Aggregator" as const,
+            routePath: [
+              sellToken.symbol,
+              isKyberSwap ? "KyberSwap" : "OpenOcean",
+              buyToken.symbol,
+            ],
+            routeType: isKyberSwap
+              ? ("KyberSwap Aggregator" as const)
+              : ("OpenOcean Aggregator" as const),
+            platformFee: ooData.fee
+              ? {
+                  bps: ooData.fee.bps,
+                  amount: ooData.fee.amount,
+                  amountUsd: ooData.fee.amountUsd,
+                  symbol: sellToken.symbol,
+                }
+              : undefined,
             txTo: ooData.to ? ooData.to : undefined,
             txData: isHex(ooData.data) ? ooData.data : undefined,
             txValue: ooData.value ? BigInt(ooData.value) : undefined,
@@ -539,6 +565,7 @@ export function useSwapQuote(
     minOutUnits: data?.minOutUnits,
     routePath: data?.routePath ?? [],
     routeType: data?.routeType ?? "Direct",
+    platformFee: data?.platformFee,
     txTo: data?.txTo,
     txData: data?.txData,
     txValue: data?.txValue,
